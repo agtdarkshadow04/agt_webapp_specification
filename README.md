@@ -45,7 +45,8 @@ python3 scripts/check_spec.py
 ```
 
 It checks that internal links resolve, that requirement IDs are unique and defined, and that the header version
-matches the newest `CHANGELOG.md` entry.
+matches the newest `CHANGELOG.md` entry. CI runs it on every pull request and push to `main`
+(`.github/workflows/check.yml`).
 
 Releases are annotated tags `vX.Y.Z` on `main`, created when the maintainer asks, plus a GitHub Release with the
 version's `CHANGELOG.md` section. Tags are never moved.
