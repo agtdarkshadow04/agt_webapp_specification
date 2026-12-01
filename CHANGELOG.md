@@ -64,6 +64,8 @@ no change. Planned in #85.
 - **§9.5 AGT sign-in (IAM-1 to IAM-12):**
   - **Configuration:** `iam.enabled` is off by default. `iam.baseUrl`, `iam.appId`, `iam.timeoutSeconds`,
     `iam.defaultRole` and `iam.roleMap` are config-file-only, and `AGT_<APP>_IAM_API_KEY` is in `.env`.
+    The Admin's API returns AGT sign-in's status in the admin settings responses, or from `GET /api/admin/iam` where
+    those responses can't take a new field (IAM-1).
   - **The IAM contract:** `IamClient` is the one outbound request. The spec records the
     `POST /api/v1/auth/verify` request, which fields of the answer apps read (with sandbox examples), and the
     mapping of every IAM answer to an API-6 error.
