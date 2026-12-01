@@ -606,18 +606,17 @@ agt_<app_snake>/
   #   cost: 5000
   #   challengeTtlSeconds: 600
   # iam:                         # apps with AGT sign-in (§9.5); the API key is AGT_<APP>_IAM_API_KEY in .env
+  #   enabled: false             # also editable in the dashboard (IAM-1)
   #   baseUrl:                   # https://…; http:// only to a loopback host (IAM-2)
   #   appId:                     # the App ID AGT IAM registered for this installation
   #   timeoutSeconds: 10         # 1-30
   #   defaultRole: <least powerful role>   # role of a tier roleMap does not list
   #   roleMap: {}                # AGT IAM tier -> role, e.g. { WRITE: Editor, SUBADMIN1: Moderator } (IAM-7)
   #
-  # Keys that can also be set in the dashboard
+  # Keys that can also be set in the dashboard (and iam.enabled above)
   # site:
   #   title: <App Name>
   #   supportUrl: https://www.nms-agt.com/support
-  # iam:
-  #   enabled: false             # apps with AGT sign-in (IAM-1)
   # uploads:
   #   maxImageBytes: 10485760    # capped at 10 MB
   # backup:
@@ -784,7 +783,8 @@ never a member, and a member is never the Admin.
   security levels never read or store them.
 - **MEM-3** **Local credentials.** A local username matches `^[a-z0-9_.-]{3,64}$` and is unique (`400
   validation_failed` with field code `duplicate` otherwise). Sign-in trims the entered username and lowercases it,
-  then compares it with the stored one. Local members' passwords follow AUTH-2 (hashing and the stored-hash check)
+  then compares it with the stored one. An app that stores members' email addresses (unique, compared ignoring
+  case) MAY also accept the email address in the username field. Local members' passwords follow AUTH-2 (hashing and the stored-hash check)
   and AUTH-3 (12–1024 characters). A wrong username, a wrong password, a deactivated member and an AGT member
   signing in with the local form all get the same `401 invalid_credentials`, and the server verifies against a dummy
   hash whenever there is no local hash to check, so timing does not tell them apart (AUTH-3).
@@ -1014,7 +1014,8 @@ recorded here first.
   - **Sign-in page:** while AGT sign-in is available and the app also has local members, a labelled radio group
     (**Local account**, the default, and **AGT account**) sits above one form. For an AGT account the fields are
     **Traveller Name** and **Password**, each with `maxLength` 42. With only one kind of account there is no choice
-    to show; while AGT sign-in is unavailable, the page shows only the local form.
+    to show. While AGT sign-in is unavailable, the page shows only the local form, or, in an app with only AGT
+    accounts, a translated notice that sign-in is unavailable.
   - **Account:** an AGT member's account menu says that their password is changed with their AGT account, and
     shows no password form.
   - **Members tab:** AGT members are marked, with their traveller ID and tier, and offer only activation,

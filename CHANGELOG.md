@@ -22,6 +22,10 @@ no change. Planned in #85.
     them, deprecated, until its next major version (VER-10), e.g. `/api/admin/users` next to
     `/api/admin/members`, and `PUT …/password` next to `POST /api/admin/members/{id}/password`.
   - **Own password:** apps with local members add `POST /api/member/password` if they don't have it.
+  - **Member object:** a member in responses has `id` (MEM-6). An app that names it otherwise (e.g. `sub`) adds
+    `id` and keeps the old name, deprecated, until its next major version.
+  - **Members list:** `GET /api/admin/members` pages with `limit` and `cursor` (API-8), because AGT sign-in creates
+    members without the Admin.
   - **Usernames:** refuse new local usernames outside `^[a-z0-9_.-]{3,64}$` (MEM-3). Existing ones keep working.
   - **Security levels:** apps with security levels use the MEM-2 names. The Admin sets local members' levels, and
     a changed level ends the member's other sessions.
