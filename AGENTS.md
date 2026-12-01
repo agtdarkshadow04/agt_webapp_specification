@@ -24,6 +24,7 @@ python3 scripts/check_spec.py   # links, requirement IDs, header version vs CHAN
 | `README.md` | How apps use the spec and how to change it |
 | `assets/` | AGT logo and fonts apps bundle (UI-15); `README.md` lists SHA-256, sources and licences; `licenses/` holds licence texts |
 | `scripts/check_spec.py` | Consistency checks; no dependencies |
+| `.github/workflows/check.yml` | CI: runs `scripts/check_spec.py` on every pull request and push to `main` |
 
 ## Conventions and gotchas
 
