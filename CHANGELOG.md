@@ -7,6 +7,88 @@ major for a new or stricter MUST, minor for a new SHOULD/MAY or section, patch f
 Versions before 4.0.0 were developed in the reference implementation's repository
 (`agtdarkshadow04/agt_event_calendar`, `docs/agt-webapp-spec.md`); the PR numbers below refer to that repository.
 
+## [7.0.0] - Unreleased
+
+Standardizes two optional features that AGT Knowledge Base and AGT Galactic Trivia ship as deviations: **member
+accounts** next to the single Admin (§9.4) and **AGT sign-in** through AGT IAM (§9.5). An app without members needs
+no change. Planned in #85.
+
+### Upgrade notes
+
+- **Apps without members:** nothing to change. Move the pinned copy as SPEC-3 describes.
+- **Apps with members (§9.4):**
+  - **Deviations:** delete the AUTH-1 deviation row.
+  - **Routes and tab:** use the MEM-6 and MEM-7 routes and the **Members** tab name. An app with other paths keeps
+    them, deprecated, until its next major version (VER-10), e.g. `/api/admin/users` next to
+    `/api/admin/members`, and `PUT …/password` next to `POST /api/admin/members/{id}/password`.
+  - **Own password:** apps with local members add `POST /api/member/password` if they don't have it.
+  - **Usernames:** refuse new local usernames outside `^[a-z0-9_.-]{3,64}$` (MEM-3). Existing ones keep working.
+  - **Security levels:** apps with security levels use the MEM-2 names. The Admin sets local members' levels, and
+    a changed level ends the member's other sessions.
+- **Apps with AGT sign-in (§9.5):**
+  - **Deviations:** delete the Principle 1 and SEC-14 deviation rows.
+  - **Public flag:** `GET /api/settings/public` returns `iam: { signIn }` (IAM-1). An app with another name for the
+    flag keeps it, deprecated, until its next major version.
+  - **Reading IAM's answers:**
+    - require `verified` as well as `authenticated`;
+    - read `metadata.expiresIn` by its leading number and unit, so `"86400s (24h)"` is 24 hours (IAM-4);
+    - refuse a `200` whose `traveller.travellerName` is empty after trimming (`502 iam_bad_gateway`, IAM-4);
+    - read only the `error` field of error answers, and never log or return `message` or `travellerFound` (IAM-5);
+    - ignore `censusSession` and never store it (IAM-4, IAM-9).
+  - **Error mapping (IAM-5):**
+    - `400 MISSING_APP_ID` becomes `503 iam_unavailable`;
+    - `400 INVALID_IDENTIFIER_FORMAT` becomes `400 validation_failed` with the field code `email_not_allowed`;
+    - `NONE` is no longer a refused tier (IAM never sends it).
+  - **Role map:** `config.example.yaml` shows a `roleMap` with AGT IAM's tiers (`READ`, `WRITE`, `SUBADMIN1`,
+    `SUBADMIN2`, `ADMIN`), not role names (IAM-7).
+  - **Sign-in page:** a radio group chooses between a local and an AGT account (IAM-10).
+  - **README:** add the IAM-12 section.
+
+### Added
+
+- **Release candidates (SPEC-1, SPEC-2):** the spec MAY tag `vX.Y.Z-rc.N` while a version is unreleased. An app MAY
+  pin one only while it builds towards that version.
+- **§9.4 Member accounts (MEM-1 to MEM-10):**
+  - **Accounts:** optional local and AGT members with app-defined roles checked by `roleAtLeast()`; AGT security
+    levels with standard names; local username and password rules.
+  - **Sessions:** their own cookie `agt_<app_snake>_member_session` and session table, kept strictly apart from
+    the Admin's.
+  - **Routes:** the `/api/member/*` routes and the Admin's **Members** tab with `/api/admin/members`. Every change
+    that ends access ends sessions.
+  - **Backups, OpenAPI and logs:** member sessions are never backed up; the `memberSessionCookie` scheme; audit
+    entries with `actor_type: member`.
+- **§9.5 AGT sign-in (IAM-1 to IAM-12):**
+  - **Configuration:** `iam.enabled` is off by default. `iam.baseUrl`, `iam.appId`, `iam.timeoutSeconds`,
+    `iam.defaultRole` and `iam.roleMap` are config-file-only, and `AGT_<APP>_IAM_API_KEY` is in `.env`.
+  - **The IAM contract:** `IamClient` is the one outbound request. The spec records the
+    `POST /api/v1/auth/verify` request, which fields of the answer apps read (with sandbox examples), and the
+    mapping of every IAM answer to an API-6 error.
+  - **The sign-in route:** `POST /api/member/iam/login` calls IAM outside the write lock.
+  - **AGT members:** keyed by traveller ID, with the role mapped exactly from the tier at every sign-in. The Admin
+    can only activate, deactivate or delete them (`409 managed_by_iam`).
+  - **Secrets:** the password, the IAM token and the API key are never stored or logged.
+  - **UI, tests and README:** the sign-in page, account menu and Members tab; tests against a fake AGT IAM; the
+    README section.
+- **Error codes (API-6):** `forbidden`, `iam_disabled`, `app_access_denied`, `managed_by_iam`, `iam_bad_gateway`,
+  `iam_unavailable` and `iam_timeout`, and the field code `email_not_allowed`.
+
+### Changed
+
+- **Principles 1 and 2, SEC-14:** the optional AGT sign-in is the one allowed outbound request; apps MAY have
+  members.
+- **AUTH-1:** apps MAY add members as §9.4 defines them. The Admin never signs in through AGT IAM.
+- **Rules extended to members and AGT sign-in:**
+  - **Naming and layout:** NAME-2 (member cookie) and REPO-1 (`memberRoutes.ts`, `iam.ts`).
+  - **API:** API-1 (member routes) and API-11 (member security values).
+  - **Configuration:** CFG-2 (the IAM API key), CFG-5 and CFG-6 (`iam.*`), CFG-10 (`iam.signIn`).
+  - **Security:** AUTH-9 (one hook for both), SEC-5 (CSRF on member writes), SEC-7 (member rate limits), SEC-8.
+  - **Backups:** BAK-2 and BAK-4 (member sessions).
+  - **Logs:** LOG-10, LOG-11 and LOG-23 (member actors).
+  - **UI:** UI-7 (account button), UI-8 (Members tab).
+  - **Deployment, tests and docs:** DEP-4 (`.env.example`), TEST-4, DOC-1, and the compliance checklist.
+- **Header:** the `Spec version` row says 7.0.0. The `v6.0.3` tag still says 6.0.2, an error fixed on `main` in
+  #86.
+
 ## [6.0.3] - 2026-11-20
 
 ### Added
