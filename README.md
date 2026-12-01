@@ -49,4 +49,6 @@ matches the newest `CHANGELOG.md` entry. CI runs it on every pull request and pu
 (`.github/workflows/check.yml`).
 
 Releases are annotated tags `vX.Y.Z` on `main`, created when the maintainer asks, plus a GitHub Release with the
-version's `CHANGELOG.md` section. Tags are never moved.
+version's `CHANGELOG.md` section. Tags are never moved. While a version is unreleased, the maintainer may also tag release
+candidates `vX.Y.Z-rc.N`, so the reference implementation can build against it (SPEC-1); they are never used on a
+live instance.
