@@ -7,7 +7,7 @@ major for a new or stricter MUST, minor for a new SHOULD/MAY or section, patch f
 Versions before 4.0.0 were developed in the reference implementation's repository
 (`agtdarkshadow04/agt_event_calendar`, `docs/agt-webapp-spec.md`); the PR numbers below refer to that repository.
 
-## [7.0.0] - Unreleased
+## [7.0.0] - 2026-12-01
 
 Standardizes two optional features that AGT Knowledge Base and AGT Galactic Trivia ship as deviations: **member
 accounts** next to the single Admin (§9.4) and **AGT sign-in** through AGT IAM (§9.5). An app without members needs
@@ -92,6 +92,8 @@ no change. Planned in #85.
   - **Logs:** LOG-10, LOG-11 and LOG-23 (member actors).
   - **UI:** UI-7 (account button), UI-8 (Members tab).
   - **Deployment, tests and docs:** DEP-4 (`.env.example`), TEST-4, DOC-1, and the compliance checklist.
+- **Header:** the Reference version is AGT Event Calendar 3.1.0 (tag `v3.1.0`), which implements §9.4 and §9.5,
+  instead of 3.0.0.
 - **Header:** the `Spec version` row says 7.0.0. The `v6.0.3` tag still says 6.0.2, an error fixed on `main` in
   #86.
 
