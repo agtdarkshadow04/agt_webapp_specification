@@ -7,6 +7,13 @@ major for a new or stricter MUST, minor for a new SHOULD/MAY or section, patch f
 Versions before 4.0.0 were developed in the reference implementation's repository
 (`agtdarkshadow04/agt_event_calendar`, `docs/agt-webapp-spec.md`); the PR numbers below refer to that repository.
 
+## [7.0.1] - Unreleased
+
+### Added
+
+- App registry (§2.1, NAME-1): `htf-operations-log` (HTF Operations Log, `agtdarkshadow04/agt_htf_operations_log`),
+  default port 8083, SQLite.
+
 ## [7.0.0] - 2026-12-01
 
 Standardizes two optional features that AGT Knowledge Base and AGT Galactic Trivia ship as deviations: **member
