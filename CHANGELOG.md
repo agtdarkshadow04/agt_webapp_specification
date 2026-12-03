@@ -7,7 +7,7 @@ major for a new or stricter MUST, minor for a new SHOULD/MAY or section, patch f
 Versions before 4.0.0 were developed in the reference implementation's repository
 (`agtdarkshadow04/agt_event_calendar`, `docs/agt-webapp-spec.md`); the PR numbers below refer to that repository.
 
-## [7.1.0] - Unreleased
+## [7.1.0] - 2026-12-03
 
 Two optional additions to member accounts (§9.4) and AGT sign-in (§9.5): **Remember me** and a **link to AGT
 IAM** for the AGT password. A minor version (SPEC-4): no rule gets stricter for an app that offers neither, so no
