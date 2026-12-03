@@ -7,6 +7,56 @@ major for a new or stricter MUST, minor for a new SHOULD/MAY or section, patch f
 Versions before 4.0.0 were developed in the reference implementation's repository
 (`agtdarkshadow04/agt_event_calendar`, `docs/agt-webapp-spec.md`); the PR numbers below refer to that repository.
 
+## [7.1.0] - Unreleased
+
+Two optional additions to member accounts (§9.4) and AGT sign-in (§9.5): **Remember me** and a **link to AGT
+IAM** for the AGT password. A minor version (SPEC-4): no rule gets stricter for an app that offers neither, so no
+app has to change. Planned in #92.
+
+### Added
+
+- **MEM-11 Remember me** (MAY). An app that offers it follows all of the rule:
+  - **Settings:** two dashboard settings, `session.rememberMe` (default `false`) and `session.rememberMeDays`
+    (default `30`, 1–90), listed in CFG-5 and CFG-6, and `rememberMe: { enabled, days }` in the public settings
+    (CFG-10).
+  - **Sign-in:** an optional `rememberMe` on `POST /api/member/login` and `POST /api/member/iam/login`, and a
+    **Keep me signed in on this device** checkbox below the local and AGT forms.
+  - **Session length:** never shorter than an ordinary session. A local member's remembered session is renewed by
+    use and ends `rememberMeDays` after its last use. An AGT member's ends `rememberMeDays` after the sign-in,
+    whatever `expiresIn` says, and is never renewed, because only a sign-in refreshes their role, tier and security
+    level.
+  - **Turning it down:** whenever the effective value changes (dashboard, reset, or `config.yaml` at startup),
+    turning it off caps local sessions at `session.ttlHours` and deletes remembered AGT sessions, and lowering the
+    days caps every remembered session.
+  - **Sign out on all devices** is required wherever Remember me is offered: `POST /api/member/logout` with
+    `{ "allDevices": true }`, and an account menu action.
+  - **The Admin** MAY sign a member out without deactivating them: `POST /api/admin/members/{id}/logout`,
+    **Sign out** in the Members tab.
+### Changed
+
+- **IAM-10:** a new **Link to AGT IAM** item (SHOULD). While AGT sign-in is available, the app links to
+  `iam.baseUrl`:
+  - **Forgot your AGT password? Reset it at AGT IAM** on the sign-in page;
+  - **Change your password at AGT IAM** in an AGT member's account menu.
+
+  The address comes from the new `url` in the public settings' `iam` (IAM-1, CFG-10). AGT IAM has no separate reset
+  page, so no new setting is needed, and the server makes no new request. IAM-10's Members tab item also lists the
+  Admin's **Sign out** (MEM-11).
+- **SPEC-4:** states that a MUST inside an optional feature binds only apps that offer it, so adding such a feature
+  is minor, as MEM-11 is here.
+- **MEM-4:** member sessions may also store `remembered`.
+- **MEM-6, MEM-7, MEM-8, IAM-6:** the routes and the account menu name the MEM-11 additions.
+- **IAM-7:** a remembered AGT session ends at its MEM-11 expiry, at least `session.rememberMeDays` after the
+  sign-in, instead of at `expiresIn`.
+- **IAM-8:** the Admin may also sign AGT members out (MEM-11).
+- **IAM-12:** the README states that changes in AGT IAM reach a remembered session only at the next sign-in.
+- **TEST-3 and §23:** list the MEM-11 tests and checklist item.
+
+### Upgrade notes
+
+Nothing to change: MEM-11's MUSTs bind only apps that offer Remember me (SPEC-4). To offer Remember me, implement MEM-11 completely. To link to AGT IAM, add `iam.url` to the
+public settings and the two links (IAM-10).
+
 ## [7.0.1] - 2026-12-01
 
 ### Added
