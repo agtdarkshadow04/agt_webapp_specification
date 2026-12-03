@@ -60,13 +60,16 @@ change an existing one.
   with the file from the new tag and updates the version and tag in `AGENTS.md`. It then either implements the new
   rules or lists each unimplemented one as a deviation marked "to fix". An app may lag behind the newest spec, but
   its `AGENTS.md` always states which version it follows.
-- **SPEC-4** **Changing this spec.** Open a PR in the spec repository that changes only the spec, its `README.md`
-  and `CHANGELOG.md`. Bump the spec version (separate from the apps' versions, which follow
-  [§21](#21-versioning-and-releases)): major for a new or stricter MUST, minor for a new SHOULD/MAY or a new
-  section, patch for clarifications. Add a `CHANGELOG.md` entry in the same PR, keeping requirement IDs stable:
-  never reuse or renumber an ID, and mark a removed rule as removed instead of deleting its ID silently. New design
-  tokens, locales and registry entries are added here first, then in apps. As with apps (VER-12), agents create
-  release tags only when the maintainer asks.
+- **SPEC-4** **Changing this spec.** Open a PR in the spec repository that changes only the spec, its `README.md` and
+  `CHANGELOG.md`. Bump the spec version (separate from the apps' versions, which follow
+  [§21](#21-versioning-and-releases)): major for a new or stricter MUST, minor for a new SHOULD/MAY or a new section,
+  patch for clarifications. A MUST inside an optional feature (one an app MAY offer, such as MEM-11) binds only apps
+  that offer it: adding the feature with its MUSTs is minor, while a new or stricter MUST in a feature that apps
+  already offer is major. Add a `CHANGELOG.md` entry in the same PR, keeping requirement IDs stable: never reuse or
+  renumber an ID, and mark a removed rule as removed instead of deleting its ID silently. New design tokens, locales
+  and registry entries are added here first, then in apps. As with apps (VER-12), agents create release tags only when
+  the maintainer asks.
+
 
 ## 1. Principles
 
@@ -862,16 +865,24 @@ never a member, and a member is never the Admin.
 
     | | Local members | AGT members |
     | --- | --- | --- |
-    | Expiry at sign-in | `rememberMeDays` from now | `rememberMeDays` from now, whatever `metadata.expiresIn` says (IAM-7) |
-    | Renewal | On an authenticated member request, once less than `rememberMeDays` − 1 day remains, the expiry moves to `rememberMeDays` from now and the cookie is sent again with the new `Max-Age`; the token stays the same. The session ends `rememberMeDays` after its last use | Never. The session ends `rememberMeDays` after the sign-in |
+    | Expiry at sign-in | The later of `rememberMeDays` from now and the MEM-4 expiry (`session.ttlHours` from now) | The later of `rememberMeDays` from now and the IAM-7 expiry (the earlier of `session.ttlHours` and `metadata.expiresIn` from now) |
+    | Renewal | On an authenticated member request, once less than `rememberMeDays` − *r* remains, where *r* is the smaller of one day and half of `rememberMeDays`: the expiry moves to the later of `rememberMeDays` from now and its current value, and the cookie is sent again with the new `Max-Age`; the token stays the same. So it renews at most about once a day (twice a day at `rememberMeDays: 1`), and the session ends `rememberMeDays` after its last use | Never. The session ends at its expiry at sign-in |
     | Why | Their role and level live in the app, and a change ends their sessions at once (MEM-7), so a renewed session never keeps old access | Their role, tier and security level come from AGT IAM and are refreshed only at a sign-in (IAM-7). Renewal would let an active member keep old access indefinitely; a fixed end bounds it |
 
-    A remembered session never ends earlier than the same session would without Remember me. Renewing writes only
-    the session row, so it is not a data write (BAK-8).
-  - **Turning it down:** saving `session.rememberMe` as off sets every remembered session's expiry to at most
-    `session.ttlHours` from now and clears `remembered`, in the same write. Lowering `session.rememberMeDays` caps
-    every remembered session's expiry at the new number of days from now, in the same write. At startup the server
-    applies both caps for the effective values, so a change in `config.yaml` takes effect too.
+    So ticking the box never shortens a session, even when `session.ttlHours` is longer than `rememberMeDays`.
+    Renewing writes only the session row, so it is not a data write (BAK-8).
+  - **Turning it down:** these apply whenever the **effective** value (CFG-7) changes, whether the Admin saves a
+    value, resets the key with `null` (CFG-8), or `config.yaml` sets it. A dashboard change applies them in the
+    same write; at startup the server applies them for the effective values, which covers `config.yaml`. They
+    override the never-shorter rule above.
+    - When `session.rememberMe` becomes off:
+      - every remembered **local** session's expiry becomes at most `session.ttlHours` from now, and `remembered`
+        is cleared;
+      - every remembered **AGT** session is deleted. The app does not store `metadata.expiresIn`, so it cannot turn
+        the session back into an ordinary one without letting it outlive what AGT IAM allowed (IAM-7). Those members
+        sign in again.
+    - When `session.rememberMeDays` becomes lower, every remembered session's expiry becomes at most the new number
+      of days from now.
   - **Ending sessions:** every change that ends access (MEM-7, AUTH-4) and turning `iam.enabled` off (IAM-8) end
     remembered sessions like any other. A member's own password change (MEM-6) keeps the current session, still
     remembered if it was.
@@ -886,10 +897,11 @@ never a member, and a member is never the Admin.
     deactivating them; `204`, or `404 not_found` for an unknown member. It is an admin write (API-11) and not a
     data write (BAK-8). The Members tab (MEM-7) offers it as **Sign out**, behind a confirmation, for AGT members
     too (IAM-8).
-  - **AGT members' trade-off:** the app never calls AGT IAM for an existing session, because IAM-9 leaves it no
-    token or password to do so. A traveller whose access is removed or lowered in AGT IAM therefore keeps the access
-    they had until their remembered session ends, at most `rememberMeDays` after their last sign-in. IAM-8 still
-    applies: turning `iam.enabled` off deletes their sessions, and while AGT sign-in is unavailable they are refused.
+  - **AGT members' trade-off:** the app never calls AGT IAM for an existing session, because IAM-9 leaves it no token
+    or password to do so. A traveller whose access is removed or lowered in AGT IAM therefore keeps the access they
+    had until their remembered session ends, at most the longer of `rememberMeDays` and `session.ttlHours` after their
+    last sign-in. IAM-8 still applies: turning `iam.enabled` off deletes their sessions, and while AGT sign-in is
+    unavailable they are refused.
   - **Logging:** the sign-in's audit `details` MAY add that Remember me was chosen, and a sign-out on all devices
     says so (LOG-14). Tokens and expiries are never logged.
   - **README:** the **Members** section (DOC-1) describes Remember me, its two settings, **Sign out on all
@@ -902,7 +914,12 @@ never a member, and a member is never the Admin.
       - with it on, a remembered session gets the long expiry and the matching cookie;
       - a local member's remembered session is renewed by use, and an AGT member's is not: it outlives
         `expiresIn` and ends `rememberMeDays` after the sign-in;
-      - turning the setting off, and lowering the days, cap sessions in the same write, and at startup;
+      - no renewal and no new `Set-Cookie` while more than `rememberMeDays` − *r* remains, and renewal at
+        `rememberMeDays: 1` too;
+      - a remembered session never ends earlier than an ordinary one, e.g. with `session.ttlHours: 72` and
+        `rememberMeDays: 1`;
+      - turning the setting off (saved `false`, reset with `null`, or in `config.yaml` at startup) caps local
+        sessions and deletes remembered AGT sessions; lowering the days caps every remembered session;
       - every MEM-7 change that ends access, and turning `iam.enabled` off, end remembered sessions;
       - `allDevices` ends every session of that member and no one else's, and needs the CSRF header;
       - the Admin's **Sign out**, if offered, ends a member's sessions without deactivating them, and a member
@@ -1078,9 +1095,9 @@ recorded here first.
   - **Security level:** in apps with security levels, set again at every sign-in from `traveller.securityLevel`
     (MEM-2).
   - A changed role or level deletes the member's other sessions (AUTH-4).
-  - **Session:** it ends at the earlier of `session.ttlHours` and `metadata.expiresIn` (IAM-4). A remembered
-    session instead ends `session.rememberMeDays` after the sign-in and is never renewed (MEM-11). There is no
-    automatic re-sign-in: when a session ends, the traveller signs in again.
+  - **Session:** it ends at the earlier of `session.ttlHours` and `metadata.expiresIn` (IAM-4). A remembered session
+    instead ends at its MEM-11 expiry, at least `session.rememberMeDays` after the sign-in, and is never renewed
+    (MEM-11). There is no automatic re-sign-in: when a session ends, the traveller signs in again.
   - **What is stored:** only these columns, the role and the security level. Any other traveller field needs a
     stated purpose in the app's README and `AGENTS.md` (LOG-23), and no traveller field is ever logged.
 - **IAM-8** **The Admin and AGT members.**
@@ -1111,7 +1128,7 @@ recorded here first.
     Both open in a new tab with `rel="noopener noreferrer"`, and their texts are translated in every locale
     (I18N-3). The browser follows the link; the server makes no request to it, so IAM-2 and SEC-14 do not change.
   - **Members tab:** AGT members are marked, with their traveller ID and tier, and offer only activation,
-    deactivation and deletion.
+    deactivation and deletion, and **Sign out** where the app offers it (MEM-11).
   - **Translations:** every error of IAM-5 has a string in every locale (I18N-6); `app_access_denied` says that the
     AGT account is not authorized for this app.
 - **IAM-11** **Tests.** Tests never call a real AGT IAM. They start a **fake AGT IAM**, a small HTTP server on a
@@ -1130,7 +1147,7 @@ recorded here first.
   - what is sent to AGT IAM and when, and what is stored;
   - what turning it off does;
   - with Remember me (MEM-11), that changes made in AGT IAM reach a remembered session only at the next sign-in,
-    at most `session.rememberMeDays` later.
+    at most the longer of `session.rememberMeDays` and `session.ttlHours` later.
 
   The self-hosting guarantees (DOC-1) say that the server makes no outbound request, **except** to AGT IAM while
   AGT sign-in is on.
