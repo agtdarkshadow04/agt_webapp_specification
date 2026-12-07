@@ -7,6 +7,60 @@ major for a new or stricter MUST, minor for a new SHOULD/MAY or section, patch f
 Versions before 4.0.0 were developed in the reference implementation's repository
 (`agtdarkshadow04/agt_event_calendar`, `docs/agt-webapp-spec.md`); the PR numbers below refer to that repository.
 
+## [8.0.0] - Unreleased
+
+Standardizes the **management of uploaded files** (§7.4): apps that store uploads get an **Images** tab, unused
+uploads expire after 24 hours, and members who upload can manage their own images. SEC-9 now says who may read an
+upload, in place of "visible only to the admin". A major version (SPEC-4): uploads are a feature apps already offer,
+and the new rules are MUSTs. An app without uploads needs no change.
+
+### Added
+
+- **§7.4 Uploaded files** (UPL-1 to UPL-8), for every app that stores uploads:
+  - **UPL-1:** each upload records its uploader and `unused_since`.
+  - **UPL-2:** the app records which content uses each upload, in the content write's transaction. Revisions,
+    drafts and restorable deleted content count as uses.
+  - **UPL-3:** an hourly job deletes uploads unused for more than 24 hours. It is a data write (BAK-8) and logs to
+    the server log with source `uploads`.
+  - **UPL-4:** the **Images** tab and `/api/admin/images` (list, summary, file, delete, clean-up). Deleting an image
+    never rewrites stored Markdown. An app MAY add an Admin upload and a replace route.
+  - **UPL-5:** members' **My images** page and `/api/member/images`, switched by the new dashboard setting
+    `uploads.membersManage` (default `true`). New error codes `409 image_in_use` and `403 member_images_closed`.
+  - **UPL-6:** what the audit `details` of these routes hold.
+  - **UPL-7:** the README says that deleted images stay in older backups, and what a take-down needs.
+  - **UPL-8:** upgrading starts the 24 hours at the upgrade.
+
+### Changed
+
+- **SEC-9:** an upload is readable by whoever may read content that uses it, by its uploader if a member, and by
+  the Admin; everyone else gets `404 not_found`. A content write may reference only uploads its writer can read
+  (`400 validation_failed`, `not_allowed`). This replaces "images attached to unpublished content are visible only
+  to the admin", which apps with members could not follow.
+- **DATA-9:** points to UPL-1.
+- **API-6:** lists `image_in_use` and `member_images_closed`.
+- **CFG-5, CFG-6, CFG-10:** `uploads.membersManage`.
+- **MEM-8:** the account menu links to **My images**.
+- **LOG-7:** the server log source `uploads`.
+- **UI-8:** the **Images** tab comes after the resource tabs and the Moderation queue, before Members.
+- **DOC-1:** the README's Content safety section covers SEC-9, the expiry, deletes and backups.
+- **TEST-4, TEST-6 and §23:** list the tests and the checklist item of §7.4.
+
+### Upgrade notes
+
+- **Apps without uploads:** nothing to change. Move the pinned copy as SPEC-3 describes.
+- **Apps with uploads:**
+  - **Migration:** add the UPL-1 columns and the UPL-2 uses, filled from the stored content. Set `unused_since` to
+    the migration time for every upload unused then (UPL-8).
+  - **Expiry:** add the UPL-3 job. An app that already deletes unused uploads (e.g. after 24 hours, or daily) moves
+    to the UPL-3 rule.
+  - **Admin:** add the Images tab and its routes (UPL-4). An app with other admin image routes keeps them,
+    deprecated, until its next major version (VER-10). Image lists that were plain arrays now paginate (API-8).
+  - **Members:** in apps where members upload, add `uploads.membersManage`, the member routes and the **My images**
+    page (UPL-5).
+  - **SEC-9:** apply the new read and reference rules, and delete any SEC-9 deviation row they make unnecessary.
+  - **Docs:** the app's own upgrade notes say that unused uploads are deleted 24 hours after the upgrade (UPL-8).
+    Update the README (DOC-1).
+
 ## [7.1.0] - 2026-12-03
 
 Two optional additions to member accounts (§9.4) and AGT sign-in (§9.5): **Remember me** and a **link to AGT

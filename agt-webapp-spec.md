@@ -2,13 +2,13 @@
 
 | | |
 | --- | --- |
-| **Spec version** | 7.1.0 |
+| **Spec version** | 8.0.0 |
 | **Status** | Normative. 6.0.0 is the first production-ready version; earlier versions were development releases, and apps that follow one should move to 6.0.0 (SPEC-3) |
 | **Audience** | AI coding agents that design, build, review or maintain AGT web applications |
 | **Source** | [`agtdarkshadow04/agt_webapp_specification`](https://github.com/agtdarkshadow04/agt_webapp_specification), released as tags `vX.Y.Z` (SPEC-1) |
 | **Reference implementation** | [`agtdarkshadow04/agt_event_calendar`](https://github.com/agtdarkshadow04/agt_event_calendar) (AGT Event Calendar); its deviations are listed in its `AGENTS.md` |
 | **Reference version** | AGT Event Calendar [3.1.0](https://github.com/agtdarkshadow04/agt_event_calendar/releases/tag/v3.1.0) (tag `v3.1.0`), the first version that follows this spec, member accounts (§9.4) and AGT sign-in (§9.5) included |
-| **Assets** | [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v7.1.0/assets/README.md) in the source repository: the AGT logo and fonts, with SHA-256, sources and licences (UI-15) |
+| **Assets** | [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v8.0.0/assets/README.md) in the source repository: the AGT logo and fonts, with SHA-256, sources and licences (UI-15) |
 | **Owner** | Alliance of Galactic Travellers; maintained by [`agtdarkshadow04`](https://github.com/agtdarkshadow04) |
 | **Release date and approval** | The date of this version's section in `CHANGELOG.md`. A version is approved when the owner merges its release PR and creates the annotated tag `vX.Y.Z` (SPEC-1); the tag's GitHub Release is the record |
 | **Security contact** | Report vulnerabilities in the spec or in an AGT app privately through the repository's **Security** tab → **Report a vulnerability** (GitHub private vulnerability reporting), never in a public issue |
@@ -367,11 +367,12 @@ agt_<app_snake>/
   | 400 | `invalid_request`, `validation_failed`, `captcha_failed` | Schema or semantic validation failed |
   | 400 | `unknown_setting`, `invalid_setting` | Settings update with a key not in `EDITABLE_SETTINGS`, or an invalid value (CFG-8) |
   | 401 | `unauthorized`, `invalid_credentials`, `invalid_setup_password` | No/invalid session or wrong password |
-  | 403 | `csrf`, `<feature>_closed` | Missing CSRF header; feature disabled by the admin |
+  | 403 | `csrf`, `<feature>_closed` | Missing CSRF header; feature disabled by the admin (e.g. `member_images_closed`, UPL-5) |
   | 403 | `forbidden` | A member's role is too low (MEM-1) |
   | 403 | `iam_disabled`, `app_access_denied` | AGT sign-in is off; AGT IAM does not authorize the traveller for this app (IAM-5) |
   | 404 | `not_found` | Unknown route, unknown or invisible resource |
   | 409 | `defined_in_config`, `conflict` | Setting locked by `config.yaml`; state conflict |
+  | 409 | `image_in_use` | A member deletes their own upload that content they cannot change still uses (UPL-5) |
   | 409 | `managed_by_iam` | A change AGT IAM owns, to an AGT member (IAM-8) |
   | 410 | `setup_complete` | First-run setup after the admin exists |
   | 413 | `file_too_large`, `field_too_large` | Upload limit exceeded |
@@ -531,10 +532,108 @@ agt_<app_snake>/
 - **DATA-8** Every table has `created_at` and `updated_at`, except pure join or log tables.
 - **DATA-9** Uploaded files are stored on disk under `storage.dataDir/<uploadsDir>` with server-generated
   names `<uuid>.<ext>`, never in the database and never under the client-supplied name. The database stores
-  the ID, detected MIME type, size and SHA-256.
+  the ID, detected MIME type, size and SHA-256, plus the uploader and whether the upload is in use (UPL-1).
 - **DATA-10** All persistent state (database, log store, uploads, automatic backups) lives under one data directory:
   `/app/data` in Docker (one named volume), `/var/lib/agt-<app>` for local installs. Postgres data lives in
   its own volume or cluster.
+
+### 7.4 Uploaded files
+
+An app that stores uploads (DATA-9) MUST follow all of this section; an app without uploads skips it. It lets the
+Admin, and members who upload, see what is stored and take it down, and it keeps unused files from piling up in the
+data directory and in every backup.
+
+- **UPL-1** **What the app records.** Besides the ID, detected MIME type, size and SHA-256 (DATA-9), each upload row
+  stores:
+  - `created_at` and `updated_at` (DATA-8);
+  - who uploaded it: the Admin, a member (`uploaded_by`, the member's ID, set to null when the member is deleted,
+    MEM-7), or an anonymous visitor (e.g. a moderated submission, §11);
+  - `unused_since`: null while the upload is used (UPL-2), otherwise when it last became unused (for an upload that
+    was never used, its upload time).
+- **UPL-2** **Uses.** An upload is **used** while any content the app stores references it. Every version the app
+  keeps and can show or bring back counts: revisions, drafts, content waiting for review, and deleted content that
+  can still be restored.
+  - **Recording:** the app records each use in the database, for example in a join table
+    `upload_uses (upload_id, target_type, target_id)`, or as a foreign key for a single cover image.
+  - **Same transaction:** the app updates the uses, and sets or clears `unused_since`, in the transaction of the content
+    write that changes them.
+  - **Found by the server:** uses found in content (e.g. image URLs in Markdown) are found by the server when it
+    saves, never taken from the client.
+  - **Content types:** the app chooses its content types (`target_type`, e.g. `event`, `article`) and names them in
+    the Images tab (UPL-4).
+- **UPL-3** **Unused uploads expire.** A background job runs at startup and then every hour (as LOG-15).
+  - **What it deletes:** every upload whose `unused_since` is more than **24 hours** ago. The 24 hours are fixed,
+    not a setting: they give a member time to finish the content an upload is for.
+  - **Order:** the row first, the file after the commit (BAK-8; Postgres: the BAK-12 write procedure, step 3).
+  - **Lock:** the job is a data write, declared when it is registered (BAK-8), so it waits during a backup and
+    pauses during a restore.
+  - **Log:** each run that deletes anything writes one `info` server log entry (source `uploads`, LOG-7) with the
+    count and the total bytes.
+- **UPL-4** **The Images tab.** The admin dashboard has an **Images** tab (UI-8), backed by:
+
+  | Route | Purpose |
+  | --- | --- |
+  | `GET /api/admin/images` | Uploads, newest first, paginated (API-8: `limit`, `cursor`; filters `unused=true` and `uploader=<member ID>`) |
+  | `GET /api/admin/images/summary` | `{ count, totalBytes, unusedCount, unusedBytes }` |
+  | `GET /api/admin/images/{id}/file` | The stored file, served as SEC-9 says, for the tab's previews (the public image route never reads the Admin cookie, MEM-5) |
+  | `DELETE /api/admin/images/{id}` | Deletes the upload, its uses and its file, whatever uses it; `204` |
+  | `POST /api/admin/images/cleanup` | Deletes every upload that is unused at that moment, however recently; `200 { deleted, bytes }` |
+
+  **Response fields.** An image in an admin response has these fields:
+
+  | Field | Content |
+  | --- | --- |
+  | `id`, `mimeType`, `sizeBytes`, `sha256`, `createdAt`, `unusedSince` | From UPL-1 |
+  | `uploader` | `{ type, id?, username? }`; `type` is `admin`, `member`, `anonymous` or `deleted_member` |
+  | `useCount` | The number of uses |
+  | `uses` | At most 20 uses, each `{ targetType, targetId, title, status?, url? }`; `url` is the content's page in the public UI, if it has one |
+
+  The Admin sees every upload and every use, whatever its visibility (SEC-9).
+  - **The list:** the tab shows the summary above a list with an **Unused only** filter. Each entry shows:
+    - the image, scaled by the browser from `…/file` with `loading="lazy"` and a translated text alternative that
+      gives its type, size and time (A11Y-3); the server makes no thumbnails (STACK-1);
+    - its type, size, upload time (I18N-5) and uploader;
+    - its uses as links, or **Unused** with the time it expires (UPL-3).
+  - **Delete** asks first (A11Y-2). The confirmation says how many uses the image has and that the content will
+    show a missing image.
+  - **Remove unused images** asks first. The confirmation gives the count and the bytes, and warns that images
+    uploaded in the last 24 hours for unfinished content are removed too.
+  - **Content keeps its text.** Deleting an upload never rewrites stored Markdown (SEC-12): the image fails to load
+    and shows the fallback. A structured reference (e.g. a cover image ID) is emptied in the same transaction. If
+    that changes a content row, the row's `version` changes as with any other change. The README says what a delete
+    does to each content type (DOC-1).
+  - **Optional routes:** an app MAY add `POST /api/admin/images`, an upload by the Admin.
+    It MAY also add `PUT /api/admin/images/{id}`, which replaces the file and keeps the ID and the uses:
+    - the new file passes SEC-9 and gets a new type, size and SHA-256;
+    - a different extension renames the stored file;
+    - the confirmation says that published content changes at once, without a new version of it.
+- **UPL-5** **Members' own images** (apps where members upload). While the dashboard setting
+  `uploads.membersManage` (default `true`, CFG-6) is on, members manage their own uploads:
+
+  | Route | Purpose |
+  | --- | --- |
+  | `GET /api/member/images` | The member's own uploads, newest first, paginated (API-8: `limit`, `cursor`; filter `unused=true`) |
+  | `DELETE /api/member/images/{id}` | Deletes one of the member's own uploads, as UPL-4 deletes; `204` |
+
+  - **Fields:** an item is `{ id, mimeType, sizeBytes, createdAt, unusedSince, inUse, uses }`. `uses` lists only the
+    uses the member may read (SEC-9), so `inUse` can be true while `uses` is empty.
+  - **When a member may delete:** while the upload is unused, or while every use is in content the member could
+    change themselves to remove the image, under the app's own rules (e.g. their own draft). Otherwise the answer is
+    `409 image_in_use`. An unknown ID, someone else's upload or the Admin's answers `404 not_found`.
+  - **Off:** while the setting is off, both routes answer `403 member_images_closed`. Uploading is unaffected.
+  - **Public setting:** `GET /api/settings/public` returns `uploads: { membersManage }` (CFG-10).
+  - **UI:** while the setting is on, the account menu (MEM-8) links to a **My images** page (e.g. `?page=images`,
+    FE-4). The page has the list, the **Unused only** filter and **Delete** with a confirmation, as in the Images tab.
+- **UPL-6** **Audit.** The hook audits the routes above (LOG-11). `details` name the upload ID, its detected type,
+  its size and its use count, never file contents (LOG-14); a clean-up's give the count and the bytes.
+- **UPL-7** **Backups and take-down.** Deleting an upload never changes existing backup archives, and restoring a
+  backup made before the delete brings the upload back. The README says so (DOC-1). It also says that removing a file
+  for good (e.g. illegal content) means deleting the archives that contain it: downloaded backups and the pre-restore
+  backups under `backupsDir` (BAK-4).
+- **UPL-8** **Upgrading.** The migration that adds `unused_since` sets it to the migration time for every upload
+  that is unused then, so nothing expires sooner than 24 hours after the upgrade. The app's upgrade notes (VER-9) say
+  that unused uploads are deleted 24 hours after the upgrade, and that an operator who wants to keep them backs up
+  first.
 
 ## 8. Configuration
 
@@ -625,6 +724,7 @@ agt_<app_snake>/
   #   supportUrl: https://www.nms-agt.com/support
   # uploads:
   #   maxImageBytes: 10485760    # capped at 10 MB
+  #   membersManage: true        # apps where members upload: members manage their own images (UPL-5)
   # backup:
   #   maxZipBytes: 209715200
   #   maxUncompressedBytes: 1073741824
@@ -655,6 +755,7 @@ agt_<app_snake>/
   | `<feature>.rateLimit.max` | `5` | Integer 1–10000 (anonymous writes, SEC-7) |
   | `<feature>.rateLimit.windowMinutes` | `60` | Integer 1–1440 |
   | `uploads.maxImageBytes` | `10485760` | Integer 1024–10485760 (10 MB, SEC-9) |
+  | `uploads.membersManage` | `true` | Boolean; apps where members upload (UPL-5) |
   | `backup.maxZipBytes` | `209715200` | Integer 1024–2147483648 (2 GiB) |
   | `backup.maxUncompressedBytes` | `1073741824` | Integer 1024–8589934592 (8 GiB) |
   | `backup.maxEntries` | `10000` | Integer 1–100000 |
@@ -673,7 +774,7 @@ agt_<app_snake>/
 - **CFG-10** Settings the public UI needs are exposed through `GET /api/settings/public`, which returns only
   non-sensitive values (title, support URL, feature flags, limits). Apps with AGT sign-in include
   `iam: { signIn }`, plus `url` in apps that link to AGT IAM (IAM-1, IAM-10). Apps with Remember me include
-  `rememberMe: { enabled, days }` (MEM-11).
+  `rememberMe: { enabled, days }` (MEM-11). Apps where members upload include `uploads: { membersManage }` (UPL-5).
 
 ## 9. Authentication and first run
 
@@ -839,8 +940,8 @@ never a member, and a member is never the Admin.
   member out without deactivating them (MEM-11).
 - **MEM-8** **Member UI.** The public UI has a sign-in page (a deep link such as `?page=login`, FE-4) and, while a
   member is signed in, an account button in the header (UI-7) that shows the username and role and offers **Sign
-  out**, **Sign out on all devices** in apps with Remember me (MEM-11), and, for local members, **Change
-  password**. Every member string is translated (I18N-3), and every member
+  out**, **Sign out on all devices** in apps with Remember me (MEM-11), **My images** in apps where members upload
+  (UPL-5), and, for local members, **Change password**. Every member string is translated (I18N-3), and every member
   error code has a string (I18N-6).
 - **MEM-9** **Backups.** The member table is data: it is backed up and restored with the database, password hashes
   included (the README warns about this, BAK-2). Member sessions are handled exactly like `sessions`: never in a
@@ -1222,8 +1323,18 @@ recorded here first.
   `Content-Type` or extension that does not match the detected type. **Never accept SVG** (or HTML, PDF,
   etc. unless the app's purpose requires it and this spec is extended). Maximum 10 MB per image, enforced
   while streaming (`@fastify/multipart` limits). Serve stored files with the detected `Content-Type`,
-  `Content-Disposition: inline` and `nosniff`. Images attached to unpublished content are visible only to the
-  admin.
+  `Content-Disposition: inline` and `nosniff`.
+  - **Who may read an upload:**
+    - anyone who may read some stored content that uses it (UPL-2), under the app's own visibility rules: an image
+      on a published page is public, and an image on a draft is visible to whoever may see that draft;
+    - its uploader, if a member;
+    - the Admin, through the Images tab (UPL-4).
+
+    Anyone else gets `404 not_found`, never `403`, so the upload's existence is not revealed.
+  - **Referencing:** a content write may add a use (UPL-2) only of an upload its writer can read at that moment.
+    Otherwise it is refused with `400 validation_failed`, field code `not_allowed` on the content field. Without
+    this check, a member could make a hidden image public by putting its ID in published content. An app MAY be
+    stricter, e.g. refuse another member's upload.
 - **SEC-10** **Archives.** Read ZIPs only through `server/zip.ts`, which rejects absolute paths, `..`
   segments, symbolic links, too many entries, too large a total uncompressed size, and entries outside an
   allowlist of expected paths. Stream uploads to a temp directory under `backupsDir` and always delete it.
@@ -1721,8 +1832,8 @@ records the outcome, the server log entry records the error. The two share the r
   of the log-store stream.
 - **LOG-7** A server log entry has: `id`, `at`, `level`, `source`, `message`, `requestId` (when the event happened
   while handling a request, e.g. a 500), and `details` (JSON). `source` is a short stable name of the subsystem:
-  `startup`, `shutdown`, `config`, `migrations`, `retention`, `backup`, `http` (unexpected errors while handling a
-  request), or an app-specific one. Messages are English.
+  `startup`, `shutdown`, `config`, `migrations`, `retention`, `backup`, `uploads` (UPL-3), `http` (unexpected errors
+  while handling a request), or an app-specific one. Messages are English.
 - **LOG-8** At minimum the server log records: startup (app version, schema versions, listen address, config file
   found or defaults used); configuration warnings (including the setup-password reminders of AUTH-6); every
   migration applied; each retention run that deleted entries (with counts); every unexpected error (5xx), with the
@@ -1958,7 +2069,7 @@ All AGT apps MUST look like one family.
   (decorative: `alt=""` and `aria-hidden="true"` next to visible brand text). Copy brand assets from the spec
   repository's `assets/` (UI-15); never hotlink them.
 - **UI-15** **Asset sources and licences.** The logo and fonts named in UI-3, UI-5 and UI-14, and the base stylesheet (UI-16), come from
-  [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v7.1.0/assets/README.md) in the spec's source repository, at the tag of the spec version the app follows.
+  [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v8.0.0/assets/README.md) in the spec's source repository, at the tag of the spec version the app follows.
   Copy them unmodified, under the same file names, and check each file against the SHA-256 in `assets/README.md`.
   The fonts' licences make the next two points conditions of redistribution, so they are requirements:
   - **Licence files.** Apps MUST ship, unmodified, `public/fonts/NMSFuturaProBook-OFL.txt` (OFL 1.1 requires the
@@ -1990,7 +2101,8 @@ All AGT apps MUST look like one family.
   out) → `admin-main` (max width 80 rem) → `admin-tabs` (a `role="tablist"` row of `.button`s;
   `aria-selected="true"` gets `--agt-red` border and a translucent red background; counts in `.admin-badge`)
   → one `admin-panel` per tab (`--surface`, `--line` border, `--radius`). Standard tabs, in order:
-  resource tabs, **Moderation queue** (if anonymous writes), **Members** (if members, MEM-7), **Settings**, **Server log**, **Audit log**
+  resource tabs, **Moderation queue** (if anonymous writes), **Images** (if uploads, UPL-4), **Members** (if
+  members, MEM-7), **Settings**, **Server log**, **Audit log**
   ([§13.6](#136-admin-dashboard)), **Backup & restore**, **Account** (change password). Import/migration tabs, if
   any, go before Backup & restore.
 
@@ -2408,7 +2520,21 @@ Installation instructions assume Ubuntu 24.04 LTS or Debian 12/13. Both methods 
   - config: unknown key and invalid value rejected; precedence; `409 defined_in_config`;
   - OpenAPI completeness (API-13);
   - security headers and CSP present on HTML and API responses;
-  - uploads: magic-byte detection, SVG rejected, mismatched type rejected, size limit;
+  - uploads: magic-byte detection, SVG rejected, mismatched type rejected, size limit; each kind of reader of SEC-9
+    and `404` for everyone else, also for an unused upload; a content write that references an upload its writer
+    cannot read is refused (SEC-9);
+  - uploaded files (if any, §7.4):
+    - uses and `unused_since` change with the content write, and revisions, drafts and restorable deleted content
+      count as uses;
+    - the expiry job deletes the row and the file of exactly the uploads unused for more than 24 hours, and waits
+      during a backup;
+    - every Images tab route needs the Admin session, and each write the CSRF header;
+    - a delete removes the file, the row and the uses, and empties a structured reference; the clean-up removes
+      only unused uploads;
+    - in apps where members upload: a member lists and deletes only their own uploads (anyone else's is `404`),
+      `409 image_in_use`, `403 member_images_closed` while the setting is off, and the setting cannot be changed
+      through the API while `config.yaml` sets it (CFG-8);
+    - the upgrade migration starts the 24 hours at the upgrade (UPL-8);
   - ALTCHA (if present): valid, replayed, expired;
   - backup round trip; restore preview; tampered checksum rejected; newer schema refused; locked settings
     skipped; `config.yaml` never written; pre-restore backup created;
@@ -2545,7 +2671,9 @@ records the results (VER-12).
     A11Y-3, A11Y-5);
   - no horizontal page scroll (`scrollWidth <= innerWidth`) at 300, 520, 640, 760 and 1180 px wide, and at 300 px
     with the 2× font scale (UI-12, A11Y-6);
-  - status messages appear in a `role="status"` or `aria-live` region (A11Y-4).
+  - status messages appear in a `role="status"` or `aria-live` region (A11Y-4);
+  - in apps with uploads, the Images tab (UPL-4) and, where members upload, the **My images** page (UPL-5): deleting
+    an image and removing unused images, each after its confirmation.
 - **TEST-7** **Manual accessibility check.** Before every release, a person MUST check what automated tests
   miss, and tick this list in the release PR:
   - every public and admin flow works with the keyboard alone, with a visible focus indicator;
@@ -2598,7 +2726,9 @@ Backups under concurrent writes and failures during a restore are covered by ser
   7. **Backup & restore**, including restoring `config.yaml` by hand, and that logs are not in backups
   8. **Logs**: what the server log and the audit log contain, retention settings, export, and the privacy note
      of LOG-23
-  9. **Content safety** (what is accepted and how it is rendered)
+  9. **Content safety** (what is accepted and how it is rendered; in apps with uploads, who may read an upload
+     (SEC-9), the 24-hour expiry of unused uploads, what deleting an image does to each content type, and that
+     deleted images stay in older backups (UPL-3, UPL-4, UPL-7))
   10. **Development** (commands table, project layout table, link to `AGENTS.md` and this spec)
   11. **Troubleshooting** (refuses to start, setup password missing, locked out, rate limits, proxy/HTTPS,
       "maintenance in progress", recovering from a failed restore by hand with the pre-restore backup, then
@@ -2768,6 +2898,8 @@ Use this list to review a new app or a large change. Every item must be true or 
 - [ ] AGT sign-in (if any): off by default; one `IamClient`; the IAM-3 request and IAM-5 mapping; password, token
       and API key never stored or logged; tested against a fake AGT IAM (§9.5).
 - [ ] Sessions, CSRF header, no CORS, rate limits, CSP and headers (SEC-1..7).
+- [ ] Uploads (if any): readable and referenced only as SEC-9 says; uses recorded; unused uploads expire after 24
+      hours; Images tab; members manage their own while `uploads.membersManage` is on (§7.4).
 - [ ] Uploads checked by magic bytes, no SVG; ZIPs read safely; Markdown rendered safely; no outbound requests
       except AGT sign-in (SEC-14).
 - [ ] ALTCHA + rate limit + moderation on every anonymous write (§11), or no anonymous writes.
