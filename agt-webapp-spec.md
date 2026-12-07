@@ -250,8 +250,9 @@ agt_<app_snake>/
     ├── translations.ts       # public UI strings, all locales
     ├── components/           # public components; useDialog.ts; Icons.tsx
     ├── lib/                  # framework-free logic + *.test.ts (validation.ts, api.ts, client.ts, settings.ts …)
-    └── admin/                # admin dashboard: main.tsx AdminApp.tsx *Panel.tsx admin.css i18n.ts context.ts
-                              # incl. ServerLogPanel.tsx, AuditLogPanel.tsx (§13.6)
+    ├── admin/                # admin dashboard: main.tsx AdminApp.tsx *Panel.tsx admin.css i18n.ts context.ts
+    │                         # incl. ServerLogPanel.tsx, AuditLogPanel.tsx (§13.6)
+    └── embed/                # (if an embed) main.tsx and the embed page (EMB-1)
 ```
 
 - **REPO-2** `.gitignore` and `.dockerignore` MUST exclude `.env`, `.env.*` (except `.env.example`),
@@ -753,7 +754,7 @@ data directory and in every backup.
   # discord:                     # apps with Discord webhooks (§10.9); URLs are AGT_<APP>_DISCORD_*_WEBHOOK_URL in .env
   #   timeoutSeconds: 10         # 1-30 (DSC-2)
   #   <webhook>:
-  #     enabled: false           # also editable in the dashboard (DSC-1)
+  #     enabled: false           # also editable in the dashboard (DSC-1); discord.enabled with one webhook
   # <list>:                      # apps that fetch a public list (§10.10)
   #   sourceUrl:                 # https://…; http:// only to a loopback host (FET-1)
   #   timeoutSeconds: 10         # 1-30
@@ -761,13 +762,14 @@ data directory and in every backup.
   #   syncIntervalHours: 0       # 0 = only when the Admin asks; also editable in the dashboard (FET-1)
   # embed:                       # apps with an embed page (§10.11)
   #   allowedOrigins: []         # origins that may frame /embed, e.g. [https://*.example.org]; * = any (EMB-2)
+  # site:
+  #   publicUrl:                 # apps that need absolute links (DSC-3, feeds); config file only (CFG-5)
   #
   # Keys that can also be set in the dashboard (and iam.enabled, session.rememberMe*, discord.*.enabled and
   # <list>.syncIntervalHours above)
   # site:
   #   title: <App Name>
   #   supportUrl: https://www.nms-agt.com/support
-  #   publicUrl:                 # apps that need absolute links (DSC-3, feeds); an absolute http(s) URL
   # uploads:
   #   maxImageBytes: 10485760    # capped at 10 MB
   #   membersManage: true        # apps where members upload: members manage their own images (UPL-5)
@@ -782,6 +784,11 @@ data directory and in every backup.
   #   auditMaxEntries: 1000000
   ```
 
+  **`site.publicUrl`** (apps that build links outside a request: Discord messages (DSC-3), feeds, upload links) is
+  set only in `config.yaml`, because it describes the deployment, like `server.trustProxy`, and stored links and
+  feed IDs depend on it: an absolute `http:` or `https:` URL without credentials, query or fragment, stored without
+  a trailing slash. Unset by default; an invalid value refuses startup (CFG-3).
+
 ### 8.2 Dashboard settings and precedence
 
 - **CFG-6** Every app MUST have a **Settings** tab in the admin dashboard. `server/config.ts` exports
@@ -794,10 +801,9 @@ data directory and in every backup.
   | --- | --- | --- |
   | `site.title` | `<App Name>` | 1–100 characters |
   | `site.supportUrl` | `https://www.nms-agt.com/support` | An absolute `http:` or `https:` URL |
-  | `site.publicUrl` | empty | Empty, or an absolute `http:` or `https:` URL without credentials, query or fragment: the address visitors use, for links the app builds outside a request (DSC-3, feeds) |
   | `<feature>.enabled` | `true` | Boolean (ALT-5) |
   | `iam.enabled` | `false` | Boolean; apps with AGT sign-in (IAM-1) |
-  | `discord.<webhook>.enabled` | `false` | Boolean; apps with Discord webhooks (DSC-1) |
+  | `discord.<webhook>.enabled`, or `discord.enabled` with one webhook | `false` | Boolean; apps with Discord webhooks (DSC-1) |
   | `<list>.syncIntervalHours` | `0` | Integer 0–168; apps that fetch a public list (FET-1) |
   | `session.rememberMe` | `false` | Boolean; apps with Remember me (MEM-11) |
   | `session.rememberMeDays` | `30` | Integer 1–90; apps with Remember me (MEM-11) |
@@ -824,7 +830,7 @@ data directory and in every backup.
   non-sensitive values (title, support URL, feature flags, limits). Apps with AGT sign-in include
   `iam: { signIn }`, plus `url` in apps that link to AGT IAM (IAM-1, IAM-10). Apps with Remember me include
   `rememberMe: { enabled, days }` (MEM-11). Apps where members upload include `uploads: { membersManage }` (UPL-5).
-  Apps with `site.publicUrl` include `publicUrl` when it is set.
+  Apps with `site.publicUrl` (CFG-5) MAY include it as `publicUrl` when it is set.
 
 ## 9. Authentication and first run
 
@@ -1444,8 +1450,10 @@ change first.
   - The URL MUST be `https://discord.com/api/webhooks/<id>/<token>` or the same on `discordapp.com`, with `<id>`
     digits and `<token>` letters, digits, `-` and `_`, and no query or fragment. `http://` is accepted only for a
     loopback host (`localhost`, `127.0.0.0/8`, `::1`), for tests. Any other value refuses startup with one line
-    naming the variable, never its value (SRV-8).
-  - A webhook is **available** while its switch is on and its URL and `site.publicUrl` (CFG-6) are set. While it
+    naming the variable, never its value (SRV-8). The `canary.discord.com` and `ptb.discord.com` forms some
+    Discord clients copy are refused on purpose: the same webhook works on `discord.com`, and the README says to
+    change the host.
+  - A webhook is **available** while its switch is on and its URL and `site.publicUrl` (CFG-5) are set. While it
     is on but something is missing, the server logs one `warn` at startup (source `config`) naming each missing
     item, never a value.
   - The webhook URLs never appear in `config.yaml`, the database, backups, logs, API responses, error messages or
@@ -1474,22 +1482,26 @@ change first.
     its own.
   - Before sending, it checks again that the message may still be sent (the content still exists and is still
     visible at the level the message needs); if not, the row is deleted without sending.
-  - A failed message is tried again at most 5 times in all, after `min(3600, 60 × 2^(attempts − 1))` seconds. On
-    `rate_limited` it waits Discord's `retry_after` (1–3600 seconds; the `Retry-After` header, else 60) and leaves
-    the rest of the run for later. After the last attempt the row is `failed` with the reason code.
+  - A message is sent at most **5 times in all**, the first send included. Every send counts, `rate_limited`
+    included; an app MAY leave `rate_limited` answers out of the count. After a failed send the next one waits
+    `min(3600, 60 × 2^(attempts − 1))` seconds, or on `rate_limited` Discord's `retry_after` (1–3600 seconds; the
+    `Retry-After` header, else 60), and a `rate_limited` answer leaves the rest of the run for later. After the
+    fifth failed send the row is `failed` with the reason code.
   - A failure never blocks, delays or undoes the event that queued the message. Each event sends its message at
     most once: unpublishing, editing or publishing again sends nothing unless the app's README says so.
   - A restore marks every `pending` row of the restored data `failed` with the reason `restored`, so restoring an
     old backup never sends old messages.
 - **DSC-5** **The Admin's view.** `GET /api/admin/discord` (an admin read, API-11) returns, for each webhook, its
-  name, `enabled`, `available`, `missing` (`webhookUrl`, `publicUrl`) and the outbox counts by status.
+  name, `enabled`, `available`, `missing` (`webhookUrl`, `publicUrl`) and its outbox counts by status (`pending`,
+  `sent`, `failed`). An app with a single webhook MAY return that webhook's status as the object itself, without
+  the name.
   `POST /api/admin/discord/test` (`writesData: false`, CSRF, the `adminUploads` rate limit; body `{ webhook }` in
   apps with more than one) sends one test message at once and returns `{ sent, error }` with the reason code;
   `409 discord_unavailable` when the webhook is not available. The dashboard shows both on a **Discord** tab or in
   the Settings tab, with the failed messages' reasons.
 - **DSC-6** **Logging.** The server log (source `discord`) records each message that fails for good, with its
-  reason code (`warn`), and each test message's result. The test route is audited (LOG-11) with the result. Never
-  the URL, the token or a message body.
+  reason code (`warn`). The test route is audited (LOG-11) with its result. Never the URL, the token or a message
+  body.
 - **DSC-7** **Tests** run against a fake Discord on a loopback port, never the real one: the URL check at startup,
   availability and the startup warning, the payload (public fields only, the staff rule, no mentions, absolute
   links), redirects refused, the timeout, the answer limit, the backoff and `retry_after`, the attempt limit, the
@@ -1507,6 +1519,8 @@ markup.
   - `<list>.sourceUrl` is set only in `config.yaml` (CFG-5): an `https://` URL (`http://` only to a loopback host,
     for tests), without credentials or a fragment. A query is allowed. An invalid value refuses startup (CFG-3).
     The app MAY default to the AGT service's own address; the README names it.
+  - An empty `sourceUrl` (`''`) turns fetching off: no route or job fetches, and the Admin's list says so. Without
+    a default address, an unset `sourceUrl` does the same.
   - `<list>.timeoutSeconds` (1–30, default 10) and `<list>.maxBytes` (1024–10485760, default 1048576) are set only
     in `config.yaml`.
   - `<list>.syncIntervalHours` (CFG-6, 0–168, default `0`) is dashboard-editable; `0` means only when the Admin
@@ -1524,29 +1538,37 @@ markup.
   any entry that fails, fails the fetch. Entries are stored and shown as plain text: never as HTML or Markdown, and
   never followed as links unless they pass SEC-13.
 - **FET-4** **Applying.** The changes are computed outside the data write and applied in one data write (BAK-8);
-  a failed fetch or parse changes nothing.
-  - An entry the fetch adds is **not offered to users** until the Admin selects it, so the remote service cannot
-    publish into the app. The Admin's list marks it as new.
+  a failed fetch or parse changes no entry. The fetch status of FET-6 is recorded either way, in a short data
+  write of its own.
+  - A fetch never changes **what users see**, so the remote service cannot publish into the app:
+    - an entry the fetch adds is not offered to users until the Admin selects it; the Admin's list marks it as new;
+    - a change to an entry already stored (any field users see) is held as a proposed change, shown on the Admin's
+      list, until the Admin accepts it. An app whose key is the entry's whole visible content (e.g. a name and
+      nothing else) has no such changes: a renamed entry arrives as a new entry, and the old one is no longer
+      listed.
   - A fetch never deletes an entry or changes one the Admin added by hand. An entry the list no longer has is
     marked as no longer listed, and the Admin decides what happens to it.
   - Entries are matched by a key the app documents (e.g. the name, NFC-normalized and lowercased).
 - **FET-5** **Triggers.** A fetch runs only:
-  - when the Admin asks: `POST /api/admin/<list>/sync` (an admin route, CSRF, the `adminUploads` rate limit),
-    which answers with the fetch's result; or
+  - when the Admin asks: `POST /api/admin/<list>/sync` (an admin route, CSRF, the `adminUploads` rate limit,
+    `writesData: true`), which answers with the fetch's result; or
   - from a job every `<list>.syncIntervalHours` hours while that setting is above 0, through the app's job runner,
     never during a restore (BAK-8).
 
-  One fetch of a list runs at a time (`409 fetch_running`). Without `<list>.sourceUrl` the route answers
-  `409 fetch_unavailable` and the job does nothing.
-- **FET-6** **Status and logging.** The Admin's list shows the last attempt, the last success, what it added and
-  marked, and the reason code of the last failure (`timeout`, `network`, `http_<status>`, `too_large`,
-  `media_type`, `invalid_text`, `invalid_entries`). The server log (source `fetch`) records each fetch: `info` with
+  Both make the request and parse the answer **before the data write and outside the write lock**, as IAM-6 does
+  for AGT IAM, so a slow source never holds other writes, a backup or a restore (BAK-8, BAK-12); only applying
+  the changes and recording the status are data writes. One fetch of a list runs at a time (`409 fetch_running`).
+  While fetching is off (FET-1) the route answers `409 fetch_unavailable` and the job does nothing.
+- **FET-6** **Status and logging.** The Admin's list shows the last attempt, the last success, what it added,
+  proposed and marked, and the reason code of the last failure (`timeout`, `network`, `http_<status>`, `too_large`,
+  `media_type`, `invalid_text`, `invalid_entries`), all stored in the main database (FET-4). The server log (source `fetch`) records each fetch: `info` with
   the counts, or `warn` with the reason code; never the answer's body. The sync route is audited (LOG-11) with the
   counts.
 - **FET-7** **Tests** run against a fake server on a loopback port: the URL check at startup, redirects refused,
-  the timeout, the size limit, wrong status and media type, invalid text and entries (nothing changes), new entries
-  not offered until selected, entries never deleted, hand-added entries untouched, one fetch at a time, the job
-  off by default and never during a restore, and no fetch on a default install.
+  the timeout, the size limit, wrong status and media type, invalid text and entries (no entry changes, the
+  status is recorded), new entries not offered until selected, changed entries held until accepted, entries never
+  deleted, hand-added entries untouched, the request made outside the write lock, one fetch at a time, an empty
+  `sourceUrl` turning fetching off, the job off by default and never during a restore.
 
 ### 10.11 Embeds
 
@@ -1554,7 +1576,9 @@ An app MAY offer one **embed page**: a read-only view of public content that oth
 such as a list of headlines. It is the one page another site may frame, and only on the origins the operator
 allows. An app with an embed MUST follow all of this section.
 
-- **EMB-1** **The page.** A third Vite entry, `embed.html` → `src/embed/main.tsx` (FE-1), served at `/embed`.
+- **EMB-1** **The page.** A third Vite entry, `embed.html` → `src/embed/main.tsx` (FE-1), served at exactly
+  `/embed`. The built `embed.html` is never served under its own name: `/embed.html` and `/embed/` answer
+  `404 not_found` (or a redirect to `/embed`, which keeps SEC-1 and SEC-2).
   - It shows only what a visitor may read (API-3), through public `auth: 'none'` API reads that never read a cookie.
     It has no sign-in, forms, settings or controls that change anything, and it never uses `localStorage`.
   - Every link in it opens the app in a new tab (`target="_blank"`, `rel="noopener noreferrer"`).
@@ -1569,12 +1593,14 @@ allows. An app with an embed MUST follow all of this section.
   entry refuses startup (CFG-3).
   - The default is `[]`. An app MAY default to AGT's own sites (`https://nms-agt.com`,
     `https://*.nms-agt.com`); its README then tells other operators to set their own list.
-  - While the list is not empty, the `/embed` HTML document's CSP replaces `frame-ancestors 'none'` with
+  - While the list is not empty, the HTML document of `GET /embed` (and `HEAD`), and no other path, replaces
+    `frame-ancestors 'none'` in its CSP with
     `frame-ancestors <origins>` (or `*`), and that document has no `X-Frame-Options`. Every other directive and
     header of SEC-1 to SEC-3 stays. While it is empty, `/embed` keeps SEC-1 and SEC-2 unchanged and cannot be
     framed.
   - Every other response, the embed's own scripts, styles and API reads included, keeps SEC-1 and SEC-2 unchanged.
-- **EMB-3** **Tests:** the `/embed` headers with an empty list, a list and `*`; every other response unchanged;
+- **EMB-3** **Tests:** the `/embed` headers with an empty list, a list and `*`; `/embed.html` and `/embed/` not
+  served as the embed; every other response unchanged;
   invalid origins refusing startup; no cookie read by the embed's reads and no member-only content in it; invalid
   query options; the browser checks of TEST-6 (axe, 280 px, links in a new tab).
 
@@ -2173,9 +2199,9 @@ records the outcome, the server log entry records the error. The two share the r
 
 - **FE-1** Two Vite entries: `index.html` (public UI, `src/main.tsx`) and `admin.html` (admin dashboard,
   `src/admin/main.tsx`, `<meta name="robots" content="noindex">`), plus `embed.html` in an app with an embed
-  (EMB-1). Both set `lang`, the viewport meta,
+  (EMB-1). All set `lang`, the viewport meta,
   `<meta name="theme-color" content="#0a0a0a">` and the AGT logo favicon. The admin bundle MUST NOT be
-  imported by the public entry.
+  imported by the public or the embed entry.
 - **FE-2** All API calls go through `apiRequest()` in `src/lib/client.ts`: same-origin, `cache: 'no-store'`,
   `credentials: 'same-origin'`, JSON in/out, adds the CSRF header for non-GET requests and `x-agt-client: web` to
   every request (LOG-13), and throws
