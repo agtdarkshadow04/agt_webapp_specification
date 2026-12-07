@@ -283,7 +283,8 @@ agt_<app_snake>/
 - **SRV-8** Refuse to start (exit 1, one clear log line) on an invalid config file, a database schema newer
   than the app supports, a missing required secret, or an invalid setup password (AUTH-5).
 - **SRV-9** Static files: register `@fastify/static` on `dist/` with `index: false`. Serve `GET /` →
-  `index.html`, `GET /admin` → `admin.html`, redirect `/admin/` → `/admin`. Hashed files under `/assets/` get
+  `index.html`, `GET /admin` → `admin.html`, redirect `/admin/` → `/admin`, and in apps with an embed
+  `GET /embed` → `embed.html` (EMB-1). Hashed files under `/assets/` get
   `Cache-Control: public, max-age=31536000, immutable`; everything else gets `no-store`.
 - **SRV-10** Unknown routes return `404` with the error body, not an HTML page.
 - **SRV-11** `GET /api/health` MUST run a trivial database query and return `200 { "status": "ok" }`, or
@@ -762,14 +763,13 @@ data directory and in every backup.
   #   syncIntervalHours: 0       # 0 = only when the Admin asks; also editable in the dashboard (FET-1)
   # embed:                       # apps with an embed page (§10.11)
   #   allowedOrigins: []         # origins that may frame /embed, e.g. [https://*.example.org]; * = any (EMB-2)
-  # site:
-  #   publicUrl:                 # apps that need absolute links (DSC-3, feeds); config file only (CFG-5)
   #
   # Keys that can also be set in the dashboard (and iam.enabled, session.rememberMe*, discord.*.enabled and
   # <list>.syncIntervalHours above)
   # site:
   #   title: <App Name>
   #   supportUrl: https://www.nms-agt.com/support
+  #   publicUrl:                 # config file only (CFG-5): apps that need absolute links (DSC-3, feeds)
   # uploads:
   #   maxImageBytes: 10485760    # capped at 10 MB
   #   membersManage: true        # apps where members upload: members manage their own images (UPL-5)
@@ -1451,8 +1451,7 @@ change first.
     digits and `<token>` letters, digits, `-` and `_`, and no query or fragment. `http://` is accepted only for a
     loopback host (`localhost`, `127.0.0.0/8`, `::1`), for tests. Any other value refuses startup with one line
     naming the variable, never its value (SRV-8). The `canary.discord.com` and `ptb.discord.com` forms some
-    Discord clients copy are refused on purpose: the same webhook works on `discord.com`, and the README says to
-    change the host.
+    Discord clients copy are refused on purpose: the same webhook works on `discord.com`.
   - A webhook is **available** while its switch is on and its URL and `site.publicUrl` (CFG-5) are set. While it
     is on but something is missing, the server logs one `warn` at startup (source `config`) naming each missing
     item, never a value.
