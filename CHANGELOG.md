@@ -7,7 +7,7 @@ major for a new or stricter MUST, minor for a new SHOULD/MAY or section, patch f
 Versions before 4.0.0 were developed in the reference implementation's repository
 (`agtdarkshadow04/agt_event_calendar`, `docs/agt-webapp-spec.md`); the PR numbers below refer to that repository.
 
-## [8.0.0] - Unreleased
+## [8.0.0] - 2026-12-07
 
 Standardizes the **management of uploaded files** (§7.4): apps that store uploads get an **Images** tab, unused
 uploads expire after 24 hours, and members who upload can manage their own images. SEC-9 now says who may read an
