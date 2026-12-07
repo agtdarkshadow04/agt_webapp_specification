@@ -17,25 +17,31 @@ and the new rules are MUSTs. An app without uploads needs no change.
 ### Added
 
 - **§7.4 Uploaded files** (UPL-1 to UPL-8), for every app that stores uploads:
-  - **UPL-1:** each upload records its uploader and `unused_since`.
+  - **UPL-1:** each upload records `uploader_type`, its uploader and `unused_since`.
   - **UPL-2:** the app records which content uses each upload, in the content write's transaction. Revisions,
-    drafts and restorable deleted content count as uses.
-  - **UPL-3:** an hourly job deletes uploads unused for more than 24 hours. It is a data write (BAK-8) and logs to
-    the server log with source `uploads`.
+    drafts and restorable deleted content count as uses. Deletes of unused uploads check the condition in the
+    `DELETE` itself, so they cannot race a write that adds a use (BAK-12).
+  - **UPL-3:** an hourly job deletes uploads unused for more than 24 hours, and MAY delete stray files no row
+    names. It is a data write (BAK-8) and logs to the server log with source `uploads`.
   - **UPL-4:** the **Images** tab and `/api/admin/images` (list, summary, file, delete, clean-up). Deleting an image
-    never rewrites stored Markdown. An app MAY add an Admin upload and a replace route.
+    never rewrites stored Markdown. Admin previews of content map upload URLs to the admin file route. An app MAY
+    add an Admin upload and a replace route.
   - **UPL-5:** members' **My images** page and `/api/member/images`, switched by the new dashboard setting
     `uploads.membersManage` (default `true`). New error codes `409 image_in_use` and `403 member_images_closed`.
-  - **UPL-6:** what the audit `details` of these routes hold.
+  - **UPL-5:** a member may delete an image that is used only in content they created.
+  - **UPL-6:** only the routes' writes are audited, and what their `details` hold.
   - **UPL-7:** the README says that deleted images stay in older backups, and what a take-down needs.
   - **UPL-8:** upgrading starts the 24 hours at the upgrade.
 
 ### Changed
 
 - **SEC-9:** an upload is readable by whoever may read content that uses it, by its uploader if a member, and by
-  the Admin; everyone else gets `404 not_found`. A content write may reference only uploads its writer can read
-  (`400 validation_failed`, `not_allowed`). This replaces "images attached to unpublished content are visible only
-  to the admin", which apps with members could not follow.
+  the Admin through admin routes only; everyone else gets `404 not_found`. A content write may reference only
+  uploads its writer can read (`400 validation_failed`, `not_allowed`). This replaces "images attached to
+  unpublished content are visible only to the admin", which apps with members could not follow.
+- **MEM-5, API-11:** a fourth route mode, `auth: 'viewer'`, for reads that show a signed-in member more (the image
+  route): it reads the member cookie if present, never requires it and never reads the Admin cookie. Its
+  `security` is `[{}, { memberSessionCookie: [] }]`.
 - **DATA-9:** points to UPL-1.
 - **API-6:** lists `image_in_use` and `member_images_closed`.
 - **CFG-5, CFG-6, CFG-10:** `uploads.membersManage`.
@@ -49,7 +55,8 @@ and the new rules are MUSTs. An app without uploads needs no change.
 
 - **Apps without uploads:** nothing to change. Move the pinned copy as SPEC-3 describes.
 - **Apps with uploads:**
-  - **Migration:** add the UPL-1 columns and the UPL-2 uses, filled from the stored content. Set `unused_since` to
+  - **Image route:** serve uploads from a `GET` route with `auth: 'viewer'` (MEM-5).
+  - **Migration:** add the UPL-1 columns (filling `uploader_type`) and the UPL-2 uses, filled from the stored content. Set `unused_since` to
     the migration time for every upload unused then (UPL-8).
   - **Expiry:** add the UPL-3 job. An app that already deletes unused uploads (e.g. after 24 hours, or daily) moves
     to the UPL-3 rule.

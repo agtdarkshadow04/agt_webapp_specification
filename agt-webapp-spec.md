@@ -367,7 +367,8 @@ agt_<app_snake>/
   | 400 | `invalid_request`, `validation_failed`, `captcha_failed` | Schema or semantic validation failed |
   | 400 | `unknown_setting`, `invalid_setting` | Settings update with a key not in `EDITABLE_SETTINGS`, or an invalid value (CFG-8) |
   | 401 | `unauthorized`, `invalid_credentials`, `invalid_setup_password` | No/invalid session or wrong password |
-  | 403 | `csrf`, `<feature>_closed` | Missing CSRF header; feature disabled by the admin (e.g. `member_images_closed`, UPL-5) |
+  | 403 | `csrf`, `<feature>_closed` | Missing CSRF header; feature disabled by the admin |
+  | 403 | `member_images_closed` | Members' own images are switched off (UPL-5) |
   | 403 | `forbidden` | A member's role is too low (MEM-1) |
   | 403 | `iam_disabled`, `app_access_denied` | AGT sign-in is off; AGT IAM does not authorize the traveller for this app (IAM-5) |
   | 404 | `not_found` | Unknown route, unknown or invisible resource |
@@ -445,6 +446,7 @@ agt_<app_snake>/
     | `POST /api/member/login`, `POST /api/member/iam/login` (§9.4) | CSRF header, no session | `[{ csrfHeader: [] }]` |
     | Other member reads (`GET`) | Member session | `[{ memberSessionCookie: [] }]` |
     | Other member writes (including `POST /api/member/logout`) | Member session and CSRF header | `[{ memberSessionCookie: [], csrfHeader: [] }]` |
+    | `auth: 'viewer'` reads (MEM-5, e.g. an app's image route, SEC-9) | Nothing; a member session if present | `[{}, { memberSessionCookie: [] }]` |
 
     Define these values once (e.g. a `SECURITY` object in `server/openapi.ts`) and use them in every route.
 
@@ -546,8 +548,9 @@ data directory and in every backup.
 - **UPL-1** **What the app records.** Besides the ID, detected MIME type, size and SHA-256 (DATA-9), each upload row
   stores:
   - `created_at` and `updated_at` (DATA-8);
-  - who uploaded it: the Admin, a member (`uploaded_by`, the member's ID, set to null when the member is deleted,
-    MEM-7), or an anonymous visitor (e.g. a moderated submission, §11);
+  - who uploaded it: `uploader_type` (`admin`, `member` or `anonymous`, e.g. a moderated submission, §11) and, for a
+    member, `uploaded_by`, the member's ID. When the member is deleted (MEM-7), `uploaded_by` becomes null and
+    `uploader_type` stays `member`: that pair is a deleted member;
   - `unused_since`: null while the upload is used (UPL-2), otherwise when it last became unused (for an upload that
     was never used, its upload time).
 - **UPL-2** **Uses.** An upload is **used** while any content the app stores references it. Every version the app
@@ -559,6 +562,12 @@ data directory and in every backup.
     write that changes them.
   - **Found by the server:** uses found in content (e.g. image URLs in Markdown) are found by the server when it
     saves, never taken from the client.
+  - **Concurrent writes** (Postgres apps run writes in parallel, BAK-12): the uses reference the upload row by a
+    foreign key, and a content write that adds a use updates that upload row (clearing `unused_since`), which locks
+    it. Every delete of unused uploads (UPL-3, UPL-4's clean-up, UPL-5) checks the condition in the `DELETE`
+    statement itself (e.g. `DELETE … WHERE id = $1 AND unused_since IS NOT NULL … RETURNING`) and removes only the
+    files its `RETURNING` names, never selecting first and deleting after. A content write that references an upload
+    deleted in the meantime gets `400 validation_failed` with field code `not_allowed` (SEC-9), never a `500`.
   - **Content types:** the app chooses its content types (`target_type`, e.g. `event`, `article`) and names them in
     the Images tab (UPL-4).
 - **UPL-3** **Unused uploads expire.** A background job runs at startup and then every hour (as LOG-15).
@@ -569,13 +578,16 @@ data directory and in every backup.
     pauses during a restore.
   - **Log:** each run that deletes anything writes one `info` server log entry (source `uploads`, LOG-7) with the
     count and the total bytes.
+  - **Stray files:** a crash between a commit and a file delete leaves a file that no row names. The job MAY also
+    delete files in `uploadsDir` that no row names and that are older than 24 hours (so a write in progress, which
+    writes its file before its row, BAK-12, is never touched).
 - **UPL-4** **The Images tab.** The admin dashboard has an **Images** tab (UI-8), backed by:
 
   | Route | Purpose |
   | --- | --- |
   | `GET /api/admin/images` | Uploads, newest first, paginated (API-8: `limit`, `cursor`; filters `unused=true` and `uploader=<member ID>`) |
   | `GET /api/admin/images/summary` | `{ count, totalBytes, unusedCount, unusedBytes }` |
-  | `GET /api/admin/images/{id}/file` | The stored file, served as SEC-9 says, for the tab's previews (the public image route never reads the Admin cookie, MEM-5) |
+  | `GET /api/admin/images/{id}/file` | The stored file, served as SEC-9 says, for the Admin's previews (the app's image route is `auth: 'viewer'` and never reads the Admin cookie, MEM-5) |
   | `DELETE /api/admin/images/{id}` | Deletes the upload, its uses and its file, whatever uses it; `204` |
   | `POST /api/admin/images/cleanup` | Deletes every upload that is unused at that moment, however recently; `200 { deleted, bytes }` |
 
@@ -589,6 +601,10 @@ data directory and in every backup.
   | `uses` | At most 20 uses, each `{ targetType, targetId, title, status?, url? }`; `url` is the content's page in the public UI, if it has one |
 
   The Admin sees every upload and every use, whatever its visibility (SEC-9).
+  - **Previews elsewhere in the dashboard:** wherever the admin UI shows content with uploads (e.g. a moderation
+    queue, or a tab that reviews unpublished content), it maps each upload's URL to `GET /api/admin/images/{id}/file`
+    before rendering, e.g. in the `urlTransform` the admin passes to `Markdown.tsx` (SEC-12). The stored content is
+    never changed.
   - **The list:** the tab shows the summary above a list with an **Unused only** filter. Each entry shows:
     - the image, scaled by the browser from `…/file` with `loading="lazy"` and a translated text alternative that
       gives its type, size and time (A11Y-3); the server makes no thumbnails (STACK-1);
@@ -617,21 +633,27 @@ data directory and in every backup.
 
   - **Fields:** an item is `{ id, mimeType, sizeBytes, createdAt, unusedSince, inUse, uses }`. `uses` lists only the
     uses the member may read (SEC-9), so `inUse` can be true while `uses` is empty.
-  - **When a member may delete:** while the upload is unused, or while every use is in content the member could
-    change themselves to remove the image, under the app's own rules (e.g. their own draft). Otherwise the answer is
-    `409 image_in_use`. An unknown ID, someone else's upload or the Admin's answers `404 not_found`.
+  - **When a member may delete:** while the upload is unused, or while every use (UPL-2, revisions and restorable
+    deleted content included) is in content the member **created**. What a member's role lets them edit in other
+    members' content does not count. So a member can take their image out of their own articles, including the
+    article's older revisions, which then show the fallback (UPL-4). Otherwise the answer is `409 image_in_use`, and
+    only the Admin can delete the image. An unknown ID, someone else's upload or the Admin's answers `404 not_found`.
   - **Off:** while the setting is off, both routes answer `403 member_images_closed`. Uploading is unaffected.
   - **Public setting:** `GET /api/settings/public` returns `uploads: { membersManage }` (CFG-10).
   - **UI:** while the setting is on, the account menu (MEM-8) links to a **My images** page (e.g. `?page=images`,
     FE-4). The page has the list, the **Unused only** filter and **Delete** with a confirmation, as in the Images tab.
-- **UPL-6** **Audit.** The hook audits the routes above (LOG-11). `details` name the upload ID, its detected type,
-  its size and its use count, never file contents (LOG-14); a clean-up's give the count and the bytes.
+- **UPL-6** **Audit.** Of the routes above, the hook audits the `DELETE` and `POST` routes (LOG-11). The `GET`
+  routes, the lists and `…/file` included, are not audited, apart from their 401, 403 and 429 answers, so previews
+  never fill the audit log. `details` name the upload ID, its detected type, its size and its use count, never file
+  contents (LOG-14); a clean-up's give the count and the bytes.
 - **UPL-7** **Backups and take-down.** Deleting an upload never changes existing backup archives, and restoring a
   backup made before the delete brings the upload back. The README says so (DOC-1). It also says that removing a file
   for good (e.g. illegal content) means deleting the archives that contain it: downloaded backups and the pre-restore
-  backups under `backupsDir` (BAK-4).
-- **UPL-8** **Upgrading.** The migration that adds `unused_since` sets it to the migration time for every upload
-  that is unused then, so nothing expires sooner than 24 hours after the upgrade. The app's upgrade notes (VER-9) say
+  backups under `backupsDir` (BAK-4). A restore keeps each upload's `unused_since` as the backup has it, so uploads
+  that were unused for more than 24 hours by then are deleted at the job's next run (UPL-3).
+- **UPL-8** **Upgrading.** The migration that adds the UPL-1 columns fills `uploader_type` from what the app knows
+  (an upload whose uploader is unknown becomes `admin`), and sets `unused_since` to the migration time for every
+  upload that is unused then, so nothing expires sooner than 24 hours after the upgrade. The app's upgrade notes (VER-9) say
   that unused uploads are deleted 24 hours after the upgrade, and that an operator who wants to keep them backs up
   first.
 
@@ -903,9 +925,13 @@ never a member, and a member is never the Admin.
   token, the member's ID, the expiry (`session.ttlHours`; for AGT members also IAM-7) and, in apps with Remember
   me, whether the session is remembered (`remembered`, MEM-11). A deactivated member's sessions are refused.
 - **MEM-5** **Separation.** The one `onRequest` hook of AUTH-9 also authenticates members. Each route in the route
-  table declares `auth: 'none' | 'admin' | 'member'`:
+  table declares `auth: 'none' | 'admin' | 'member' | 'viewer'`:
   - `auth: 'admin'` routes read only the Admin cookie, and `auth: 'member'` routes only the member cookie. One never
     grants the other, and a request carrying both is judged by the route's mode alone.
+  - `auth: 'viewer'` is for reads that anyone may make but that show a signed-in member more, such as the route
+    that serves uploads (SEC-9). It reads the member cookie if one is sent and sets `request.member`; without a
+    valid member session it answers as to a visitor, never `401`. It never reads the Admin cookie. Only `GET`
+    routes use it.
   - A member route without a valid member session answers `401 unauthorized`. No bearer token is accepted anywhere.
   - Handlers read `request.admin` or `request.member` and never inspect cookies.
 - **MEM-6** **Member routes.** Member routes live under `/api/member/` (API-1):
@@ -1328,7 +1354,8 @@ recorded here first.
     - anyone who may read some stored content that uses it (UPL-2), under the app's own visibility rules: an image
       on a published page is public, and an image on a draft is visible to whoever may see that draft;
     - its uploader, if a member;
-    - the Admin, through the Images tab (UPL-4).
+    - the Admin, through admin routes only: UPL-4's `…/file`, which the Images tab and every other admin preview
+      use (UPL-4). The app's own image route is `auth: 'viewer'` (MEM-5) and never reads the Admin cookie.
 
     Anyone else gets `404 not_found`, never `403`, so the upload's existence is not revealed.
   - **Referencing:** a content write may add a use (UPL-2) only of an upload its writer can read at that moment.
@@ -2535,6 +2562,10 @@ Installation instructions assume Ubuntu 24.04 LTS or Debian 12/13. Both methods 
       `409 image_in_use`, `403 member_images_closed` while the setting is off, and the setting cannot be changed
       through the API while `config.yaml` sets it (CFG-8);
     - the upgrade migration starts the 24 hours at the upgrade (UPL-8);
+    - a delete of unused uploads that races a content write adding a use leaves the upload and its file in place, and
+      a content write that references a deleted upload gets `400` (UPL-2; Postgres apps with two connections);
+    - the image route (`auth: 'viewer'`) shows a visitor public images only, never reads the Admin cookie, and
+      never answers `401` (MEM-5);
   - ALTCHA (if present): valid, replayed, expired;
   - backup round trip; restore preview; tampered checksum rejected; newer schema refused; locked settings
     skipped; `config.yaml` never written; pre-restore backup created;
