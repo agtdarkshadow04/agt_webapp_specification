@@ -56,8 +56,8 @@ outbound request and cannot be framed. The one app that already posts to Discord
 - **SEC-1, SEC-2:** the embed page's HTML document is the one exception, under EMB-2.
 - **CFG-2, CFG-5, CFG-6, SEC-8:** the Discord, list and embed keys and secrets.
 - **API-6:** `discord_unavailable`, `fetch_unavailable`, `fetch_running`.
-- **FE-1, SRV-9, §4:** `embed.html` and `src/embed/`, `GET /embed`, `server/discord.ts`, `server/listFetch.ts`; the admin bundle is
-  never imported by the embed entry either.
+- **FE-1, SRV-9, §4:** `embed.html` and `src/embed/`, `GET /embed`, `server/discord.ts`, `server/listFetch.ts`;
+  the admin bundle is never imported by the embed entry either.
 - **IAM-2:** `IamClient` is no longer the only outbound client.
 - **LOG-7:** the server log sources `discord` and `fetch`.
 - **UI-8:** where a fetched list's tab and a **Discord** tab go.
