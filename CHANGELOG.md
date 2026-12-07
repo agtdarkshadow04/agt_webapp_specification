@@ -7,6 +7,70 @@ major for a new or stricter MUST, minor for a new SHOULD/MAY or section, patch f
 Versions before 4.0.0 were developed in the reference implementation's repository
 (`agtdarkshadow04/agt_event_calendar`, `docs/agt-webapp-spec.md`); the PR numbers below refer to that repository.
 
+## [8.1.0] - Unreleased
+
+Adds three **optional features** that the spec ruled out until now, each off by default and limited to what its
+section allows: **Discord webhooks** (§10.9), **fetching a public list** (§10.10) and an **embed page** that other
+sites may frame (§10.11). Registers **AGT Dispatch** (`dispatch`, port 8084), the first app to use all three. A
+minor version (SPEC-4): the MUSTs bind only apps that offer the features, and a default install still makes no
+outbound request and cannot be framed. The one app that already posts to Discord, the HTF Operations Log, meets
+§10.9 as it is.
+
+### Added
+
+- **§10.9 Discord webhooks** (DSC-1 to DSC-7), modelled on the HTF Operations Log's Discord announcements:
+  - **DSC-1:** each webhook's URL is the secret `AGT_<APP>_DISCORD_<NAME>_WEBHOOK_URL` (or
+    `AGT_<APP>_DISCORD_WEBHOOK_URL` for a single webhook), checked at startup (Discord hosts and the webhook path
+    only; `canary.` and `ptb.` hosts refused); `discord.<name>.enabled` (or `discord.enabled`), default `false`;
+    `discord.timeoutSeconds`; a webhook is available only with `site.publicUrl`.
+  - **DSC-2:** one `DiscordClient` in `server/discord.ts`: no redirects, a timeout, a 64 KiB answer limit, reason
+    codes only.
+  - **DSC-3:** messages hold only what a visitor may read; staff messages about restricted content hold only
+    metadata and a link; `allowed_mentions: { parse: [] }`; absolute links on `site.publicUrl`.
+  - **DSC-4:** an outbox written in the event's data write and sent by a job outside it; at most 5 sends in all,
+    the first included (`rate_limited` counts unless the app leaves it out), with backoff and Discord's
+    `retry_after`; checked again before sending; a restore marks pending messages `failed` (`restored`).
+  - **DSC-5:** `GET /api/admin/discord` (one status object per webhook, or the object itself with one webhook) and
+    `POST /api/admin/discord/test`, with `409 discord_unavailable`.
+  - **DSC-6, DSC-7:** logging (source `discord`) and tests against a fake Discord.
+- **§10.10 Fetching a public list** (FET-1 to FET-7): `<list>.sourceUrl` (`https://`, config file only; empty
+  turns fetching off), `<list>.timeoutSeconds`, `<list>.maxBytes` and the dashboard setting
+  `<list>.syncIntervalHours` (default `0`, only when the Admin asks); one `ListFetcher` in `server/listFetch.ts`
+  (one `GET`, no credentials, no redirects, limits), called before the data write and outside the write lock;
+  parsed and validated as data; applied in one data write, a failed fetch changing no entry (its status is
+  recorded in a short write of its own); new entries not offered and changed entries held until the Admin accepts
+  them, and nothing deleted; `POST /api/admin/<list>/sync` with `409 fetch_unavailable` and `409 fetch_running`;
+  logging (source `fetch`) and tests against a fake server.
+- **§10.11 Embeds** (EMB-1 to EMB-3): a read-only page of public content at exactly `/embed` (`embed.html`, a
+  third Vite entry, never served as `/embed.html` or `/embed/`), framable only by the origins in
+  `embed.allowedOrigins` (config file only, default `[]`, `*.` subdomain patterns and `*`). Only that HTML document
+  changes `frame-ancestors` and drops `X-Frame-Options`.
+- **§2.1:** the registry row for AGT Dispatch (`dispatch`, `agtdarkshadow04/agt_dispatch`, port 8084, SQLite).
+- **CFG-5:** `site.publicUrl` (unset by default, config file only), the address visitors use, for links built
+  outside a request; CFG-10 MAY return it as `publicUrl`.
+
+### Changed
+
+- **Principle 1, SEC-14:** the outbound requests allowed are AGT sign-in, Discord webhooks and a fetched public list,
+  each optional and off by default.
+- **SEC-1, SEC-2:** the embed page's HTML document is the one exception, under EMB-2.
+- **CFG-2, CFG-5, CFG-6, SEC-8:** the Discord, list and embed keys and secrets.
+- **API-6:** `discord_unavailable`, `fetch_unavailable`, `fetch_running`.
+- **FE-1, SRV-9, §4:** `embed.html` and `src/embed/`, `GET /embed`, `server/discord.ts`, `server/listFetch.ts`;
+  the admin bundle is never imported by the embed entry either.
+- **IAM-2:** `IamClient` is no longer the only outbound client.
+- **LOG-7:** the server log sources `discord` and `fetch`.
+- **UI-8:** where a fetched list's tab and a **Discord** tab go.
+- **DOC-1, §19.1 and §23:** the README sections, tests and checklist items of the three features.
+
+### Upgrade notes
+
+- Nothing to change for apps without these features: move the pinned copy as SPEC-3 describes.
+- **HTF Operations Log:** its Discord announcements already meet §10.9 with its current names
+  (`AGT_HTF_OPERATIONS_LOG_DISCORD_WEBHOOK_URL`, `discord.enabled`, `site.publicUrl` in `config.yaml`), its
+  status and test routes, its 5 sends with `rate_limited` counted, and its restore marking pending announcements
+  `failed` (`restored`). Moving to 8.1.0 deletes its Principle 1/SEC-14 deviation row.
+
 ## [8.0.0] - 2026-12-07
 
 Standardizes the **management of uploaded files** (§7.4): apps that store uploads get an **Images** tab, unused
