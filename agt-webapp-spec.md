@@ -566,8 +566,10 @@ data directory and in every backup.
     foreign key, and a content write that adds a use updates that upload row (clearing `unused_since`), which locks
     it. Every delete of unused uploads (UPL-3, UPL-4's clean-up, UPL-5) checks the condition in the `DELETE`
     statement itself (e.g. `DELETE … WHERE id = $1 AND unused_since IS NOT NULL … RETURNING`) and removes only the
-    files its `RETURNING` names, never selecting first and deleting after. A content write that references an upload
-    deleted in the meantime gets `400 validation_failed` with field code `not_allowed` (SEC-9), never a `500`.
+    files its `RETURNING` names, never selecting first and deleting after. A member's delete of an upload that is
+    still in use (UPL-5) first locks the upload row (`SELECT … FOR UPDATE`), then checks the uses and deletes in the
+    same transaction, so a content write that adds a use meanwhile waits for it. A content write that references an
+    upload deleted in the meantime gets `400 validation_failed` with field code `not_allowed` (SEC-9), never a `500`.
   - **Content types:** the app chooses its content types (`target_type`, e.g. `event`, `article`) and names them in
     the Images tab (UPL-4).
 - **UPL-3** **Unused uploads expire.** A background job runs at startup and then every hour (as LOG-15).
@@ -603,8 +605,9 @@ data directory and in every backup.
   The Admin sees every upload and every use, whatever its visibility (SEC-9).
   - **Previews elsewhere in the dashboard:** wherever the admin UI shows content with uploads (e.g. a moderation
     queue, or a tab that reviews unpublished content), it maps each upload's URL to `GET /api/admin/images/{id}/file`
-    before rendering, e.g. in the `urlTransform` the admin passes to `Markdown.tsx` (SEC-12). The stored content is
-    never changed.
+    before rendering. The mapping runs on top of the SEC-12 `urlTransform`, never instead of it: e.g. the admin
+    wraps `markdownUrlTransform`, mapping upload URLs to `…/file` and passing every other URL through it unchanged.
+    The stored content is never changed.
   - **The list:** the tab shows the summary above a list with an **Unused only** filter. Each entry shows:
     - the image, scaled by the browser from `…/file` with `loading="lazy"` and a translated text alternative that
       gives its type, size and time (A11Y-3); the server makes no thumbnails (STACK-1);
@@ -2564,6 +2567,9 @@ Installation instructions assume Ubuntu 24.04 LTS or Debian 12/13. Both methods 
     - the upgrade migration starts the 24 hours at the upgrade (UPL-8);
     - a delete of unused uploads that races a content write adding a use leaves the upload and its file in place, and
       a content write that references a deleted upload gets `400` (UPL-2; Postgres apps with two connections);
+    - a member's delete of an image in use only in their own content, racing another member's write that adds a use,
+      either refuses with `409 image_in_use` or leaves that write with `400 not_allowed`, never content using a
+      deleted image (UPL-2, UPL-5);
     - the image route (`auth: 'viewer'`) shows a visitor public images only, never reads the Admin cookie, and
       never answers `401` (MEM-5);
   - ALTCHA (if present): valid, replayed, expired;

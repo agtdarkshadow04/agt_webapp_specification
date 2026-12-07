@@ -24,11 +24,11 @@ and the new rules are MUSTs. An app without uploads needs no change.
   - **UPL-3:** an hourly job deletes uploads unused for more than 24 hours, and MAY delete stray files no row
     names. It is a data write (BAK-8) and logs to the server log with source `uploads`.
   - **UPL-4:** the **Images** tab and `/api/admin/images` (list, summary, file, delete, clean-up). Deleting an image
-    never rewrites stored Markdown. Admin previews of content map upload URLs to the admin file route. An app MAY
-    add an Admin upload and a replace route.
+    never rewrites stored Markdown. Admin previews of content map upload URLs to the admin file route, on top of the
+    SEC-12 `urlTransform`. An app MAY add an Admin upload and a replace route.
   - **UPL-5:** members' **My images** page and `/api/member/images`, switched by the new dashboard setting
-    `uploads.membersManage` (default `true`). New error codes `409 image_in_use` and `403 member_images_closed`.
-  - **UPL-5:** a member may delete an image that is used only in content they created.
+    `uploads.membersManage` (default `true`). A member may delete an image that is used only in content they
+    created, locking the upload row first. New error codes `409 image_in_use` and `403 member_images_closed`.
   - **UPL-6:** only the routes' writes are audited, and what their `details` hold.
   - **UPL-7:** the README says that deleted images stay in older backups, and what a take-down needs.
   - **UPL-8:** upgrading starts the 24 hours at the upgrade.
@@ -56,8 +56,8 @@ and the new rules are MUSTs. An app without uploads needs no change.
 - **Apps without uploads:** nothing to change. Move the pinned copy as SPEC-3 describes.
 - **Apps with uploads:**
   - **Image route:** serve uploads from a `GET` route with `auth: 'viewer'` (MEM-5).
-  - **Migration:** add the UPL-1 columns (filling `uploader_type`) and the UPL-2 uses, filled from the stored content. Set `unused_since` to
-    the migration time for every upload unused then (UPL-8).
+  - **Migration:** add the UPL-1 columns (filling `uploader_type`) and the UPL-2 uses, filled from the stored
+    content. Set `unused_since` to the migration time for every upload unused then (UPL-8).
   - **Expiry:** add the UPL-3 job. An app that already deletes unused uploads (e.g. after 24 hours, or daily) moves
     to the UPL-3 rule.
   - **Admin:** add the Images tab and its routes (UPL-4). An app with other admin image routes keeps them,
