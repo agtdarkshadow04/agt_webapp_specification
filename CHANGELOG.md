@@ -7,6 +7,13 @@ major for a new or stricter MUST, minor for a new SHOULD/MAY or section, patch f
 Versions before 4.0.0 were developed in the reference implementation's repository
 (`agtdarkshadow04/agt_event_calendar`, `docs/agt-webapp-spec.md`); the PR numbers below refer to that repository.
 
+## [8.1.1] - Unreleased
+
+### Added
+
+- App registry (§2.1, NAME-1): `screenshot-scanner` (AGT Screenshot Scanner, `agtdarkshadow04/agt_screenshot_scanner`),
+  default port 8085, SQLite.
+
 ## [8.1.0] - 2026-12-08
 
 Adds three **optional features** that the spec ruled out until now, each off by default and limited to what its
