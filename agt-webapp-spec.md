@@ -2,13 +2,13 @@
 
 | | |
 | --- | --- |
-| **Spec version** | 8.1.1 |
+| **Spec version** | 9.0.0 |
 | **Status** | Normative. 6.0.0 is the first production-ready version; earlier versions were development releases, and apps that follow one should move to 6.0.0 (SPEC-3) |
 | **Audience** | AI coding agents that design, build, review or maintain AGT web applications |
 | **Source** | [`agtdarkshadow04/agt_webapp_specification`](https://github.com/agtdarkshadow04/agt_webapp_specification), released as tags `vX.Y.Z` (SPEC-1) |
 | **Reference implementation** | [`agtdarkshadow04/agt_event_calendar`](https://github.com/agtdarkshadow04/agt_event_calendar) (AGT Event Calendar); its deviations are listed in its `AGENTS.md` |
 | **Reference version** | AGT Event Calendar [3.1.0](https://github.com/agtdarkshadow04/agt_event_calendar/releases/tag/v3.1.0) (tag `v3.1.0`), the first version that follows this spec, member accounts (§9.4) and AGT sign-in (§9.5) included |
-| **Assets** | [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v8.1.1/assets/README.md) in the source repository: the AGT logo and fonts, with SHA-256, sources and licences (UI-15) |
+| **Assets** | [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v9.0.0/assets/README.md) in the source repository: the AGT logo and fonts, with SHA-256, sources and licences (UI-15) |
 | **Owner** | Alliance of Galactic Travellers; maintained by [`agtdarkshadow04`](https://github.com/agtdarkshadow04) |
 | **Release date and approval** | The date of this version's section in `CHANGELOG.md`. A version is approved when the owner merges its release PR and creates the annotated tag `vX.Y.Z` (SPEC-1); the tag's GitHub Release is the record |
 | **Security contact** | Report vulnerabilities in the spec or in an AGT app privately through the repository's **Security** tab → **Report a vulnerability** (GitHub private vulnerability reporting), never in a public issue |
@@ -1000,7 +1000,7 @@ never a member, and a member is never the Admin.
   member created, and its README says so. An app MAY add `POST /api/admin/members/{id}/logout`, which signs a
   member out without deactivating them (MEM-11).
 - **MEM-8** **Member UI.** The public UI has a sign-in page (a deep link such as `?page=login`, FE-4) and, while a
-  member is signed in, an account button in the header (UI-7) that shows the username and role and offers **Sign
+  member is signed in, the account button in the header (UI-17) that shows the username and role and offers **Sign
   out**, **Sign out on all devices** in apps with Remember me (MEM-11), **My images** in apps where members upload
   (UPL-5), and, for local members, **Change password**. Every member string is translated (I18N-3), and every member
   error code has a string (I18N-6).
@@ -2311,7 +2311,7 @@ All AGT apps MUST look like one family.
   (decorative: `alt=""` and `aria-hidden="true"` next to visible brand text). Copy brand assets from the spec
   repository's `assets/` (UI-15); never hotlink them.
 - **UI-15** **Asset sources and licences.** The logo and fonts named in UI-3, UI-5 and UI-14, and the base stylesheet (UI-16), come from
-  [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v8.1.1/assets/README.md) in the spec's source repository, at the tag of the spec version the app follows.
+  [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v9.0.0/assets/README.md) in the spec's source repository, at the tag of the spec version the app follows.
   Copy them unmodified, under the same file names, and check each file against the SHA-256 in `assets/README.md`.
   The fonts' licences make the next two points conditions of redistribution, so they are requirements:
   - **Licence files.** Apps MUST ship, unmodified, `public/fonts/NMSFuturaProBook-OFL.txt` (OFL 1.1 requires the
@@ -2335,10 +2335,8 @@ All AGT apps MUST look like one family.
   and a faint 40 px grid overlay (`body::before`, fading out towards the bottom), as defined in the base stylesheet
   (UI-16).
 - **UI-7** Public layout: a `site-header` with the brand lockup (logo, "Alliance of Galactic Travellers"
-  brand name, product name) and a row of round icon buttons on the right (each with `aria-label` and
-  `title`), then `<main id="main-content">`, then a `site-footer`. Include a support link to
-  `site.supportUrl`, and a user settings button ([I18N-4](#17-internationalization)). Apps with members add the
-  account button of MEM-8.
+  brand name, product name) on the left and the header buttons of UI-17 on the right, then
+  `<main id="main-content">`, then a `site-footer`. The brand lockup links to the app's home view.
 - **UI-8** Admin layout: `admin-shell` → `admin-header` (title, signed-in username, "View site" link, Sign
   out) → `admin-main` (max width 80 rem) → `admin-tabs` (a `role="tablist"` row of `.button`s;
   `aria-selected="true"` gets `--agt-red` border and a translucent red background; counts in `.admin-badge`)
@@ -2366,13 +2364,14 @@ All AGT apps MUST look like one family.
 - **UI-10** Focus: `outline: 2px solid var(--agt-orange); outline-offset: 3px` on `:focus-visible` for all
   interactive elements. Never remove outlines without this replacement. Selection colour: black on
   `--agt-orange`. Scrollbars: thin, `--agt-red-orange` thumb.
-- **UI-11** Transitions are 0.15 s ease on colour, background, border, transform and shadow. The base stylesheet
+- **UI-11** Transitions are 0.15 s ease on colour, background, border, transform and shadow, except the header
+  button icons, whose transitions UI-17 sets. The base stylesheet
   (UI-16) disables all animation and transitions under `@media (prefers-reduced-motion: reduce)`; app CSS keeps
   its own animations within that override.
 - **UI-16** **Base stylesheet.** The normative CSS is the file `assets/css/agt-base.css` in the spec's source
   repository, at the tag of the spec version the app follows. It contains the UI-1 tokens, the UI-3 and UI-14
   `@font-face` rules, the UI-6 page background, the UI-9 components, the UI-10 focus, selection and scrollbar
-  styles, the UI-11 reduced-motion override and the `.portal-glyphs` class. Apps MUST:
+  styles, the UI-11 reduced-motion override, the UI-17 header buttons and the `.portal-glyphs` class. Apps MUST:
   - copy it unmodified to `src/agt-base.css` (its SHA-256 is listed in `assets/README.md`, UI-15);
   - import it first, with `@import './agt-base.css';` as the first rule of `src/styles.css`;
   - put app-specific rules after it, never edit it, never redefine its tokens, and never override its rules for
@@ -2380,6 +2379,57 @@ All AGT apps MUST look like one family.
 
   A change to the base stylesheet is a spec change (SPEC-4); apps pick it up when they move to the new spec
   version.
+- **UI-17** **Header buttons.** Every public UI ends its `site-header` with exactly these buttons, built and
+  styled as this rule says, so they look and behave the same in every AGT app:
+  - **Placement and order.** One `<div class="header-actions">`, the last child of the header and right-aligned
+    (the base stylesheet's `.header-actions`). Inside it, an app's own header buttons come first, in any order the
+    app chooses, then the standard buttons, always last and in this order:
+    1. **Account** (apps with members, MEM-8);
+    2. **Bug report**;
+    3. **Settings**.
+
+    Nothing goes between or after the standard buttons. Apps without members have only Bug report and Settings.
+  - **Markup and classes.** Every header button, the app's own included, has the class `header-button` and one
+    icon with the class `header-button-icon`; the standard buttons add their own class:
+
+    | Button | Element and class | Icon | Accessible name (`aria-label` and `title`, translated, I18N-3) | Action |
+    | --- | --- | --- | --- | --- |
+    | Account, signed out | `<a class="header-button account-button">` to the sign-in page, or a `<button>` with that class that opens a sign-in dialog | `UserIcon` | "Sign in" | Opens the sign-in page (MEM-8) |
+    | Account, signed in | `<button type="button" class="header-button account-button">` | `UserIcon`, then `<span class="account-button-text">` with `<span class="account-button-name">` (the display name or username) and `<span class="account-button-role">` (the translated role) | "Account: {name}, {role}" | Opens the account dialog or menu (MEM-8) |
+    | Bug report | `<a class="header-button bug-link" href="{site.supportUrl}" target="_blank" rel="noopener noreferrer">` | `BugIcon` | "Report a bug or get support" | Opens `site.supportUrl` in a new tab (SEC-13); always shown, since the setting has a default |
+    | Settings | `<button type="button" class="header-button settings-button">` | `SettingsIcon` | "Settings" | Opens the user settings dialog (I18N-4) |
+
+    A button that opens a dialog has `aria-haspopup="dialog"`, `aria-expanded` and `aria-controls` naming the
+    dialog. Icons have no visible text label except the account button's name and role. An app's own header
+    buttons are icon-only `header-button`s with their own accessible name.
+  - **Icons.** Inline SVG components in `src/components/Icons.tsx` (FE-7): `<svg class="icon header-button-icon"
+    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+    stroke-linejoin="round" aria-hidden="true" focusable="false">` with exactly these children:
+    - `UserIcon`: `<circle cx="12" cy="8" r="4" />`, `<path d="M4 21a8 8 0 0 1 16 0" />`
+    - `BugIcon`: `<path d="M12 20v-9" />`, `<path d="M14 7a4 4 0 0 1 4 4v3a6 6 0 0 1-12 0v-3a4 4 0 0 1 4-4z" />`,
+      `<path d="M14.12 3.88 16 2" />`, `<path d="M21 21a4 4 0 0 0-3.81-4" />`,
+      `<path d="M21 5a4 4 0 0 1-3.55 3.97" />`, `<path d="M22 13h-4" />`, `<path d="M3 21a4 4 0 0 1 3.81-4" />`,
+      `<path d="M3 5a4 4 0 0 0 3.55 3.97" />`, `<path d="M6 13H2" />`, `<path d="m8 2 1.88 1.88" />`,
+      `<path d="M9 7.13V6a3 3 0 1 1 6 0v1.13" />`
+    - `SettingsIcon`: `<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.09a2 2 0 0 1 1 1.74v.5a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />`,
+      `<circle cx="12" cy="12" r="3" />`
+  - **Appearance and behaviour.** The base stylesheet (UI-16) defines them; apps MUST NOT restyle `.header-actions`,
+    `.header-button`, `.header-button-icon`, `.account-button`, `.account-button-text`, `.account-button-name`,
+    `.account-button-role`, `.bug-link` or `.settings-button`, nor give the header buttons another look:
+    - no border and no background; icons in `--agt-red`, 1.25 rem square (1.2 rem at 760 px and below); 1.2 rem
+      between buttons (0.8 rem at 760 px and below, where the row may wrap);
+    - the account button's name in white, 0.72 rem bold, cut with an ellipsis at 11 rem; its role below it in
+      `--muted`, 0.6 rem uppercase; at 760 px and below the name and role are visually hidden but stay in the
+      accessible name;
+    - **hover and press:** every header button's icon turns a full circle and grows to 1.15× on hover
+      (`rotate(360deg) scale(1.15)`) and turns again and shrinks to 0.9× while pressed (`rotate(720deg) scale(0.9)`),
+      over 0.45 s with `cubic-bezier(0.34, 1.56, 0.64, 1)`; the **account** icon only grows to 1.15×, without
+      turning; the **settings** icon turns half a circle on hover (`rotate(180deg) scale(1.15)`) and back a quarter
+      while pressed (`rotate(-90deg) scale(0.9)`), over 0.3 s `ease`;
+    - focus is the UI-10 outline; under `prefers-reduced-motion: reduce` the base stylesheet's override (UI-11)
+      stops the motion.
+  - **Tests.** The browser tests (TEST-6) check the order of the standard buttons and that each has its accessible
+    name, at every UI-12 width.
 - **UI-12** Responsive breakpoints: `1180px`, `760px`, `520px` (public) and `640px` (forms/admin). Layouts
   MUST work from 300 px wide without horizontal page scrolling; wide tables scroll inside their container.
 - **UI-13** Media and sound never auto-play with sound. Any ambient audio (like the AGT anthem) is off until
