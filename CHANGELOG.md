@@ -36,8 +36,8 @@ sign-in off (IAM-13). A major version (SPEC-4): UI-17 and IAM-13 are new MUSTs, 
 - **IAM-13 Local sign-in off:** apps with AGT sign-in and local members add `iam.localSignIn` (default `true`,
   dashboard-editable). While it is `false` and AGT sign-in is available, the sign-in page shows only the AGT form,
   `POST /api/member/login` answers `403 local_sign_in_disabled` before checking anything, and local sessions are
-  deleted (by the settings write that turns it off, at startup, and when presented), so they never come back. Whenever AGT sign-in is unavailable, local sign-in works
-  again. Tests and README text come with it.
+  deleted (by the settings write that turns it off, at startup, and when presented), so they never come back.
+  Whenever AGT sign-in is unavailable, local sign-in works again. Tests and README text come with it.
 - **API-6:** `403 local_sign_in_disabled`.
 
 - App registry (§2.1, NAME-1): `screenshot-scanner` (AGT Screenshot Scanner, `agtdarkshadow04/agt_screenshot_scanner`),

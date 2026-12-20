@@ -1307,12 +1307,12 @@ recorded here first.
   - The server tests also cover IAM-13: with `iam.localSignIn` false and AGT sign-in available, a local sign-in
     gets `403 local_sign_in_disabled` whether or not the password is right; local sessions are deleted by saving
     `iam.localSignIn` as `false`, by saving `iam.enabled` as `true` while it is `false`, by a startup with
-    `iam.localSignIn: false` in `config.yaml`, and when presented, and none works again once AGT sign-in is turned
-    off; with AGT sign-in unavailable, local sign-in works again whatever the
-    setting says.
+    `iam.localSignIn: false` in `config.yaml`, and when presented (a member route answers `401`, a `viewer` route
+    as to a visitor), and none works again once AGT sign-in is turned off; with AGT sign-in unavailable, local
+    sign-in works again whatever the setting says.
   - The browser tests (TEST-6) start the fake IAM as a second `webServer`. They cover: the sign-in page with and
-    without AGT sign-in, and with local sign-in off (the AGT form only), an AGT sign-in, a refused tier, the Admin's view of an AGT member, and switching
-    `iam.enabled` off.
+    without AGT sign-in, and with local sign-in off (the AGT form only), an AGT sign-in, a refused tier, the Admin's
+    view of an AGT member, and switching `iam.enabled` off.
 - **IAM-12** **README.** An **AGT sign-in** section covers:
   - how to set it up: register an App ID in AGT IAM without `census:update`, assign tiers, set the `iam.*` keys and
     `AGT_<APP>_IAM_API_KEY`, then turn it on;
@@ -1336,7 +1336,8 @@ recorded here first.
   - **The server enforces it.** While local sign-in is off:
     - `POST /api/member/login` answers `403 local_sign_in_disabled` after the CSRF and rate-limit checks and before
       it looks up the member or checks the password, so the answer says nothing about the account;
-    - local members' sessions are refused like expired ones (`401 unauthorized`) and deleted (below);
+    - a local member's session is deleted (below) and treated as no session, like an expired one: a member route
+      answers `401 unauthorized`, and a `viewer` route answers as to a visitor (MEM-5);
     - the Admin can still create local members and set their passwords (MEM-7).
   - **Ending sessions (AUTH-4).** Local members' sessions are deleted, remembered ones included (MEM-11), never
     just set aside to come back later:
@@ -1345,8 +1346,7 @@ recorded here first.
       `iam.localSignIn` is `false` and the rest of AGT sign-in is configured;
     - at startup, before the server listens, while local sign-in is off (a `config.yaml` or `.env` change takes
       effect only at a restart);
-    - when one is presented while local sign-in is off: the request gets `401 unauthorized` and the session row is
-      deleted.
+    - when one is presented while local sign-in is off, on a member or a `viewer` route (above).
 
     So when local sign-in comes back (AGT sign-in unavailable, or the setting `true` again), local members sign in
     again with their passwords.
