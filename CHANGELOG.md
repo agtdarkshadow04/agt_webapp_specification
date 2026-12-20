@@ -14,6 +14,10 @@ Settings buttons, in that order, with the same icons, colours, sizes and hover a
 into the base stylesheet, so no app can give them another look. A major version (SPEC-4): UI-17 is a new MUST, and
 every app changes its header.
 
+Adds a **preferences file** (§17.1): anyone can export their language, time zone, font scale and the app's own
+preferences from the Settings dialog, and import the file again in any AGT app, on any browser. A new MUST for every
+app.
+
 ### Added
 
 - **UI-17 Header buttons:**
@@ -32,6 +36,19 @@ every app changes its header.
   `.account-button-text`, `.account-button-name`, `.account-button-role`, `.bug-link` and `.settings-button`, taken
   from the AGT Event Calendar and AGT Dispatch. Its SHA-256 in `assets/README.md` changes.
 
+- **§17.1 Preferences file** (PRF-1 to PRF-5):
+  - **PRF-1:** **Export preferences** and **Import preferences** in the Settings dialog, for everyone, entirely in
+    the browser: no route, and the file is never uploaded.
+  - **PRF-2:** the file `agt-preferences-<timestamp>.json`, with `format: "agt-preferences"`, `formatVersion: 1`,
+    `createdAt`, the shared keys `locale`, `timeZone` (`"auto"` or `±HH:MM`) and `fontScale` (a number, 1–2), and the
+    app's own entry under `apps.<slug>`: its preferences, its user-owned lists, and a signed-in member's server-side
+    preferences under `member`.
+  - **PRF-3:** apps keep their stored values and convert when they write and read the file.
+  - **PRF-4:** import applies each valid value, skips missing, invalid and unknown ones and other apps' entries,
+    applies `member` only for a signed-in member through the app's own routes, and says what it skipped. At most
+    256 KiB; a newer `formatVersion` is refused.
+  - **PRF-5:** unit and browser tests.
+
 - App registry (§2.1, NAME-1): `screenshot-scanner` (AGT Screenshot Scanner, `agtdarkshadow04/agt_screenshot_scanner`),
   default port 8085, SQLite.
 
@@ -41,6 +58,8 @@ every app changes its header.
   the brand lockup links to the app's home view.
 - **UI-11:** the header button icons have their own transitions (UI-17).
 - **MEM-8:** the account button is UI-17's.
+- **I18N-4:** the Settings dialog offers **Export preferences** and **Import preferences** (PRF-1).
+- **TEST-6, §23:** the browser tests and the checklist cover the preferences file.
 
 ### Upgrade notes
 
@@ -68,6 +87,23 @@ Per app:
   - Replace the round `.button-icon` header buttons and the Knowledge Base's identity badge with `header-button`s.
   - Their other header buttons stay, icon-only, to the left of the standard ones.
 - **AGT Screenshot Scanner:** build its header as UI-17 says.
+
+Preferences file (§17.1), every app:
+
+1. Add **Export preferences** and **Import preferences** to the Settings dialog, with their strings in every locale.
+2. Add the conversion between the app's stored values and the PRF-2 file in `src/lib/`, with its tests (PRF-3,
+   PRF-5), and the browser test.
+3. List the fields of the app's entry in the README.
+
+Per app:
+
+- **AGT Knowledge Base and AGT Galactic Trivia:** they store the language as `language`, the font scale as `'1'` to
+  `'2'` and the time zone as `auto` or `±HH:MM`. Convert `language` and the font scale. The Knowledge Base's entry
+  holds `searchResults` and `allowDownloads`; Trivia's holds `member.leaderboardOptIn` for a signed-in member, applied
+  through `PUT /api/member/preferences`.
+- **AGT Event Calendar, AGT Dispatch, HTF Operations Log, AGT Screenshot Scanner:** they store `locale`, the font
+  scale as `'1x'` to `'2x'` and the time zone as `Auto` or `UTC±HH:MM`. Convert the font scale and the time zone. The
+  calendar's entry holds `anthem` and `bookmarks`.
 
 ## [8.1.0] - 2026-12-08
 
