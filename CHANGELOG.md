@@ -102,8 +102,9 @@ Sign-in page (MEM-12), every app with members:
 3. Make `POST /api/member/login` decide the account from the prefixes, mark `POST /api/member/iam/login` deprecated,
    add `enabled` to the public settings' `iam`, and add the tests.
 4. **A major app release** (VER-3) in apps with AGT sign-in: an unprefixed name on `POST /api/member/login` now
-   means an AGT account while `iam.enabled` is on. The app's upgrade notes tell the operator to tell local members
-   to sign in with `local:` before their username. Apps without AGT sign-in change only the page: a minor release.
+   means an AGT account while `iam.enabled` is on. The app's upgrade notes tell the operator to tell local members,
+   before upgrading, to sign in with `local:` before their username: a local member who leaves it out sends their
+   local password to AGT IAM. Apps without AGT sign-in change only the page: a minor release.
 5. Explain the prefixes in the README (MEM-12, IAM-12).
 
 Per app:

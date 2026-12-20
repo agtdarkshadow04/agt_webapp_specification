@@ -1096,8 +1096,10 @@ never a member, and a member is never the Admin.
   one form for local and AGT accounts. The Admin's sign-in (AUTH-3) and first-run setup (AUTH-5) are separate and
   unchanged.
   - **Address.** `?page=login` (FE-4), a page of its own, never a dialog. An optional `next` names where to go after
-    signing in: it is used only if it is a path on the same origin that starts with a single `/` (not `//` or `/\`),
-    and otherwise ignored; without it, the member goes to the app's home view. Links to the sign-in page (the
+    signing in: the page resolves it with `new URL(next, location.origin)` and uses it only if the result's `origin`
+    equals `location.origin`, navigating to its `pathname + search + hash`; any other value, or one that does not
+    parse, is ignored. No check by string pattern replaces this one, because the URL parser strips tabs and new
+    lines and treats `\` as `/`. Without a usable `next`, the member goes to the app's home view. Links to the sign-in page (the
     account button, UI-17, and a `401` on a member page) add `next` with the current address.
   - **Markup.** Inside `<main id="main-content">`, with the base stylesheet's classes (UI-16) and no other look:
 
@@ -1108,7 +1110,7 @@ never a member, and a member is never the Admin.
       <form class="sign-in-form" novalidate>
         <label class="field"><span>Traveller Name</span>               <!-- "Username" while iam.enabled is off -->
           <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false"
-                 maxlength="70" required></label>
+                 maxlength="260" required></label>
         <label class="field"><span>Password</span>
           <input name="password" type="password" autocomplete="current-password" maxlength="1024" required></label>
         <div class="sign-in-remember">…</div>                         <!-- Remember me, MEM-11 -->
@@ -1128,7 +1130,8 @@ never a member, and a member is never the Admin.
     - While a sign-in is under way the button is disabled and reads **Signing in…**.
     - Every text is translated in every locale (I18N-3); the English texts are the ones above, with MEM-11's and
       IAM-10's.
-  - **Which account.** The server decides from the start of `username`, ignoring case, on `POST /api/member/login`:
+  - **Which account.** The server decides from the start of `username`, ignoring case and after removing leading
+    whitespace (`\s`) for the check only, on `POST /api/member/login`:
 
     | `username` starts with | `iam.enabled` on | `iam.enabled` off, or no AGT sign-in |
     | --- | --- | --- |
@@ -1138,16 +1141,22 @@ never a member, and a member is never the Admin.
 
     `agt:` lets a traveller whose name starts with `local:` sign in (`agt:local:x`). While `iam.enabled` is on but AGT
     sign-in is not available (IAM-1), an AGT account gets `503 iam_unavailable`, and `local:` accounts still sign in.
-    The route's schema accepts 1–70 code points without control characters (`\p{Cc}`); the prefix is removed before
-    the MEM-3 or IAM-6 checks, and their field errors name the field `username`. Local and AGT sign-ins share the
+    A local account's rest (after the prefix, or the whole value) goes to MEM-3, which trims it; an AGT account's
+    rest, or the whole value, goes to AGT IAM unchanged (IAM-6), leading whitespace included, so `" local:bob"` is a
+    local account and `"local: bob"` is the local username `bob`. The route's schema accepts 1–260 code points
+    without control characters (`\p{Cc}`), room for `local:` and an email address (MEM-3); MEM-3 and IAM-6 then
+    apply their own lengths to the rest, and their field errors name the field `username`. Local and AGT sign-ins share the
     route's one counter on `rateLimits.login` (SEC-7) and its audit entry (LOG-14; IAM-6 says what an AGT sign-in
     adds). In apps with AGT sign-in the route declares `writesData: true` (BAK-8) and calls AGT IAM before the data
     write, outside the write lock (IAM-6).
   - **README.** The **Members** section (DOC-1) explains the prefixes: with AGT sign-in on, local members type
-    `local:` before their username, and a traveller whose name starts with `local:` types `agt:` first.
+    `local:` before their username, and a traveller whose name starts with `local:` types `agt:` first. It warns
+    that a local member who leaves out `local:` while AGT sign-in is on sends that name and their local password to
+    AGT IAM as an AGT sign-in (IAM-9), and that the operator tells local members about the prefix before turning
+    AGT sign-in on or upgrading to this page.
   - **Tests.** The server tests cover every row of the table above, each prefix in upper and lower case, a
-    `local:` sign-in while AGT IAM is unavailable, `next` values that must be ignored (`//host`, `/\host`,
-    `https://host`, `javascript:`), and that a local and an AGT sign-in get the same `401` for a wrong password. The
+    `local:` sign-in while AGT IAM is unavailable, a leading space before a prefix, `next` values that must be ignored (`//host`,
+    `/\host`, `/\t/host` with a tab, `/%5Chost`, `https://host`, `javascript:`), and that a local and an AGT sign-in get the same `401` for a wrong password. The
     browser tests (TEST-6) sign in with a local and an AGT account on the same form, check both labels, the field
     and form errors, `next`, and run the axe and layout checks on the page.
 
@@ -1335,7 +1344,9 @@ recorded here first.
     stay, and they can sign in again once it is back.
 - **IAM-9** **Secrets.** The traveller's password, AGT IAM's `token`, the API key and any `censusSession` are never
   stored, cached, logged or returned: not in the database, not in a cookie (encrypted or not), not in
-  `localStorage`, not in the client state. The password goes only to AGT IAM, once per attempt.
+  `localStorage`, not in the client state. The password goes only to AGT IAM, once per attempt. While AGT sign-in is on, a name without a MEM-12 prefix is
+  an AGT sign-in, so a local member who leaves out `local:` sends their local password to AGT IAM: the README says
+  so (MEM-12, IAM-12).
 - **IAM-10** **UI.**
   - **Sign-in page:** the one form of MEM-12, for local and AGT accounts alike, with no choice of account type. In
     an app with only AGT accounts, while AGT sign-in is unavailable, the page shows a translated notice that
@@ -1370,7 +1381,8 @@ recorded here first.
   - the role map;
   - what is sent to AGT IAM and when, and what is stored;
   - what turning it off does;
-  - how local members sign in while it is on: with `local:` before their username (MEM-12);
+  - how local members sign in while it is on: with `local:` before their username, and that without it their
+    local password goes to AGT IAM (MEM-12);
   - with Remember me (MEM-11), that changes made in AGT IAM reach a remembered session only at the next sign-in,
     at most the longer of `session.rememberMeDays` and `session.ttlHours` later.
 
