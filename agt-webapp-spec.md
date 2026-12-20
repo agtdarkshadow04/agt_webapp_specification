@@ -2494,7 +2494,12 @@ All AGT apps MUST look like one family.
   the same change; never leave English copies as placeholders in other locales.
 - **I18N-4** The public UI has a **Settings** dialog with at least language and font scale, plus time zone
   (`Auto` or a fixed UTC offset) if the app shows times, and **Export preferences** and **Import preferences**
-  (PRF-1). Preferences are stored in `localStorage["agt_<app_snake>_settings"]` and shared by the public UI and the
+  (PRF-1). The fixed offsets are exactly these 39, offered in this order, so a time zone carries over between apps
+  (PRF-2): `-12:00`, `-11:00`, `-10:00`, `-09:30`, `-09:00`, `-08:00`, `-07:00`, `-06:00`, `-05:00`, `-04:00`,
+  `-03:30`, `-03:00`, `-02:00`, `-01:00`, `+00:00`, `+01:00`, `+02:00`, `+03:00`, `+03:30`, `+04:00`, `+04:30`,
+  `+05:00`, `+05:30`, `+05:45`, `+06:00`, `+06:30`, `+07:00`, `+08:00`, `+08:45`, `+09:00`, `+09:30`, `+10:00`,
+  `+10:30`, `+11:00`, `+12:00`, `+12:45`, `+13:00`, `+13:45`, `+14:00`. An app labels them as it likes (e.g.
+  `UTC+05:30`). Preferences are stored in `localStorage["agt_<app_snake>_settings"]` and shared by the public UI and the
   admin dashboard. Default language: English (do not auto-detect unless the app's AGENTS.md says so).
 - **I18N-5** Format dates, times and numbers with `Intl` using the chosen locale and time zone. Server error
   `message`s are English (API-6); the client translates them (I18N-6).
@@ -2518,6 +2523,9 @@ bookmarks), never server data or content.
 - **PRF-1** **Export and import.** The Settings dialog (I18N-4) offers **Export preferences** and **Import
   preferences**, to everyone, signed in or not.
   - **Export** downloads the file of PRF-2 with the browser's current values, built in the browser: no server route.
+  - These two replace any other export or import of the Settings dialog's own values: an app has no second pair of
+    buttons for them. Exports of other things (e.g. the AGT Event Calendar's bookmarks CSV in its Bookmarks dialog)
+    stay where they are.
   - **Import** reads a file the user picks (`<input type="file" accept="application/json,.json">`) in the browser and
     applies it (PRF-4). The file is never uploaded.
   - Every string, notice and error of both is translated in every locale (I18N-3), and status changes are
@@ -2532,9 +2540,11 @@ bookmarks), never server data or content.
   | `formatVersion` | integer | `1` |
   | `createdAt` | string | ISO 8601 UTC, ending in `Z` (API-7) |
   | `locale` | string | One of the I18N-1 codes |
-  | `timeZone` | string | `"auto"`, or a fixed offset `±HH:MM` (ISO 8601, e.g. `"+05:30"`, `"-03:00"`, `"+00:00"`); apps that show no times still copy the value they read (PRF-4) |
+  | `timeZone` | string | `"auto"`, or one of I18N-4's fixed offsets as `±HH:MM` (e.g. `"+05:30"`, `"-03:00"`, `"+00:00"`). Only in apps with a time zone setting (I18N-4); an app that shows no times leaves it out |
   | `fontScale` | number | `1`, `1.25`, `1.5`, `1.75` or `2` (A11Y-6) |
   | `apps` | object | One object per app, keyed by its slug (§2.1, e.g. `event-calendar`); may be empty |
+
+  Every export has every field of this table, except `timeZone` where the table says so.
 
   An app's export holds the shared keys and only its own entry in `apps`; any app reads the shared keys of another
   app's file (PRF-4). Its own entry holds:
@@ -2566,7 +2576,10 @@ bookmarks), never server data or content.
 - **PRF-4** **Import rules.**
   1. A file larger than 256 KiB, one that is not valid JSON or not an object, or whose `format` is not
      `agt-preferences`, is refused with a translated error and changes nothing. A `formatVersion` newer than the
-     app knows is refused the same way; an older one is read by the rules of its version.
+     app knows is refused the same way; an older one is read by the rules of its version. **Older files:** an app
+     that exported its settings in its own format before spec 9.0.0 (an object without `format`, e.g.
+     `{ fontScale: '1x', locale, timeZone: 'UTC+05:30', anthem }`) keeps importing those files, read by its own
+     old rules and applied by steps 2 to 5, so files people saved still work; it no longer writes them.
   2. Each shared key and each field of the app's own entry that is present and valid replaces the current value.
      A field that is missing keeps the current value; one that is invalid is skipped. Unknown fields, `createdAt`,
      and other apps' entries are ignored. A list replaces the current list; its invalid items are dropped.
@@ -2579,7 +2592,8 @@ bookmarks), never server data or content.
   5. The UI applies the new language, time zone and font scale at once, without a reload.
 
   The validators of the shared keys and the app's entry are the ones the Settings dialog uses (FE-6); a value the
-  dialog cannot offer is invalid.
+  dialog cannot offer is invalid. An app without a time zone setting ignores `timeZone`, like an unknown field, and
+  does not name it as skipped.
 - **PRF-5** **Tests.** `node:test` tests cover the conversion (PRF-3) and every import rule of PRF-4: a valid file,
   each refused file, invalid and unknown fields, another app's entry, and `member` for a visitor and for a member.
   The browser tests (TEST-6) export a file, change the settings, import it again, and check that the settings are
