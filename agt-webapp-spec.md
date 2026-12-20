@@ -2575,11 +2575,11 @@ bookmarks), never server data or content.
   with `node:test` tests (FE-8), for every value of the three shared keys.
 - **PRF-4** **Import rules.**
   1. A file larger than 256 KiB, one that is not valid JSON or not an object, or whose `format` is not
-     `agt-preferences`, is refused with a translated error and changes nothing. A `formatVersion` newer than the
+     `agt-preferences` (except the older files below), is refused with a translated error and changes nothing. A `formatVersion` newer than the
      app knows is refused the same way; an older one is read by the rules of its version. **Older files:** an app
      that exported its settings in its own format before spec 9.0.0 (an object without `format`, e.g.
-     `{ fontScale: '1x', locale, timeZone: 'UTC+05:30', anthem }`) keeps importing those files, read by its own
-     old rules and applied by steps 2 to 5, so files people saved still work; it no longer writes them.
+     `{ fontScale: '1x', locale, timeZone: 'UTC+05:30', anthem }`) keeps importing those files: their old field names and values are converted as PRF-3 does, then applied by
+     steps 2 to 5, so one invalid value is skipped instead of refusing the file and files people saved still work; it no longer writes them.
   2. Each shared key and each field of the app's own entry that is present and valid replaces the current value.
      A field that is missing keeps the current value; one that is invalid is skipped. Unknown fields, `createdAt`,
      and other apps' entries are ignored. A list replaces the current list; its invalid items are dropped.
