@@ -14,6 +14,11 @@ Settings buttons, in that order, with the same icons, colours, sizes and hover a
 into the base stylesheet, so no app can give them another look. A major version (SPEC-4): UI-17 is a new MUST, and
 every app changes its header.
 
+Adds **automatic snapshots** (§12.4): every instance keeps recent backups of itself in `backupsDir`, taken on a
+schedule (on by default), before migrations and before a restore, kept per kind and managed in the Backup & restore
+tab. A failed pre-migration snapshot stops startup, so an upgrade never migrates without a way back. A new MUST for
+every app.
+
 ### Added
 
 - **UI-17 Header buttons:**
@@ -32,6 +37,24 @@ every app changes its header.
   `.account-button-text`, `.account-button-name`, `.account-button-role`, `.bug-link` and `.settings-button`, taken
   from the AGT Event Calendar and AGT Dispatch. Its SHA-256 in `assets/README.md` changes.
 
+- **§12.4 Automatic snapshots** (BAK-13 to BAK-17):
+  - **BAK-13:** a snapshot is a BAK-2 archive named `agt-<app>-backup-<kind>-<timestamp>.zip`, of kind `scheduled`,
+    `pre-migration`, `pre-restore` or `manual`, taken as a backup is (BAK-8, BAK-9), written whole or not at all,
+    with mode `0600` in a `0700` `backupsDir`, and only with enough free space (`backup.auto.minFreeBytes` plus the
+    newest snapshot's size); the app never deletes snapshots to make room.
+  - **BAK-14:** a job takes a `scheduled` snapshot every `backup.auto.intervalHours` (default 24) while
+    `backup.auto.enabled` is on (default `true`); retention keeps the newest `backup.auto.keep*` of each kind (7
+    scheduled, 3 of each other kind), never the newest of a kind or the pre-restore backup BAK-11 names; failures
+    are server log errors (source `backup`).
+  - **BAK-15:** a `pre-migration` snapshot before every startup that migrates an existing database; if it fails, the
+    app refuses to start (SRV-8). No setting skips it.
+  - **BAK-16:** `GET`, `POST /api/admin/snapshots`, `GET`, `DELETE /api/admin/snapshots/{name}` and
+    `POST /api/admin/snapshots/{name}/restore`; the tab lists the snapshots with their total size, **Download**,
+    **Restore**, **Delete**, **Take snapshot now**, and a warning when the schedule is failing.
+  - **BAK-17:** old `pre-restore-backup-<timestamp>.zip` files keep their names and are never deleted by
+    retention.
+- **API-6:** `507 insufficient_space`.
+
 - App registry (§2.1, NAME-1): `screenshot-scanner` (AGT Screenshot Scanner, `agtdarkshadow04/agt_screenshot_scanner`),
   default port 8085, SQLite.
 
@@ -41,6 +64,12 @@ every app changes its header.
   the brand lockup links to the app's home view.
 - **UI-11:** the header button icons have their own transitions (UI-17).
 - **MEM-8:** the account button is UI-17's.
+- **BAK-4:** step 3's pre-restore backup is the `pre-restore` snapshot `agt-<app>-backup-pre-restore-<timestamp>.zip`,
+  kept by BAK-14's retention instead of forever.
+- **BAK-1, BAK-2, BAK-12 (Startup step 5), DATA-4, SRV-8:** point to the snapshots and the pre-migration snapshot.
+- **CFG-5, CFG-6:** the `backup.auto.*` settings.
+- **UPL-7:** a take-down deletes the snapshots that hold the file, from the Backup & restore tab.
+- **DOC-1, TEST-4, §23:** the README, tests and checklist cover the snapshots.
 
 ### Upgrade notes
 
@@ -68,6 +97,21 @@ Per app:
   - Replace the round `.button-icon` header buttons and the Knowledge Base's identity badge with `header-button`s.
   - Their other header buttons stay, icon-only, to the left of the standard ones.
 - **AGT Screenshot Scanner:** build its header as UI-17 says.
+
+Automatic snapshots (§12.4), every app:
+
+1. Add the `backup.auto.*` settings (CFG-5, CFG-6) and `config.example.yaml` entries.
+2. Write snapshots as BAK-13 says, and name the pre-restore backup as a `pre-restore` snapshot (BAK-4 step 3).
+   Postgres apps also rename its rollback list.
+3. Add the schedule and retention job (BAK-14), the pre-migration snapshot at startup (BAK-15; Postgres apps in
+   BAK-12's Startup step 5), the routes and the tab (BAK-16), and the error code `insufficient_space` with its
+   strings.
+4. Tell operators, in the app's own upgrade notes:
+   - the first scheduled snapshot is taken soon after the upgrade, and each one is a full backup, uploads included:
+     check the free space of `backupsDir` and lower the `keep` settings if needed;
+   - from now on a startup that migrates first takes a pre-migration snapshot, and does not start without one;
+   - old `pre-restore-backup-*.zip` files stay until they delete them (BAK-17).
+5. Update the README (DOC-1).
 
 ## [8.1.0] - 2026-12-08
 
