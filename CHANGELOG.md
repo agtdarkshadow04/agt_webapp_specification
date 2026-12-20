@@ -65,8 +65,13 @@ every app.
 - **UI-11:** the header button icons have their own transitions (UI-17).
 - **MEM-8:** the account button is UI-17's.
 - **BAK-4:** step 3's pre-restore backup is the `pre-restore` snapshot `agt-<app>-backup-pre-restore-<timestamp>.zip`,
-  kept by BAK-14's retention instead of forever.
-- **BAK-1, BAK-2, BAK-12 (Startup step 5), DATA-4, SRV-8:** point to the snapshots and the pre-migration snapshot.
+  kept by BAK-14's retention instead of forever; a restore without the free space for it stops with
+  `507 insufficient_space` before changing anything.
+- **BAK-11:** the recovery session may also list, download and restore snapshots (BAK-16), so the pre-restore
+  snapshot can be restored from the tab after a failed rollback.
+- **BAK-12 (Startup step 5):** a `409` from another process's backup makes the starting process wait and retry,
+  not refuse to start.
+- **BAK-1, BAK-2, DATA-4, SRV-8:** point to the snapshots and the pre-migration snapshot.
 - **CFG-5, CFG-6:** the `backup.auto.*` settings.
 - **UPL-7:** a take-down deletes the snapshots that hold the file, from the Backup & restore tab.
 - **DOC-1, TEST-4, §23:** the README, tests and checklist cover the snapshots.

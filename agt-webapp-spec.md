@@ -394,10 +394,10 @@ agt_<app_snake>/
   | 500 | `internal` | Unexpected error |
   | 502 | `iam_bad_gateway` | AGT IAM failed or answered something the app does not understand (IAM-5) |
   | 503 | `setup_password_missing` | First run, but no setup password configured |
-  | 507 | `insufficient_space` | A snapshot was not written: too little free space in `backupsDir` (BAK-13) |
   | 503 | `maintenance` | A restore is running, or a write waited too long for a backup (BAK-8); sent with `Retry-After` |
   | 503 | `iam_unavailable` | AGT sign-in is on but not configured, or AGT IAM refused this app (IAM-5) |
   | 504 | `iam_timeout` | AGT IAM did not answer within `iam.timeoutSeconds` (IAM-5) |
+  | 507 | `insufficient_space` | A snapshot was not written: too little free space in `backupsDir` (BAK-13) |
 
   Error codes whose text needs a value send it in `params`:
 
@@ -1801,7 +1801,10 @@ allows. An app with an embed MUST follow all of this section.
     3. Refuse to start if the BAK-11 marker file exists or `control.operation.state` is `restore_failed`.
     4. Run the pending `LOG_MIGRATIONS` (LOG-1).
     5. If app migrations are pending, take the pre-migration snapshot (BAK-15) as the operation owner, and finish
-       that operation. Then run the pending app migrations (DATA-4, DATA-11) while holding the shared write lock with `state` `idle`
+       that operation. If **Starting an operation** answers `409` (another process holds the operation lock, or
+       `state` is `backup` or `restore`, e.g. a scheduled snapshot), wait a second and try again, still under the
+       migration lock; only a failure of the snapshot itself refuses startup (BAK-15), and `restore_failed` was
+       refused in step 3. Then run the pending app migrations (DATA-4, DATA-11) while holding the shared write lock with `state` `idle`
        (as for any data write, below), so they never run during a backup or restore; if the state is not `idle`,
        release the write lock, wait a second and try again.
     6. Release the migration lock, read `control.operation` and set the local state (**Following**).
@@ -1821,7 +1824,7 @@ allows. An app with an embed MUST follow all of this section.
        | --- | --- |
        | `idle`, `backup` | Every request and job |
        | `restore` | Nothing new (the restore request itself was admitted before it started the restore) |
-       | `restore_failed` | Only `GET /api/admin/session` and `POST /api/admin/restore` from the recovery session (BAK-11): the SHA-256 of the request's session token equals `admin_session_hash` and `now()` is before `admin_session_expires_at`. The restored `sessions` table is never consulted. No job is admitted |
+       | `restore_failed` | Only `GET /api/admin/session`, `POST /api/admin/restore` and the snapshot routes BAK-11 lists, from the recovery session (BAK-11): the SHA-256 of the request's session token equals `admin_session_hash` and `now()` is before `admin_session_expires_at`. The restored `sessions` table is never consulted. No job is admitted |
 
        Anything not admitted gets `503 maintenance` and never reaches its handler.
     4. An admitted request or job increments the counter and decrements it when it ends, including on error. When
@@ -1961,7 +1964,10 @@ allows. An app with an embed MUST follow all of this section.
      allowlist, saved beside it with `.list` in place of `.zip` and deleted together with the backup.
      A table of contents is specific to its archive (each line starts with that archive's dump IDs), so the
      incoming archive's list can never be used for the pre-restore dump. If the pre-restore dump fails the
-     allowlist, stop with `500 internal` before step 4: nothing has changed.
+     allowlist, stop with `500 internal` before step 4: nothing has changed. If BAK-13's free-space check fails,
+     stop with `507 insufficient_space` before writing anything, release the lock and return to the previous state:
+     nothing has changed. An instance on a small disk sets `backup.auto.minFreeBytes: 0` to need only the space of
+     the snapshot itself.
   4. Replace the database and the uploads:
      - SQLite: prepare the new files beside the live ones, checkpoint and close `context.db`, rename the live files
        aside, rename the new ones into place, and reopen `context.db`.
@@ -2015,12 +2021,13 @@ allows. An app with an embed MUST follow all of this section.
     token, the username and the session's expiry (AUTH-8). SQLite apps keep it in memory; Postgres apps store it in
     `control.operation` in the same transaction that sets `restore` (BAK-12), so it survives the owner. While the
     restore is failed, that session, and only that one, is accepted despite the maintenance state, for
-    `GET /api/admin/session` (which returns the recorded username) and `POST /api/admin/restore` only, and only
-    until the recorded expiry; the session table restored by the failed attempt is never consulted. After the expiry,
+    `GET /api/admin/session` (which returns the recorded username), `POST /api/admin/restore`, and the snapshot
+    routes `GET /api/admin/snapshots`, `GET /api/admin/snapshots/{name}` and
+    `POST /api/admin/snapshots/{name}/restore` (BAK-16) only, and only until the recorded expiry; the session table restored by the failed attempt is never consulted. After the expiry,
     recovery is by hand (README). A successful restore deletes the marker file, clears the recovery session and
     `pre_restore_backup`, and returns to `idle`; so does every other normal end of a restore.
-  - **Recovery restore.** A `POST /api/admin/restore` from the recovery session while the state is
-    `restore_failed` (Postgres: with the marker file present) is the only operation that starts from that state
+  - **Recovery restore.** A `POST /api/admin/restore` or `POST /api/admin/snapshots/{name}/restore` from the
+    recovery session while the state is `restore_failed` (Postgres: with the marker file present) is the only operation that starts from that state
     (BAK-8). Its preview (`action=preview`) works as usual. With `action=restore` it moves `restore_failed` to
     `restore` (BAK-12 **Starting an operation**, step 2, with the recovery condition) and takes the locks like any
     restore, so normal traffic never resumes in between, and then runs BAK-4 with these differences:
@@ -2072,7 +2079,10 @@ the disk: the operator copies them elsewhere (README), and the server never send
     as the operation owner, BAK-12) and holds a consistent snapshot (BAK-9). The pre-restore snapshot is the
     exception: it runs under the restore's own lock (BAK-8). The archive is written to a temporary name in
     `backupsDir` (ending in `.partial`) and renamed into place once complete, so a listed snapshot is always whole; a
-    failure deletes the temporary file. Leftover `.partial` files are deleted at startup.
+    failure deletes the temporary file. A `.partial` file exists only while its writer holds the operation lock (BAK-8),
+    so leftover ones are deleted only by a process that holds it: SQLite apps at startup, before they listen;
+    Postgres apps whenever they write a snapshot, as the operation owner, before writing their own. A Postgres
+    process never deletes `.partial` files at startup without the operation lock.
   - **Permissions.** `backupsDir` is created with mode `0700` and every snapshot with mode `0600`, because
     snapshots hold the password hashes and generated secrets that backups hold (BAK-2).
   - **Free space.** Before writing, the app checks the free space of `backupsDir`'s file system (`fs.statfs`). It
@@ -2088,7 +2098,8 @@ the disk: the operator copies them elsewhere (README), and the server never send
     (`409`), it tries again at the next check. Postgres apps check again after taking the operation lock (BAK-12),
     so two processes never take the same scheduled snapshot.
   - **Retention.** After a snapshot is written, the app deletes the oldest snapshots **of the same kind** until at
-    most the kind's `keep` setting remain. It never deletes the newest snapshot of a kind, the pre-restore backup
+    most the kind's `keep` setting remain. Only files that match BAK-13's pattern count, ordered by the timestamp in
+    their names (never by the file's `mtime`); old pre-restore backups (BAK-17) are neither counted nor deleted. It never deletes the newest snapshot of a kind, the pre-restore backup
     that `restore-failed.json` or `control.operation.pre_restore_backup` names (BAK-11), or any file whose name does
     not match BAK-13's pattern; a Postgres pre-restore snapshot's `.list` file goes with it. Retention of
     `pre-restore` snapshots runs after the restore has finished (BAK-4 step 6). Lowering a `keep` setting takes
@@ -2108,7 +2119,7 @@ the disk: the operator copies them elsewhere (README), and the server never send
 
   | Route | Purpose |
   | --- | --- |
-  | `GET /api/admin/snapshots` | `{ snapshots: [{ name, kind, createdAt, size }], totalBytes, schedule: { enabled, intervalHours, lastAttemptAt, lastError, warning } }`, newest first. `kind` is `scheduled`, `pre-migration`, `pre-restore` or `manual`; a pre-restore backup named as before 9.0.0 (`pre-restore-backup-<timestamp>.zip`) is listed with kind `pre-restore`. `lastError` is a reason code (`insufficient_space`, `failed`) or `null`. `warning` is true while `backup.auto.enabled` is on and the last scheduled attempt failed, or the newest `scheduled` snapshot is older than twice `backup.auto.intervalHours` |
+  | `GET /api/admin/snapshots` | `{ snapshots: [{ name, kind, createdAt, size }], totalBytes, schedule: { enabled, intervalHours, lastAttemptAt, lastError, warning } }`, newest first. `kind` is `scheduled`, `pre-migration`, `pre-restore` or `manual`; a pre-restore backup named as before 9.0.0 (`pre-restore-backup-<timestamp>.zip`) is listed with kind `pre-restore`. `lastError` is a reason code (`insufficient_space`, `failed`) or `null`. `warning` is true while `backup.auto.enabled` is on and the last scheduled attempt failed, or the newest `scheduled` snapshot is older than twice `backup.auto.intervalHours`; with no `scheduled` snapshot at all, only a failed attempt sets it (the job takes one at its next check) |
   | `POST /api/admin/snapshots` | Takes a `manual` snapshot: `201 { snapshot }`; `409 conflict` as a backup (BAK-8); `507 insufficient_space` when BAK-13's check fails |
   | `GET /api/admin/snapshots/{name}` | Downloads it (`config.audit: true`, LOG-11) |
   | `DELETE /api/admin/snapshots/{name}` | Deletes it and its `.list` file; `204`. `409 conflict` for the pre-restore backup BAK-11 names |
@@ -2943,7 +2954,11 @@ Installation instructions assume Ubuntu 24.04 LTS or Debian 12/13. Both methods 
     names, an old-style pre-restore file or another file; too little space skips the snapshot with a server log
     `error` and the `warning`; a pending migration takes a pre-migration snapshot first, and a failed one refuses
     startup without migrating; the snapshot routes reject names that are not listed snapshots; restoring a
-    snapshot runs the full preview; Postgres apps: two processes take one scheduled snapshot;
+    snapshot runs the full preview; a restore whose pre-restore snapshot fails the free-space check answers
+    `507 insufficient_space` and changes nothing; retention ignores old-style pre-restore files; in
+    `restore_failed` the recovery session lists, downloads and restores the pre-restore snapshot; Postgres apps: two
+    processes take one scheduled snapshot, a process that starts while another takes a snapshot waits, then
+    snapshots and migrates, and a starting process leaves another process's `.partial` file alone;
   - backup format: the manifest has exactly the BAK-2 fields, lists every entry but itself, and uses safe relative
     paths; an archive with an unlisted entry, a missing listed entry, a `..` path or a newer `formatVersion` is
     rejected (BAK-2, BAK-7);
@@ -3142,7 +3157,8 @@ Backups under concurrent writes and failures during a restore are covered by ser
      deleted images stay in older backups (UPL-3, UPL-4, UPL-7))
   10. **Development** (commands table, project layout table, link to `AGENTS.md` and this spec)
   11. **Troubleshooting** (refuses to start, setup password missing, locked out, rate limits, proxy/HTTPS,
-      "maintenance in progress", a pre-migration snapshot that failed (BAK-15), recovering from a failed restore by hand with the pre-restore backup, then
+      "maintenance in progress", a pre-migration snapshot that failed (BAK-15), a restore refused with
+      `insufficient_space` (free space, or `backup.auto.minFreeBytes: 0`, BAK-4 step 3), recovering from a failed restore by hand with the pre-restore backup, then
       clearing the `restore-failed.json` marker and (Postgres) the `restore_failed` state (BAK-11), and deleting `*.restore-old-*` paths a restore could not remove
       (BAK-4); pointing to the Server log tab first)
   12. **Credits** (every bundled font with its authors, licence and source, UI-15)
