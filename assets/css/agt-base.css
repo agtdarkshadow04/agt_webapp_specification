@@ -521,3 +521,64 @@ summary:focus-visible {
   color: #ff6b5e;
   background: rgba(255, 5, 0, 0.08);
 }
+
+/* Member sign-in page (MEM-12): one form for local and AGT accounts. */
+.sign-in-page {
+  width: min(100%, 30rem);
+  margin: clamp(1.5rem, 6vw, 4rem) auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.sign-in-page h1 {
+  margin: 0;
+  color: #fff;
+  font-size: clamp(1.8rem, 5vw, 2.6rem);
+  line-height: 1.05;
+  text-transform: uppercase;
+}
+
+.sign-in-page p {
+  margin: 0;
+}
+
+.sign-in-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.sign-in-form .button-primary {
+  align-self: flex-start;
+}
+
+.sign-in-remember {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.sign-in-remember label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.sign-in-remember input {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  accent-color: var(--agt-orange);
+}
+
+.sign-in-link {
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+.sign-in-link a {
+  color: var(--agt-orange);
+}

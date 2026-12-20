@@ -14,6 +14,10 @@ Settings buttons, in that order, with the same icons, colours, sizes and hover a
 into the base stylesheet, so no app can give them another look. A major version (SPEC-4): UI-17 is a new MUST, and
 every app changes its header.
 
+Unifies the **member sign-in page** (MEM-12): one page at `?page=login`, the same in every app, with one form for
+local and AGT accounts. While AGT sign-in is on, a name is a Traveller Name unless it starts with `local:`; the
+radio group of IAM-10 goes. A stricter MUST for every app with members.
+
 ### Added
 
 - **UI-17 Header buttons:**
@@ -32,6 +36,18 @@ every app changes its header.
   `.account-button-text`, `.account-button-name`, `.account-button-role`, `.bug-link` and `.settings-button`, taken
   from the AGT Event Calendar and AGT Dispatch. Its SHA-256 in `assets/README.md` changes.
 
+- **MEM-12 The sign-in page:**
+  - **Address:** `?page=login`, a page and never a dialog, with an optional same-origin `next`.
+  - **Markup:** one form (`.sign-in-page`, `.sign-in-form`, `.sign-in-remember`, `.sign-in-link`), the name field
+    labelled **Traveller Name** while `iam.enabled` is on and **Username** otherwise, with no account choice and no
+    prefix hint.
+  - **Which account:** `POST /api/member/login` decides from the name, ignoring case. With `iam.enabled` on, `local:`
+    means a local account and anything else a Traveller Name, which `agt:` can also force. With it off, every name is
+    local and `agt:` gets `403 iam_disabled`. `local:` accounts still sign in while AGT IAM is unavailable.
+  - **README and tests:** the README explains the prefixes; server and browser tests cover every case.
+- **Base stylesheet (UI-16):** `.sign-in-page`, `.sign-in-form`, `.sign-in-remember` and `.sign-in-link`. Its
+  SHA-256 in `assets/README.md` changes.
+
 - App registry (§2.1, NAME-1): `screenshot-scanner` (AGT Screenshot Scanner, `agtdarkshadow04/agt_screenshot_scanner`),
   default port 8085, SQLite.
 
@@ -41,6 +57,16 @@ every app changes its header.
   the brand lockup links to the app's home view.
 - **UI-11:** the header button icons have their own transitions (UI-17).
 - **MEM-8:** the account button is UI-17's.
+- **MEM-6, IAM-6:** AGT members sign in through `POST /api/member/login`; `POST /api/member/iam/login` is
+  deprecated where it exists and goes in each app's next major version (VER-10).
+- **IAM-10:** the radio group of account types is gone; the sign-in page is MEM-12's.
+- **IAM-1, CFG-10:** the public settings' `iam` adds `enabled`.
+- **IAM-5:** `email_not_allowed` names the field `username` on `POST /api/member/login`.
+- **MEM-3, MEM-11, IAM-11, IAM-12, API-1, API-11, TEST-4, UI-16, §23:** follow MEM-12.
+
+### Deprecated
+
+- `POST /api/member/iam/login` (IAM-6): use `POST /api/member/login` (MEM-12).
 
 ### Upgrade notes
 
@@ -68,6 +94,24 @@ Per app:
   - Replace the round `.button-icon` header buttons and the Knowledge Base's identity badge with `header-button`s.
   - Their other header buttons stay, icon-only, to the left of the standard ones.
 - **AGT Screenshot Scanner:** build its header as UI-17 says.
+
+Sign-in page (MEM-12), every app with members:
+
+1. Copy the new `assets/css/agt-base.css` (also needed for UI-17) and remove the app's own sign-in page rules.
+2. Rebuild the sign-in page as MEM-12 says, at `?page=login` with `next`, without the account choice.
+3. Make `POST /api/member/login` decide the account from the prefixes, mark `POST /api/member/iam/login` deprecated,
+   add `enabled` to the public settings' `iam`, and add the tests.
+4. **A major app release** (VER-3) in apps with AGT sign-in: an unprefixed name on `POST /api/member/login` now
+   means an AGT account while `iam.enabled` is on. The app's upgrade notes tell the operator to tell local members
+   to sign in with `local:` before their username. Apps without AGT sign-in change only the page: a minor release.
+5. Explain the prefixes in the README (MEM-12, IAM-12).
+
+Per app:
+
+- **AGT Event Calendar:** move sign-in out of its account dialog to a `?page=login` page.
+- **AGT Knowledge Base:** move `?view=login` to `?page=login`, keeping `next`; drop the auth card and its icon.
+- **AGT Galactic Trivia, AGT Dispatch, HTF Operations Log:** rebuild the existing `?page=login` page.
+- **AGT Screenshot Scanner:** no members, nothing to change.
 
 ## [8.1.0] - 2026-12-08
 

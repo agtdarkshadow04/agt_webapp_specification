@@ -299,8 +299,8 @@ agt_<app_snake>/
 - **API-1** All API routes live under `/api/`. Public routes: `/api/<resources>`. Admin routes:
   `/api/admin/<resources>`. Member routes (apps with members, §9.4): `/api/member/<resources>`. Auth and setup:
   `/api/setup`, `/api/setup/status`, `/api/admin/login`, `/api/admin/logout`, `/api/admin/session`, and for members
-  `/api/member/login`, `/api/member/iam/login`, `/api/member/logout`, `/api/member/session` and
-  `/api/member/password` (MEM-6, IAM-6). There is no version segment in the path (see API-12).
+  `/api/member/login`, `/api/member/logout`, `/api/member/session` and `/api/member/password` (MEM-6), and the
+  deprecated `/api/member/iam/login` (IAM-6). There is no version segment in the path (see API-12).
 - **API-2** Resources are plural kebab-case nouns. Use the standard verbs:
 
   | Operation | Method and path | Success |
@@ -453,7 +453,7 @@ agt_<app_snake>/
     | `POST /api/setup`, `POST /api/admin/login` | CSRF header, no session | `[{ csrfHeader: [] }]` |
     | Other admin reads (`GET`) | Session | `[{ sessionCookie: [] }]` |
     | Other admin writes (including `POST /api/admin/logout`) | Session and CSRF header | `[{ sessionCookie: [], csrfHeader: [] }]` |
-    | `POST /api/member/login`, `POST /api/member/iam/login` (§9.4) | CSRF header, no session | `[{ csrfHeader: [] }]` |
+    | `POST /api/member/login`, and the deprecated `POST /api/member/iam/login` (§9.4) | CSRF header, no session | `[{ csrfHeader: [] }]` |
     | Other member reads (`GET`) | Member session | `[{ memberSessionCookie: [] }]` |
     | Other member writes (including `POST /api/member/logout`) | Member session and CSRF header | `[{ memberSessionCookie: [], csrfHeader: [] }]` |
     | `auth: 'viewer'` reads (MEM-5, e.g. an app's image route, SEC-9) | Nothing; a member session if present | `[{}, { memberSessionCookie: [] }]` |
@@ -829,7 +829,7 @@ data directory and in every backup.
 - **CFG-9** The Settings tab shows locked keys read-only with the label "Set in the configuration file".
 - **CFG-10** Settings the public UI needs are exposed through `GET /api/settings/public`, which returns only
   non-sensitive values (title, support URL, feature flags, limits). Apps with AGT sign-in include
-  `iam: { signIn }`, plus `url` in apps that link to AGT IAM (IAM-1, IAM-10). Apps with Remember me include
+  `iam: { enabled, signIn }`, plus `url` in apps that link to AGT IAM (IAM-1, IAM-10). Apps with Remember me include
   `rememberMe: { enabled, days }` (MEM-11). Apps where members upload include `uploads: { membersManage }` (UPL-5).
   Apps with `site.publicUrl` (CFG-5) MAY include it as `publicUrl` when it is set.
 
@@ -952,8 +952,8 @@ never a member, and a member is never the Admin.
   validation_failed` with field code `duplicate` otherwise). Sign-in trims the entered username and lowercases it,
   then compares it with the stored one. An app that stores members' email addresses (unique, compared ignoring
   case) MAY also accept the email address in the username field. Local members' passwords follow AUTH-2 (hashing and the stored-hash check)
-  and AUTH-3 (12–1024 characters). A wrong username, a wrong password, a deactivated member and an AGT member
-  signing in with the local form all get the same `401 invalid_credentials`, and the server verifies against a dummy
+  and AUTH-3 (12–1024 characters). A wrong username, a wrong password, a deactivated member and an AGT member's
+  name given as a local account (MEM-12) all get the same `401 invalid_credentials`, and the server verifies against a dummy
   hash whenever there is no local hash to check, so timing does not tell them apart (AUTH-3).
 - **MEM-4** **Sessions.** Member sessions follow AUTH-8, with their own cookie `agt_<app_snake>_member_session`
   (same attributes as the Admin cookie) and their own table (`member_sessions`), holding only the SHA-256 of each
@@ -973,7 +973,7 @@ never a member, and a member is never the Admin.
 
   | Route | Purpose |
   | --- | --- |
-  | `POST /api/member/login` | `{ username, password }` (plus `rememberMe`, MEM-11): signs a local member in; `200` the member, sets the cookie |
+  | `POST /api/member/login` | `{ username, password }` (plus `rememberMe`, MEM-11): signs a member in, local or, by the prefixes of MEM-12, AGT (IAM-6); `200` the member, sets the cookie |
   | `POST /api/member/logout` | Ends the session; `204`. With `{ allDevices: true }`, ends all of the member's sessions (MEM-11) |
   | `GET /api/member/session` | The signed-in member |
   | `POST /api/member/password` | `{ currentPassword, password }`: a local member changes their own password, which ends their other sessions; `200` the member. Required when the app has local members. An AGT member gets `409 managed_by_iam` |
@@ -999,7 +999,7 @@ never a member, and a member is never the Admin.
   in the same transaction; deleting a member deletes them too. The app decides what happens to content a deleted
   member created, and its README says so. An app MAY add `POST /api/admin/members/{id}/logout`, which signs a
   member out without deactivating them (MEM-11).
-- **MEM-8** **Member UI.** The public UI has a sign-in page (a deep link such as `?page=login`, FE-4) and, while a
+- **MEM-8** **Member UI.** The public UI has the sign-in page of MEM-12 and, while a
   member is signed in, the account button in the header (UI-17) that shows the username and role and offers **Sign
   out**, **Sign out on all devices** in apps with Remember me (MEM-11), **My images** in apps where members upload
   (UPL-5), and, for local members, **Change password**. Every member string is translated (I18N-3), and every member
@@ -1016,11 +1016,11 @@ never a member, and a member is never the Admin.
   - **Settings:** `session.rememberMe` (default `false`) and `session.rememberMeDays` (default `30`, 1–90) are
     dashboard settings (CFG-6) that `config.yaml` may also set (CFG-5, CFG-7). `GET /api/settings/public` returns
     `rememberMe: { enabled, days }` (CFG-10).
-  - **Sign-in:** `POST /api/member/login` (MEM-6) and `POST /api/member/iam/login` (IAM-6) accept an optional
-    `rememberMe` (boolean, default `false`). While `session.rememberMe` is off, the server treats it as `false`.
+  - **Sign-in:** `POST /api/member/login` (MEM-6), for local and AGT members alike (MEM-12), and the deprecated
+    `POST /api/member/iam/login` (IAM-6) accept an optional `rememberMe` (boolean, default `false`). While `session.rememberMe` is off, the server treats it as `false`.
     The Admin's sign-in has no such field: Admin sessions are never remembered (AUTH-8).
   - **Sign-in page:** while `session.rememberMe` is on, a checkbox **Keep me signed in on this device** sits below
-    the form, for local and AGT accounts alike (IAM-10). It is unchecked whenever the page opens, its choice is not
+    the password field (MEM-12), for local and AGT accounts alike. It is unchecked whenever the page opens, its choice is not
     kept between visits, and its help text says not to use it on a shared device.
   - **Sessions:** a remembered session's row says so (`remembered`, MEM-4), and its cookie's `Max-Age` matches its
     expiry (AUTH-8). A session without the box ticked behaves as MEM-4 says.
@@ -1092,6 +1092,65 @@ never a member, and a member is never the Admin.
       - **Sign out on all devices** asks first, then signs the member out;
       - both pass the axe, dialog and layout checks.
 
+- **MEM-12** **The sign-in page.** Every app with members signs them in on one page, the same in every app, with
+  one form for local and AGT accounts. The Admin's sign-in (AUTH-3) and first-run setup (AUTH-5) are separate and
+  unchanged.
+  - **Address.** `?page=login` (FE-4), a page of its own, never a dialog. An optional `next` names where to go after
+    signing in: it is used only if it is a path on the same origin that starts with a single `/` (not `//` or `/\`),
+    and otherwise ignored; without it, the member goes to the app's home view. Links to the sign-in page (the
+    account button, UI-17, and a `401` on a member page) add `next` with the current address.
+  - **Markup.** Inside `<main id="main-content">`, with the base stylesheet's classes (UI-16) and no other look:
+
+    ```html
+    <section class="sign-in-page" aria-labelledby="sign-in-title">
+      <h1 id="sign-in-title" tabindex="-1">Sign in</h1>
+      <p class="error-note" role="alert">…</p>                     <!-- only while a form error shows -->
+      <form class="sign-in-form" novalidate>
+        <label class="field"><span>Traveller Name</span>               <!-- "Username" while iam.enabled is off -->
+          <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false"
+                 maxlength="70" required></label>
+        <label class="field"><span>Password</span>
+          <input name="password" type="password" autocomplete="current-password" maxlength="1024" required></label>
+        <div class="sign-in-remember">…</div>                         <!-- Remember me, MEM-11 -->
+        <button class="button button-primary" type="submit">Sign in</button>
+      </form>
+      <p class="sign-in-link"><a href="…" target="_blank" rel="noopener noreferrer">…</a></p>  <!-- IAM-10 -->
+    </section>
+    ```
+
+    - The heading gets focus when the page opens. A field error goes in a `.field-error` below its input, which gets
+      `aria-invalid="true"` and `aria-describedby` (A11Y-5); an error that belongs to no field goes in the
+      `.error-note`.
+    - There is no choice of account type and no hint about the prefixes on the page. The name field is labelled
+      **Traveller Name** while `iam.enabled` is on (CFG-10's `iam.enabled`) and **Username** otherwise.
+    - **Remember me** (MEM-11): `<div class="sign-in-remember">` holds a `<label>` with the checkbox and its text,
+      then its help text in a `.field-help` that the checkbox names with `aria-describedby`.
+    - While a sign-in is under way the button is disabled and reads **Signing in…**.
+    - Every text is translated in every locale (I18N-3); the English texts are the ones above, with MEM-11's and
+      IAM-10's.
+  - **Which account.** The server decides from the start of `username`, ignoring case, on `POST /api/member/login`:
+
+    | `username` starts with | `iam.enabled` on | `iam.enabled` off, or no AGT sign-in |
+    | --- | --- | --- |
+    | `local:` | A local account: the rest, by MEM-3 | A local account: the rest, by MEM-3 |
+    | `agt:` | An AGT account: the rest, as a Traveller Name (IAM-6) | `403 iam_disabled` (no AGT sign-in: `401 invalid_credentials`, since no local username has a colon) |
+    | anything else | An AGT account: the whole value, as a Traveller Name (IAM-6) | A local account: the whole value, by MEM-3 |
+
+    `agt:` lets a traveller whose name starts with `local:` sign in (`agt:local:x`). While `iam.enabled` is on but AGT
+    sign-in is not available (IAM-1), an AGT account gets `503 iam_unavailable`, and `local:` accounts still sign in.
+    The route's schema accepts 1–70 code points without control characters (`\p{Cc}`); the prefix is removed before
+    the MEM-3 or IAM-6 checks, and their field errors name the field `username`. Local and AGT sign-ins share the
+    route's one counter on `rateLimits.login` (SEC-7) and its audit entry (LOG-14; IAM-6 says what an AGT sign-in
+    adds). In apps with AGT sign-in the route declares `writesData: true` (BAK-8) and calls AGT IAM before the data
+    write, outside the write lock (IAM-6).
+  - **README.** The **Members** section (DOC-1) explains the prefixes: with AGT sign-in on, local members type
+    `local:` before their username, and a traveller whose name starts with `local:` types `agt:` first.
+  - **Tests.** The server tests cover every row of the table above, each prefix in upper and lower case, a
+    `local:` sign-in while AGT IAM is unavailable, `next` values that must be ignored (`//host`, `/\host`,
+    `https://host`, `javascript:`), and that a local and an AGT sign-in get the same `401` for a wrong password. The
+    browser tests (TEST-6) sign in with a local and an AGT account on the same form, check both labels, the field
+    and form errors, `next`, and run the axe and layout checks on the page.
+
 ### 9.5 AGT sign-in
 
 AGT sign-in lets members sign in with their AGT account through **AGT IAM**, the AGT community's identity service.
@@ -1116,7 +1175,8 @@ recorded here first.
     - as an `iam` field of the `GET` and `PUT /api/admin/settings` responses, when those are an object;
     - from `GET /api/admin/iam` (an admin read, API-11), when adding a field to those responses would change their
       shape, for example because they are a plain array (a breaking change, VER-3).
-  - `GET /api/settings/public` returns `iam: { signIn }`, which is true while AGT sign-in is available (CFG-10).
+  - `GET /api/settings/public` returns `iam: { enabled, signIn }`: `enabled` is `iam.enabled`, which labels the
+    sign-in page's name field (MEM-12), and `signIn` is true while AGT sign-in is available (CFG-10).
     An app that links to AGT IAM (IAM-10) adds `url`, which is `iam.baseUrl` while `signIn` is true and absent
     otherwise. It is the address of a public service, not a secret.
   - The Settings tab shows the toggle (read-only when `config.yaml` sets it, CFG-9) and what is still missing, by
@@ -1218,17 +1278,22 @@ recorded here first.
   | `401 ERR_IDENTITY_NOT_FOUND` or `ERR_INVALID_CREDENTIALS`, a `401` without a code, or a `200` whose `authenticated` or `verified` is not `true` | `401 invalid_credentials`, the same as a wrong local password |
   | `200` with `isAuthorized` not `true`, or the tier `NOACCESS` or empty | `403 app_access_denied` |
   | `400 MISSING_CREDENTIALS`, or another `400` | `400 validation_failed` |
-  | `400 INVALID_IDENTIFIER_FORMAT` (an email address) | `400 validation_failed` with the field error `{ field: 'travellerName', code: 'email_not_allowed' }` |
+  | `400 INVALID_IDENTIFIER_FORMAT` (an email address) | `400 validation_failed` with the field error `{ field: 'username', code: 'email_not_allowed' }` (`travellerName` on the deprecated route of IAM-6) |
   | `400 MISSING_APP_ID`, `401 UNAUTHORIZED_APP`, `INACTIVE_APP` or `INVALID_API_KEY`, or any `403` (`FORBIDDEN_SCOPE`) | `503 iam_unavailable`, with a server-log `error` (source `auth`) naming the status and IAM's code only |
   | `429` (`RATE_LIMIT_EXCEEDED`) | `429 rate_limited`, with IAM's `Retry-After` in seconds (1–3600), or 60 when it sends none or a date |
   | Any other status, an answer over 64 KiB or not JSON, a `200` missing a required field or with an invalid `securityLevel`, a different `requestedAppId`, or a network error | `502 iam_bad_gateway`, with a server-log `error` (source `auth`) |
   | No answer within `iam.timeoutSeconds` | `504 iam_timeout`, with a server-log `error` (source `auth`) |
 
   Only IAM decides what counts as an email address: neither the browser nor the server checks before calling IAM.
-- **IAM-6** **The sign-in route.** `POST /api/member/iam/login` with `{ travellerName, password }`: `auth: 'none'`,
-  `x-agt-request: 1` (SEC-5), its own counter on `rateLimits.login` (SEC-7), `writesData: true` (BAK-8).
-  - **Body:** `{ travellerName, password }`, plus `rememberMe` in apps with Remember me (MEM-11).
-  - **Input:** each value is 1–42 code points. Any character is accepted except control characters (`\p{Cc}`),
+- **IAM-6** **AGT sign-in.** An AGT account signs in through `POST /api/member/login` (MEM-6), when its
+  `username` names a Traveller Name by MEM-12's prefixes: `auth: 'none'`, `x-agt-request: 1` (SEC-5), the route's
+  counter on `rateLimits.login` (SEC-7), `writesData: true` (BAK-8).
+  - **Deprecated route.** `POST /api/member/iam/login` with `{ travellerName, password }` (plus `rememberMe`,
+    MEM-11), the AGT sign-in route before spec 9.0.0, keeps working as before in apps that have it, with its own
+    counter, marked `deprecated: true` in OpenAPI, until the app's next major version removes it (VER-10). Apps
+    without it do not add it.
+  - **Input:** the Traveller Name (after MEM-12 removes an `agt:` prefix) and the password are each 1–42 code
+    points. Any character is accepted except control characters (`\p{Cc}`),
     so CR and LF are refused; quotes, commas, `+` and `\` are accepted. The values are sent to IAM unchanged and
     are never trimmed. The browser checks the same rules with the shared validator (FE-6).
   - **Order:**
@@ -1272,18 +1337,16 @@ recorded here first.
   stored, cached, logged or returned: not in the database, not in a cookie (encrypted or not), not in
   `localStorage`, not in the client state. The password goes only to AGT IAM, once per attempt.
 - **IAM-10** **UI.**
-  - **Sign-in page:** while AGT sign-in is available and the app also has local members, a labelled radio group
-    (**Local account**, the default, and **AGT account**) sits above one form. For an AGT account the fields are
-    **Traveller Name** and **Password**, each with `maxLength` 42. With only one kind of account there is no choice
-    to show. While AGT sign-in is unavailable, the page shows only the local form, or, in an app with only AGT
-    accounts, a translated notice that sign-in is unavailable.
-  - **Remember me:** in apps with Remember me, its checkbox shows below the AGT form too (MEM-11).
+  - **Sign-in page:** the one form of MEM-12, for local and AGT accounts alike, with no choice of account type. In
+    an app with only AGT accounts, while AGT sign-in is unavailable, the page shows a translated notice that
+    sign-in is unavailable in place of the form.
   - **Account:** an AGT member's account menu says that their password is changed with their AGT account, and
     shows no password form.
   - **Link to AGT IAM** (SHOULD): travellers manage their AGT password on AGT IAM's own site, which has no
     separate reset page. While AGT sign-in is available, the app SHOULD link to `iam.baseUrl`, which the browser
     reads from `GET /api/settings/public` (`iam.url`, IAM-1):
-    - on the sign-in page, under the AGT form: **Forgot your AGT password? Reset it at AGT IAM**;
+    - on the sign-in page, in the `.sign-in-link` under the form (MEM-12): **Forgot your AGT password? Reset it at
+      AGT IAM**;
     - in an AGT member's account menu, next to the note above: **Change your password at AGT IAM**.
 
     Both open in a new tab with `rel="noopener noreferrer"`, and their texts are translated in every locale
@@ -1299,14 +1362,15 @@ recorded here first.
     reaches the logs (IAM-9); and that IAM is called outside the write lock (a backup completes while the fake IAM
     holds its answer).
   - The browser tests (TEST-6) start the fake IAM as a second `webServer`. They cover: the sign-in page with and
-    without AGT sign-in, an AGT sign-in, a refused tier, the Admin's view of an AGT member, and switching
-    `iam.enabled` off.
+    without AGT sign-in, an AGT sign-in and a `local:` sign-in on the same form (MEM-12), a refused tier, the
+    Admin's view of an AGT member, and switching `iam.enabled` off.
 - **IAM-12** **README.** An **AGT sign-in** section covers:
   - how to set it up: register an App ID in AGT IAM without `census:update`, assign tiers, set the `iam.*` keys and
     `AGT_<APP>_IAM_API_KEY`, then turn it on;
   - the role map;
   - what is sent to AGT IAM and when, and what is stored;
   - what turning it off does;
+  - how local members sign in while it is on: with `local:` before their username (MEM-12);
   - with Remember me (MEM-11), that changes made in AGT IAM reach a remembered session only at the next sign-in,
     at most the longer of `session.rememberMeDays` and `session.ttlHours` later.
 
@@ -2371,7 +2435,8 @@ All AGT apps MUST look like one family.
 - **UI-16** **Base stylesheet.** The normative CSS is the file `assets/css/agt-base.css` in the spec's source
   repository, at the tag of the spec version the app follows. It contains the UI-1 tokens, the UI-3 and UI-14
   `@font-face` rules, the UI-6 page background, the UI-9 components, the UI-10 focus, selection and scrollbar
-  styles, the UI-11 reduced-motion override, the UI-17 header buttons and the `.portal-glyphs` class. Apps MUST:
+  styles, the UI-11 reduced-motion override, the UI-17 header buttons, the MEM-12 sign-in page and the
+  `.portal-glyphs` class. Apps MUST:
   - copy it unmodified to `src/agt-base.css` (its SHA-256 is listed in `assets/README.md`, UI-15);
   - import it first, with `@import './agt-base.css';` as the first rule of `src/styles.css`;
   - put app-specific rules after it, never edit it, never redefine its tokens, and never override its rules for
@@ -2806,7 +2871,7 @@ Installation instructions assume Ubuntu 24.04 LTS or Debian 12/13. Both methods 
   - every admin route rejects requests without a session (401) and mutations without CSRF (403);
   - members (if any, §9.4): every member route rejects requests without a member session (401) and mutations
     without CSRF (403); the member cookie is refused on admin routes and the Admin cookie on member routes; roles
-    are enforced on the server (403); member sign-in, the dummy-hash path and the rate limit; every MEM-7 change
+    are enforced on the server (403); member sign-in with MEM-12's prefixes, the dummy-hash path and the rate limit; every MEM-7 change
     that ends access deletes the member's sessions; a backup has no member sessions and a restore empties them;
   - AGT sign-in (if any): the tests of IAM-11;
   - Discord webhooks, a fetched list and an embed (if any): the tests of DSC-7, FET-7 and EMB-3;
@@ -3197,7 +3262,8 @@ Use this list to review a new app or a large change. Every item must be true or 
 - [ ] Settings tab with config-file-wins precedence enforced on the server (CFG-6..9).
 - [ ] Single admin; first-run setup with `AGT_<APP>_SETUP_PASSWORD`; operator told to remove it (AUTH-6).
 - [ ] Members (if any): their own cookie and session table, never accepted on admin routes; roles enforced on the
-      server; local usernames and passwords per MEM-3; Members tab; sessions ended on every loss of access; never
+      server; local usernames and passwords per MEM-3; one sign-in page for every account, with the `local:` and
+      `agt:` prefixes (MEM-12); Members tab; sessions ended on every loss of access; never
       in backups; Remember me (if offered) per MEM-11, with **Sign out on all devices** (§9.4).
 - [ ] AGT sign-in (if any): off by default; one `IamClient`; the IAM-3 request and IAM-5 mapping; password, token
       and API key never stored or logged; tested against a fake AGT IAM (§9.5).
