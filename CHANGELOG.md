@@ -11,8 +11,8 @@ Versions before 4.0.0 were developed in the reference implementation's repositor
 
 Standardizes the **header buttons** (UI-17): every AGT app ends its header with the same Account, Bug report and
 Settings buttons, in that order, with the same icons, colours, sizes and hover and press motion. Their styles move
-into the base stylesheet, so no app can give them another look. A major version (SPEC-4): UI-17 is a new MUST, and
-every app changes its header.
+into the base stylesheet, so no app can give them another look. It also lets apps with AGT sign-in turn local
+sign-in off (IAM-13). A major version (SPEC-4): UI-17 and IAM-13 are new MUSTs, and every app changes its header.
 
 ### Added
 
@@ -33,11 +33,10 @@ every app changes its header.
   `.account-button-text`, `.account-button-name`, `.account-button-role`, `.bug-link` and `.settings-button`, taken
   from the AGT Event Calendar and AGT Dispatch, each scoped under `.header-actions` so an app's generic `.icon` or
   `.site-header a` rules cannot change them. Its SHA-256 in `assets/README.md` changes.
-
 - **IAM-13 Local sign-in off:** apps with AGT sign-in and local members add `iam.localSignIn` (default `true`,
   dashboard-editable). While it is `false` and AGT sign-in is available, the sign-in page shows only the AGT form,
-  `POST /api/member/login` answers `403 local_sign_in_disabled` before checking anything, local sessions are
-  refused, and saving `false` signs local members out. Whenever AGT sign-in is unavailable, local sign-in works
+  `POST /api/member/login` answers `403 local_sign_in_disabled` before checking anything, and local sessions are
+  deleted (by the settings write that turns it off, at startup, and when presented), so they never come back. Whenever AGT sign-in is unavailable, local sign-in works
   again. Tests and README text come with it.
 - **API-6:** `403 local_sign_in_disabled`.
 
@@ -67,8 +66,7 @@ Every app:
 Apps with AGT sign-in and local members (IAM-13):
 
 1. Add `iam.localSignIn` (CFG-5, CFG-6, `config.example.yaml`) and `localSignIn` to the public settings' `iam`.
-2. Refuse local sign-ins and local sessions while local sign-in is off, and delete local sessions when the Admin
-   saves `false`.
+2. Refuse local sign-ins while local sign-in is off, and delete local sessions as IAM-13 says.
 3. Show only the AGT form while it is off, add the Settings tab note, the Members tab note and the
    `local_sign_in_disabled` strings, the tests (IAM-11) and the README text (IAM-12).
 

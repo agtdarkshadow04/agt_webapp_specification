@@ -832,7 +832,8 @@ data directory and in every backup.
 - **CFG-9** The Settings tab shows locked keys read-only with the label "Set in the configuration file".
 - **CFG-10** Settings the public UI needs are exposed through `GET /api/settings/public`, which returns only
   non-sensitive values (title, support URL, feature flags, limits). Apps with AGT sign-in include
-  `iam: { signIn, localSignIn }`, plus `url` in apps that link to AGT IAM (IAM-1, IAM-10, IAM-13). Apps with Remember me include
+  `iam: { signIn }`, plus `localSignIn` in apps with local members (IAM-13) and `url` in apps that link to AGT IAM
+  (IAM-1, IAM-10). Apps with Remember me include
   `rememberMe: { enabled, days }` (MEM-11). Apps where members upload include `uploads: { membersManage }` (UPL-5).
   Apps with `site.publicUrl` (CFG-5) MAY include it as `publicUrl` when it is set.
 
@@ -1119,8 +1120,8 @@ recorded here first.
     - as an `iam` field of the `GET` and `PUT /api/admin/settings` responses, when those are an object;
     - from `GET /api/admin/iam` (an admin read, API-11), when adding a field to those responses would change their
       shape, for example because they are a plain array (a breaking change, VER-3).
-  - `GET /api/settings/public` returns `iam: { signIn, localSignIn }`: `signIn` is true while AGT sign-in is
-    available (CFG-10), and `localSignIn` is false only while local sign-in is off (IAM-13).
+  - `GET /api/settings/public` returns `iam: { signIn }`, which is true while AGT sign-in is available (CFG-10).
+    An app with local members adds `localSignIn`, which is false only while local sign-in is off (IAM-13).
     An app that links to AGT IAM (IAM-10) adds `url`, which is `iam.baseUrl` while `signIn` is true and absent
     otherwise. It is the address of a public service, not a secret.
   - The Settings tab shows the toggle (read-only when `config.yaml` sets it, CFG-9) and what is still missing, by
@@ -1304,8 +1305,10 @@ recorded here first.
     reaches the logs (IAM-9); and that IAM is called outside the write lock (a backup completes while the fake IAM
     holds its answer).
   - The server tests also cover IAM-13: with `iam.localSignIn` false and AGT sign-in available, a local sign-in
-    gets `403 local_sign_in_disabled` whether or not the password is right, local sessions are refused, and saving
-    `false` deletes local members' sessions; with AGT sign-in unavailable, local sign-in works again whatever the
+    gets `403 local_sign_in_disabled` whether or not the password is right; local sessions are deleted by saving
+    `iam.localSignIn` as `false`, by saving `iam.enabled` as `true` while it is `false`, by a startup with
+    `iam.localSignIn: false` in `config.yaml`, and when presented, and none works again once AGT sign-in is turned
+    off; with AGT sign-in unavailable, local sign-in works again whatever the
     setting says.
   - The browser tests (TEST-6) start the fake IAM as a second `webServer`. They cover: the sign-in page with and
     without AGT sign-in, and with local sign-in off (the AGT form only), an AGT sign-in, a refused tier, the Admin's view of an AGT member, and switching
@@ -1333,13 +1336,20 @@ recorded here first.
   - **The server enforces it.** While local sign-in is off:
     - `POST /api/member/login` answers `403 local_sign_in_disabled` after the CSRF and rate-limit checks and before
       it looks up the member or checks the password, so the answer says nothing about the account;
-    - local members' sessions are refused like expired ones (`401 unauthorized`), as IAM-8 refuses AGT members'
-      sessions while AGT sign-in is unavailable;
+    - local members' sessions are refused like expired ones (`401 unauthorized`) and deleted (below);
     - the Admin can still create local members and set their passwords (MEM-7).
-  - **Ending sessions (AUTH-4).** Saving `iam.localSignIn` as `false` in the dashboard while AGT sign-in is
-    available deletes every local member's sessions in the same write, remembered ones included (MEM-11). When
-    local sign-in turns off another way (`config.yaml` at startup, or AGT sign-in becoming available), the refusal
-    above keeps those sessions from being used.
+  - **Ending sessions (AUTH-4).** Local members' sessions are deleted, remembered ones included (MEM-11), never
+    just set aside to come back later:
+    - by every settings write after which local sign-in is off when it was on before, in the same write: saving
+      `iam.localSignIn` as `false` while AGT sign-in is available, or saving `iam.enabled` as `true` while
+      `iam.localSignIn` is `false` and the rest of AGT sign-in is configured;
+    - at startup, before the server listens, while local sign-in is off (a `config.yaml` or `.env` change takes
+      effect only at a restart);
+    - when one is presented while local sign-in is off: the request gets `401 unauthorized` and the session row is
+      deleted.
+
+    So when local sign-in comes back (AGT sign-in unavailable, or the setting `true` again), local members sign in
+    again with their passwords.
   - **UI.** The sign-in page shows only the AGT form (IAM-10), read from `iam.localSignIn` in the public settings
     (CFG-10). The Settings tab shows the toggle (read-only when `config.yaml` sets it, CFG-9) with a translated
     note that it applies only while AGT sign-in is available. While local sign-in is off, the Members tab says that
