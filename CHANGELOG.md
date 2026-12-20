@@ -34,6 +34,13 @@ every app changes its header.
   from the AGT Event Calendar and AGT Dispatch, each scoped under `.header-actions` so an app's generic `.icon` or
   `.site-header a` rules cannot change them. Its SHA-256 in `assets/README.md` changes.
 
+- **IAM-13 Local sign-in off:** apps with AGT sign-in and local members add `iam.localSignIn` (default `true`,
+  dashboard-editable). While it is `false` and AGT sign-in is available, the sign-in page shows only the AGT form,
+  `POST /api/member/login` answers `403 local_sign_in_disabled` before checking anything, local sessions are
+  refused, and saving `false` signs local members out. Whenever AGT sign-in is unavailable, local sign-in works
+  again. Tests and README text come with it.
+- **API-6:** `403 local_sign_in_disabled`.
+
 - App registry (§2.1, NAME-1): `screenshot-scanner` (AGT Screenshot Scanner, `agtdarkshadow04/agt_screenshot_scanner`),
   default port 8085, SQLite.
 
@@ -43,6 +50,9 @@ every app changes its header.
   the brand lockup links to the app's home view.
 - **UI-11:** the header button icons have their own transitions (UI-17).
 - **MEM-8:** the account button is UI-17's.
+- **IAM-1, IAM-10, CFG-5, CFG-6, CFG-10, MEM-6:** `iam.localSignIn` and the public settings' `iam.localSignIn`; the
+  sign-in page shows only the AGT form while local sign-in is off (IAM-13).
+- **IAM-11, IAM-12, §23:** the tests, README and checklist cover IAM-13.
 
 ### Upgrade notes
 
@@ -53,6 +63,16 @@ Every app:
 3. Rebuild the header as UI-17 says, with the classes and icons above.
 4. Add the browser test.
 5. Make the brand lockup a link home if it isn't one yet.
+
+Apps with AGT sign-in and local members (IAM-13):
+
+1. Add `iam.localSignIn` (CFG-5, CFG-6, `config.example.yaml`) and `localSignIn` to the public settings' `iam`.
+2. Refuse local sign-ins and local sessions while local sign-in is off, and delete local sessions when the Admin
+   saves `false`.
+3. Show only the AGT form while it is off, add the Settings tab note, the Members tab note and the
+   `local_sign_in_disabled` strings, the tests (IAM-11) and the README text (IAM-12).
+
+The default keeps today's behaviour, so an app can ship this in a minor release.
 
 Per app:
 
