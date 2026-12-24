@@ -860,16 +860,16 @@ data directory and in every backup.
 
 ### 9.1 The admin account
 
-- **AUTH-1** An instance MUST have exactly one admin account, in an `admin` table constrained to one row (`id INTEGER
-  PRIMARY KEY CHECK (id = 1)` in SQLite; equivalent check in Postgres). The Admin MUST always sign in with its local
-  password, never through AGT IAM. An app MAY add member accounts as §9.4 defines them; it MUST NOT have other users or
-  self-registration. Public visitors are anonymous.
+- **AUTH-1** An instance MUST have at most one admin account, created by first-run setup (AUTH-5), in an `admin` table
+  constrained to one row (`id INTEGER PRIMARY KEY CHECK (id = 1)` in SQLite; equivalent check in Postgres). The Admin
+  MUST always sign in with its local password, never through AGT IAM. An app MAY add member accounts as §9.4 defines
+  them; it MUST NOT have other users or self-registration. Public visitors are anonymous.
 - **AUTH-2** Passwords MUST be hashed with Node's built-in scrypt: `N = 2^15, r = 8, p = 1`, 16-byte random salt,
   64-byte key, input normalized with NFKC, stored as `scrypt$N$r$p$<salt b64>$<hash b64>`. Plaintext passwords MUST NOT
   be stored or logged. scrypt needs about `128 · r · (N + p + 2)` bytes, which for these parameters is just over Node's
   default `maxmem` of 32 MiB, so a call without `maxmem` fails with `ERR_CRYPTO_INVALID_SCRYPT_PARAMS`. Every scrypt
   call, hashing and verifying, MUST pass the fixed options `{ N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }`;
-  `maxmem` is never computed from a stored hash.
+  `maxmem` MUST NOT be computed from a stored hash.
 
   Verifying MUST first check the stored hash and reject it, **without calling scrypt**, unless all of these hold:
   - it has exactly six `$`-separated fields and the first is `scrypt`;
@@ -958,9 +958,9 @@ never a member, and a member is never the Admin.
   - There MUST be no self-registration: the Admin creates local members (MEM-7), and AGT members are created by their
     first authorized sign-in (IAM-7).
 - **MEM-2** **Security levels** (optional). An app that restricts what members read by AGT security level MUST give
-  every member a `security_level`, an integer 0–5. A member at level *N* MUST be able to read content whose level is at
-  most *N*, and nothing above it; visitors read at level 0. The levels MUST have these names, translated in every locale
-  (I18N-3):
+  every member a `security_level`, an integer 0–5. A member at level *N* reads content whose level is at most *N*, and
+  MUST NOT be able to read anything above it; visitors read at level 0. The app's other rules (e.g. drafts) still apply.
+  The levels MUST have these names, translated in every locale (I18N-3):
 
   | Level | Name |
   | --- | --- |
@@ -1040,12 +1040,12 @@ never a member, and a member is never the Admin.
   `actor` (LOG-10), and member 401 and 403 responses like admin ones (LOG-11).
 - **MEM-11** **Remember me** (optional). An app with members MAY let members choose to stay signed in on a device.
   An app that offers it MUST follow all of this rule.
-  - **Settings:** `session.rememberMe` (default `false`) and `session.rememberMeDays` (default `30`, 1–90) are
-    dashboard settings (CFG-6) that `config.yaml` may also set (CFG-5, CFG-7). `GET /api/settings/public` returns
+  - **Settings:** `session.rememberMe` (default `false`) and `session.rememberMeDays` (default `30`, 1–90) MUST be
+    dashboard settings (CFG-6) that `config.yaml` can also set (CFG-5, CFG-7). `GET /api/settings/public` MUST return
     `rememberMe: { enabled, days }` (CFG-10).
-  - **Sign-in:** `POST /api/member/login` (MEM-6) and `POST /api/member/iam/login` (IAM-6) accept an optional
-    `rememberMe` (boolean, default `false`). While `session.rememberMe` is off, the server MUST treat it as `false`.
-    The Admin's sign-in MUST NOT have such a field: Admin sessions are never remembered (AUTH-8).
+  - **Sign-in:** `POST /api/member/login` (MEM-6) and `POST /api/member/iam/login` (IAM-6) MUST accept an optional
+    `rememberMe` (boolean, default `false`). While `session.rememberMe` is off, the server MUST treat it as `false`. The
+    Admin's sign-in MUST NOT have such a field: Admin sessions are never remembered (AUTH-8).
   - **Sign-in page:** while `session.rememberMe` is on, a checkbox **Keep me signed in on this device** MUST sit below
     the form, for local and AGT accounts alike (IAM-10). It MUST be unchecked whenever the page opens, its choice MUST
     NOT be kept between visits, and its help text MUST say not to use it on a shared device.
@@ -1093,7 +1093,7 @@ never a member, and a member is never the Admin.
     sign-in. IAM-8 still applies: turning `iam.enabled` off deletes their sessions, and while AGT sign-in is unavailable
     they are refused.
   - **Logging:** the sign-in's audit `details` MAY add that Remember me was chosen, and a sign-out on all devices
-    says so (LOG-14). Tokens and expiries MUST NOT be logged.
+    MUST say so (LOG-14). Tokens and expiries MUST NOT be logged.
   - **README:** the **Members** section (DOC-1) MUST describe Remember me, its two settings, **Sign out on all
     devices**, and, in apps with AGT sign-in, the trade-off above (IAM-12).
   - **Translations:** the checkbox, its help text, the sign-out action and its confirmation MUST have strings in every
@@ -1157,7 +1157,7 @@ recorded here first.
     `::1`), for tests. A URL with credentials, a query or a fragment MUST be refused at startup (CFG-3).
   - Every request MUST use `redirect: 'error'` and `AbortSignal.timeout(iam.timeoutSeconds * 1000)`, read at most
     64 KiB of the answer, and never be retried.
-- **IAM-3** **The request.** The app MUST send exactly one request per sign-in attempt:
+- **IAM-3** **The request.** The app MUST send at most one request per sign-in attempt, in this form:
 
   ```http
   POST <iam.baseUrl>/api/v1/auth/verify
@@ -1285,13 +1285,14 @@ recorded here first.
     - An `ADMIN` tier MUST NOT make anyone the installation Admin (AUTH-1).
   - **Security level:** in apps with security levels, MUST be set again at every sign-in from `traveller.securityLevel`
     (MEM-2).
-  - A changed role or level MUST delete the member's other sessions, keeping the one this sign-in creates (as MEM-7 does
-    for the Admin's changes).
+  - A changed role or level MUST delete the member's other sessions, keeping only the one this sign-in creates. (When
+    the Admin makes the change, MEM-7 deletes all of them.)
   - **Session:** it MUST end at the earlier of `session.ttlHours` and `metadata.expiresIn` (IAM-4). A remembered session
     instead ends at its MEM-11 expiry, at least `session.rememberMeDays` after the sign-in, and is never renewed
     (MEM-11). There MUST be no automatic re-sign-in: when a session ends, the traveller signs in again.
   - **What is stored:** only these columns, the role and the security level. Any other traveller field MUST have a
-    stated purpose in the app's README and `AGENTS.md` (LOG-23), and traveller fields MUST NOT be logged.
+    stated purpose in the app's README and `AGENTS.md` (LOG-23). Traveller fields MUST NOT be logged, except the
+    Traveller Name as the audit log's `actor` (LOG-10).
 - **IAM-8** **The Admin and AGT members.**
   - IAM owns an AGT member's name, role, security level and password. The Admin MUST only be able to activate,
     deactivate or delete them, and sign them out where the app offers it (MEM-11). A change to anything else, or setting
