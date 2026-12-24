@@ -11,7 +11,7 @@ Shipping the licence files and crediting the fonts are requirements (UI-15), bec
 | `AgtOfficialLogo.webp` | Favicon and header brand lockup (UI-5); required | `8bed1e5481a7ca2fc47728d67cebaa7a0e86412499b886d5755ed99bc9456674` |
 | `fonts/NMSFuturaProBook_Kerned.ttf` | `NMS Futura`, the UI text font (UI-3); required | `08ad168f7fe58780fcb11c9369c9762ab83f30356fe4192ed60050a216a9798b` |
 | `fonts/NMS-Glyphs-Mono-fixed2026.ttf` | `NMS Glyphs Mono`, portal glyphs (UI-14); required where portal codes are shown | `bd996c81bd0c4660adf10087335ab9fd1ce420c2036ed2346676c68e8ce387fc` |
-| `css/agt-base.css` | Base stylesheet: tokens, fonts, page background, shared components (UI-16); required, copied to `src/agt-base.css` | `eded1c5ac13280c1d752b05291766e5de1fbd8918ef6731a2b8e69d0a19cabf8` |
+| `css/agt-base.css` | Base stylesheet: tokens, fonts, page background, shared components (UI-16); required, copied to `src/agt-base.css` | `aa050e65bd02bb058673abc1bb43b20908246c972a65d4dcbf9d79f948840479` |
 | `fonts/TwemojiCountryFlags.woff2` | `Twemoji Country Flags` (UI-3); required where flags are shown | `9f04f14429bb6a9f415c7a4dd902a918d7e81a4f7526c415496fdb063954e3b8` |
 | `licenses/NMSFuturaProBook-OFL.txt` | OFL 1.1 for NMS Futura; required, copied to `public/fonts/NMSFuturaProBook-OFL.txt` | `e77bd97ea16773878878adbf0ac357fe1b355bdf50ca2042580240e0e0eba68c` |
 | `licenses/TwemojiCountryFlags-LICENSE.md` | Licence for Twemoji Country Flags; required where flags are shown, copied to `public/fonts/TwemojiCountryFlags-LICENSE.md` | `f12e4dfd8d656f0134ae2d54ff9683a0fdb15dd9e7814352ff3cad80d1e28c3d` |

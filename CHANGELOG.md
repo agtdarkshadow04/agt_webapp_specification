@@ -7,12 +7,71 @@ major for a new or stricter MUST, minor for a new SHOULD/MAY or section, patch f
 Versions before 4.0.0 were developed in the reference implementation's repository
 (`agtdarkshadow04/agt_event_calendar`, `docs/agt-webapp-spec.md`); the PR numbers below refer to that repository.
 
-## [8.1.1] - Unreleased
+## [9.0.0] - Unreleased
+
+Standardizes the **header buttons** (UI-17): every AGT app ends its header with the same Account, Bug report and
+Settings buttons, in that order, with the same icons, colours, sizes and hover and press motion. Their styles move
+into the base stylesheet, so no app can give them another look. A major version (SPEC-4): UI-17 is a new MUST, and
+every app changes its header.
 
 ### Added
 
+- **UI-17 Header buttons:**
+  - **Order:** an app's own header buttons come first. The standard buttons always come last, in this order: Account
+    (apps with members), Bug report (`site.supportUrl`, new tab), Settings.
+  - **Markup:** each button's element, classes, icon, translated accessible name and action. Dialog buttons get
+    `aria-haspopup`, `aria-expanded` and `aria-controls`. The signed-in account button has no `aria-label`: its
+    name is its visible name and role followed by a visually hidden "Account" (WCAG 2.5.3).
+  - **Icons:** the exact SVG of `UserIcon`, `BugIcon` and `SettingsIcon`.
+  - **Look and motion:** `--agt-red` icons, no border or background, 1.25 rem icons. The account button shows the
+    name and role, hidden at 760 px and below.
+    - Every icon turns a full circle and grows on hover, and turns again and shrinks while pressed.
+    - The account icon only grows.
+    - The settings icon turns half a circle on hover and, while pressed, to a quarter turn anticlockwise of rest.
+  - **Tests:** the browser tests check the order, the accessible names and the icon size at every width.
+- **Base stylesheet (UI-16):** `.header-actions`, `.header-button`, `.header-button-icon`, `.account-button`,
+  `.account-button-text`, `.account-button-name`, `.account-button-role`, `.bug-link` and `.settings-button`, taken
+  from the AGT Event Calendar and AGT Dispatch, each scoped under `.header-actions` so an app's generic `.icon` or
+  `.site-header a` rules cannot change them. Its SHA-256 in `assets/README.md` changes.
+
 - App registry (§2.1, NAME-1): `screenshot-scanner` (AGT Screenshot Scanner, `agtdarkshadow04/agt_screenshot_scanner`),
   default port 8085, SQLite.
+
+### Changed
+
+- **UI-7:** the header's right side is UI-17's header buttons, which replace the "row of round icon buttons", and
+  the brand lockup links to the app's home view.
+- **UI-11:** the header button icons have their own transitions (UI-17).
+- **MEM-8:** the account button is UI-17's.
+
+### Upgrade notes
+
+Every app:
+
+1. Copy the new `assets/css/agt-base.css` to `src/agt-base.css`.
+2. Remove the app's own rules for the header buttons.
+3. Rebuild the header as UI-17 says, with the classes and icons above.
+4. Add the browser test.
+5. Make the brand lockup a link home if it isn't one yet.
+
+Per app:
+
+- **AGT Event Calendar:**
+  - The order is already right.
+  - Rename its classes: `account-button-icon`, `bug-link-icon` and `settings-button-icon` become
+    `header-button-icon`; its own buttons (National holidays, Bookmarks, Add event) get `header-button`.
+  - Show the member's name and role in the account button, without the `aria-label` it has today, and drop its
+    copies of the rules.
+- **AGT Dispatch and HTF Operations Log:**
+  - Move **Bug report** after **Account**.
+  - Replace `.icon-link` with `.header-button`, which also changes the settings icon's motion to a half turn.
+  - Remove their account-button text rules, which are now in the base stylesheet, and the signed-in account
+    button's `aria-label`.
+- **AGT Knowledge Base and AGT Galactic Trivia:**
+  - Add the **Bug report** button. The footer's support link may stay.
+  - Replace the round `.button-icon` header buttons and the Knowledge Base's identity badge with `header-button`s.
+  - Their other header buttons stay, icon-only, to the left of the standard ones.
+- **AGT Screenshot Scanner:** build its header as UI-17 says.
 
 ## [8.1.0] - 2026-12-08
 
