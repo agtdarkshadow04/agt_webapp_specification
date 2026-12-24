@@ -120,8 +120,8 @@ SHOULD or MAY.
 - **Wording (§9):** every rule in §9 states its strength the same way (#110). No rule's meaning changes. Reworded:
   AUTH-1 to AUTH-9, MEM-1 to MEM-11 and IAM-1 to IAM-13.
 - **Wording (§10 to §13):** every rule in §10 to §13 states its strength the same way (#110). No rule's meaning
-  changes. Reworded: SEC-1 to SEC-15, DSC-1 to DSC-7, FET-1 to FET-7, EMB-1 to EMB-3, ALT-1 to ALT-5, BAK-1 to
-  BAK-17 and LOG-1 to LOG-23.
+  changes. Reworded: SEC-1 to SEC-15, DSC-1 to DSC-7, FET-1 to FET-7, EMB-1 to EMB-3, ALT-1 to ALT-5, BAK-2 to
+  BAK-17 and LOG-1 to LOG-23. BAK-1 already stated its strength.
 - **SRV-8:** a failed `listen()` (for example, a port in use) refuses startup with one line, like the other cases.
 
 ### Fixed
