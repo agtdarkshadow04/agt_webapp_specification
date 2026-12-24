@@ -50,9 +50,10 @@ SHOULD or MAY.
 - **REPO-1, AUTH-9:** the one `onRequest` hook that checks sessions and the CSRF header lives in
   `server/authentication.ts`, a new file in the layout; `session.ts` holds only the cookie sessions (#110).
 - **Wording (§0 to §8):** every rule states its strength with MUST, MUST NOT, SHOULD or MAY (#110). No rule's meaning
-  changes. Reworded: SPEC-3, NAME-3, STACK-3, STACK-4, SRV-1, SRV-3, SRV-5, SRV-7 to SRV-10, API-1, API-2, API-4,
-  API-5, API-7, API-9, API-11, DATA-1, DATA-3, DATA-5, DATA-7 to DATA-10, UPL-1, UPL-2, UPL-5 to UPL-8, CFG-1, CFG-4,
-  CFG-5, CFG-7 and CFG-9.
+  changes. Reworded: SPEC-1 to SPEC-3, NAME-3, STACK-3, STACK-4, SRV-1, SRV-3, SRV-5, SRV-7 to SRV-10, API-1, API-2,
+  API-4 to API-7, API-9, API-11, DATA-1 to DATA-3, DATA-5 to DATA-11, UPL-1 to UPL-8, CFG-1, CFG-2, CFG-4, CFG-5, CFG-7,
+  CFG-9 and CFG-10. STACK-5 and STACK-6 stay SHOULDs.
+- **SRV-8:** a failed `listen()` (for example, a port in use) refuses startup with one line, like the other cases.
 
 ### Fixed
 
@@ -62,8 +63,9 @@ From the 9.0.0 audit (#110):
   that rules added since have no reference implementation yet.
 - **§0:** the placeholders are a slug in three forms plus a display name.
 - **SRV-3:** `AppContext` holds *at least* the fields it lists.
-- **SRV-8:** lists every refusal other rules send to it (BAK-11, DATA-11, BAK-12, DSC-1, EMB-2) and a failed
-  `listen()`.
+- **SRV-8:** lists every refusal other rules send to it (BAK-11, DATA-11, BAK-12, DSC-1, EMB-2).
+- **API-4:** the JSON rule covers requests and responses with a body, except file uploads and routes that return a
+  file (images, backups, log exports).
 - **UPL-6:** the hook audits every non-GET route of §7.4, including the optional `PUT /api/admin/images/{id}`.
 - **SEC-7:** the captcha challenge limit is fixed; CFG-5 has no key for it.
 - **CFG-5:** the example no longer suggests that `site.publicUrl` can be set in the dashboard.
@@ -82,6 +84,8 @@ Every app:
 6. Set `typescript` to `~7.1` in `package.json` and run `npm install` (STACK-1).
 7. Put the one authentication hook in `server/authentication.ts` (AUTH-9) if it lives elsewhere: the AGT Knowledge
    Base has it in `server/adminRoutes.ts`, AGT Galactic Trivia in `server/app.ts`.
+8. Catch a failed `app.listen()` in `server/index.ts`, log one line and exit 1 (SRV-8). AGT Event Calendar and
+   HTF Operations Log let it end in an unhandled rejection today.
 
 Per app:
 

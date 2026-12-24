@@ -47,15 +47,15 @@ change an existing one.
 - **SPEC-1** The source of truth is the `agt-webapp-spec.md` file in the
   [`agtdarkshadow04/agt_webapp_specification`](https://github.com/agtdarkshadow04/agt_webapp_specification)
   repository. Each spec release is an annotated tag `vX.Y.Z` on its `main` branch, with an entry in that repository's
-  `CHANGELOG.md`. Released tags are never moved or deleted. While a version is still `Unreleased`, the maintainer
+  `CHANGELOG.md`. Released tags MUST NOT be moved or deleted. While a version is still `Unreleased`, the maintainer
   MAY tag release candidates `vX.Y.Z-rc.N` (N from 1) on `main`, so the reference implementation can build against
-  the version before it is released. A release candidate is never used on a live instance.
-- **SPEC-2** Every app keeps a **pinned copy** of the spec version it follows at `docs/agt-webapp-spec.md`,
-  byte-identical to `agt-webapp-spec.md` at that release tag. An app MAY pin a release candidate (SPEC-1) only
-  while it builds towards that version, and MUST pin the released tag before its own next release. The app's `AGENTS.md` names the version and the tag
-  (DOC-2). Never edit the copy: the app's differences go in its deviations table, and changes to the rules go to the
-  spec repository as a PR. Agents read the pinned copy, not the spec repository's `main`, so they follow the rules
-  the app has actually adopted.
+  the version before it is released. A release candidate MUST NOT be used on a live instance.
+- **SPEC-2** Every app MUST keep a **pinned copy** of the spec version it follows at `docs/agt-webapp-spec.md`,
+  byte-identical to `agt-webapp-spec.md` at that release tag. An app MAY pin a release candidate (SPEC-1) only while it
+  builds towards that version, and MUST pin the released tag before its own next release. The app's `AGENTS.md` MUST
+  name the version and the tag (DOC-2). The copy MUST NOT be edited: the app's differences go in its deviations table,
+  and changes to the rules go to the spec repository as a PR. Agents read the pinned copy, not the spec repository's
+  `main`, so they follow the rules the app has actually adopted.
 - **SPEC-3** Moving an app to a newer spec version MUST be a PR of its own in the app's repository. It MUST replace
   the copy with the file from the new tag and update the version and tag in `AGENTS.md`. It MUST then either
   implement the new rules or list each unimplemented one as a deviation marked "to fix". An app MAY lag behind the
@@ -323,11 +323,12 @@ agt_<app_snake>/
 
 ### 6.2 Request and response conventions
 
-- **API-4** Requests and responses MUST be JSON (`application/json`) with camelCase property names. File uploads
-  MUST use `multipart/form-data`, with structured data in a JSON-encoded field (e.g. `event`).
+- **API-4** Requests and responses with a body MUST be JSON (`application/json`) with camelCase property names, except
+  file uploads and routes that return a file (images, backups, log exports). File uploads MUST use
+  `multipart/form-data`, with structured data in a JSON-encoded field (e.g. `event`).
 - **API-5** IDs MUST be lowercase RFC 9562 UUIDv4 strings ([DATA-6](#73-ids-times-and-files)). A malformed ID MUST
   return `404`, not `400`.
-- **API-6** Every non-2xx response has this body:
+- **API-6** Every non-2xx response MUST have this body:
 
   ```json
   {
@@ -497,7 +498,7 @@ agt_<app_snake>/
 - **DATA-1** Each app MUST support **exactly one** database engine, chosen at design time and recorded in the app
   registry, `AGENTS.md` and `README.md`. An app MUST NOT add support for the other engine later; changing engines is a
   major version with a documented migration path.
-- **DATA-2** Choose **SQLite** unless at least one of these is true, in which case choose **PostgreSQL**:
+- **DATA-2** An app MUST use **SQLite** unless at least one of these is true, in which case it MUST use **PostgreSQL**:
   - expected data (excluding uploaded files) larger than ~10 GB,
   - sustained concurrent writes from many users (more than a few writes per second), not only one admin
     plus moderated public submissions,
@@ -505,7 +506,7 @@ agt_<app_snake>/
   - the app needs Postgres-specific features (row-level locking under contention, `LISTEN/NOTIFY`, advanced
     full-text search, JSONB indexing).
 
-  Write the deciding reason in `AGENTS.md`.
+  The app MUST write the deciding reason in `AGENTS.md`.
 
   A SQLite app runs exactly one app process per data directory; its operation lock (BAK-8) exists only in that
   process. A Postgres app MUST implement the shared operation lock (BAK-12) even when it runs one process, so it can
@@ -525,23 +526,22 @@ agt_<app_snake>/
   `journal_mode = WAL`, `foreign_keys = ON` and `busy_timeout = 5000`. The database file MUST live in
   `storage.dataDir`. Apps MUST use `better-sqlite3`'s synchronous API and `db.transaction()`, and keep an
   `EXPECTED_TABLES` list used to check restored databases.
-- **DATA-11 (PostgreSQL)** The PostgreSQL counterpart of DATA-5; until spec 5.1.0 it was also numbered DATA-5.
-  Record versions in a `schema_migrations (version integer primary key, name text not
-  null, applied_at timestamptz not null default now())` table. Run all startup migrations under the migration lock,
-  in the order BAK-12 gives (**Startup**), so concurrent starts are safe. Use a single `pg.Pool`. Wrap multi-statement writes in a
-  `withTransaction(pool, async (client) => …)` helper that always releases the client. Use
-  `timestamptz` for instants, `uuid` for IDs and `text` rather than `varchar(n)`. The app's own tables, sequences,
-  indexes and constraints live in the `public` schema and nowhere else (no functions, triggers, views or extensions;
-  BAK-3's allowlist rejects them); the log store uses `logs` (LOG-1) and the operation lock `control` (BAK-12).
-  The app connects as the role `agt_<app_snake>`, which MUST NOT be a superuser and owns only the app database and
-  its preview database; at startup the app refuses to start (SRV-8) if `SELECT rolsuper FROM pg_roles WHERE rolname
-  = current_user` is true.
+- **DATA-11 (PostgreSQL)** The PostgreSQL counterpart of DATA-5; until spec 5.1.0 it was also numbered DATA-5. The app
+  MUST record versions in a `schema_migrations (version integer primary key, name text not null, applied_at timestamptz
+  not null default now())` table. It MUST run all startup migrations under the migration lock, in the order BAK-12 gives
+  (**Startup**), so concurrent starts are safe. It MUST use a single `pg.Pool` and wrap multi-statement writes in a
+  `withTransaction(pool, async (client) => …)` helper that always releases the client. It MUST use `timestamptz` for
+  instants, `uuid` for IDs and `text` rather than `varchar(n)`. The app's own tables, sequences, indexes and constraints
+  MUST live in the `public` schema and nowhere else (no functions, triggers, views or extensions; BAK-3's allowlist
+  rejects them); the log store uses `logs` (LOG-1) and the operation lock `control` (BAK-12). The app connects as the
+  role `agt_<app_snake>`, which MUST NOT be a superuser and owns only the app database and its preview database; at
+  startup the app refuses to start (SRV-8) if `SELECT rolsuper FROM pg_roles WHERE rolname = current_user` is true.
 
 ### 7.3 IDs, times and files
 
-- **DATA-6** New records get `crypto.randomUUID()` (UUIDv4), stored lowercase. Validate incoming IDs with a
-  shared `isUuidV4()`. Never use auto-increment integers as public IDs. Legacy IDs from imports MAY be kept
-  in a separate `legacy_id` column for redirects, but are never a key.
+- **DATA-6** New records MUST get `crypto.randomUUID()` (UUIDv4), stored lowercase. Incoming IDs MUST be validated with
+  a shared `isUuidV4()`. Auto-increment integers MUST NOT be used as public IDs. Legacy IDs from imports MAY be kept in
+  a separate `legacy_id` column for redirects, but MUST NOT be a key.
 - **DATA-7** Instants MUST be stored in UTC (SQLite: ISO 8601 text with `Z`; Postgres: `timestamptz`) and converted
   to the user's time zone only in the UI.
 - **DATA-8** Every table MUST have `created_at` and `updated_at`, except pure join or log tables.
@@ -585,18 +585,19 @@ data directory and in every backup.
     upload deleted in the meantime gets `400 validation_failed` with field code `not_allowed` (SEC-9), never a `500`.
   - **Content types:** the app chooses its content types (`target_type`, e.g. `event`, `article`) and names them in
     the Images tab (UPL-4).
-- **UPL-3** **Unused uploads expire.** A background job runs at startup and then every hour (as LOG-15).
-  - **What it deletes:** every upload whose `unused_since` is more than **24 hours** ago. The 24 hours are fixed,
-    not a setting: they give a member time to finish the content an upload is for.
-  - **Order:** the row first, the file after the commit (BAK-8; Postgres: the BAK-12 write procedure, step 3).
-  - **Lock:** the job is a data write, declared when it is registered (BAK-8), so it waits during a backup and
+- **UPL-3** **Unused uploads expire.** A background job MUST run at startup and then every hour (as LOG-15).
+  - **What it deletes:** it MUST delete every upload whose `unused_since` is more than **24 hours** ago. The 24 hours
+    are fixed, not a setting: they give a member time to finish the content an upload is for.
+  - **Order:** it MUST delete the row first and the file after the commit (BAK-8; Postgres: the BAK-12 write procedure,
+    step 3).
+  - **Lock:** the job MUST be a data write, declared when it is registered (BAK-8), so it waits during a backup and
     pauses during a restore.
-  - **Log:** each run that deletes anything writes one `info` server log entry (source `uploads`, LOG-7) with the
+  - **Log:** each run that deletes anything MUST write one `info` server log entry (source `uploads`, LOG-7) with the
     count and the total bytes.
   - **Stray files:** a crash between a commit and a file delete leaves a file that no row names. The job MAY also
     delete files in `uploadsDir` that no row names and that are older than 24 hours (so a write in progress, which
     writes its file before its row, BAK-12, is never touched).
-- **UPL-4** **The Images tab.** The admin dashboard has an **Images** tab (UI-8), backed by:
+- **UPL-4** **The Images tab.** The admin dashboard MUST have an **Images** tab (UI-8), backed by these routes:
 
   | Route | Purpose |
   | --- | --- |
@@ -606,7 +607,7 @@ data directory and in every backup.
   | `DELETE /api/admin/images/{id}` | Deletes the upload, its uses and its file, whatever uses it; `204` |
   | `POST /api/admin/images/cleanup` | Deletes every upload that is unused at that moment, however recently; `200 { deleted, bytes }` |
 
-  **Response fields.** An image in an admin response has these fields:
+  **Response fields.** An image in an admin response MUST have these fields:
 
   | Field | Content |
   | --- | --- |
@@ -615,24 +616,24 @@ data directory and in every backup.
   | `useCount` | The number of uses |
   | `uses` | At most 20 uses, each `{ targetType, targetId, title, status?, url? }`; `url` is the content's page in the public UI, if it has one |
 
-  The Admin sees every upload and every use, whatever its visibility (SEC-9).
-  - **Previews elsewhere in the dashboard:** wherever the admin UI shows content with uploads (e.g. a moderation
-    queue, or a tab that reviews unpublished content), it maps each upload's URL to `GET /api/admin/images/{id}/file`
-    before rendering. The mapping runs on top of the SEC-12 `urlTransform`, never instead of it: e.g. the admin
-    wraps `markdownUrlTransform`, mapping upload URLs to `…/file` and passing every other URL through it unchanged.
-    The stored content is never changed.
-  - **The list:** the tab shows the summary above a list with an **Unused only** filter. Each entry shows:
+  The Admin MUST see every upload and every use, whatever its visibility (SEC-9).
+  - **Previews elsewhere in the dashboard:** wherever the admin UI shows content with uploads (e.g. a moderation queue,
+    or a tab that reviews unpublished content), it MUST map each upload's URL to `GET /api/admin/images/{id}/file`
+    before rendering. The mapping MUST run on top of the SEC-12 `urlTransform`, never instead of it: e.g. the admin
+    wraps `markdownUrlTransform`, mapping upload URLs to `…/file` and passing every other URL through it unchanged. The
+    stored content MUST NOT be changed.
+  - **The list:** the tab MUST show the summary above a list with an **Unused only** filter. Each entry MUST show:
     - the image, scaled by the browser from `…/file` with `loading="lazy"` and a translated text alternative that
       gives its type, size and time (A11Y-3); the server makes no thumbnails (STACK-1);
     - its type, size, upload time (I18N-5) and uploader;
     - its uses as links, or **Unused** with the time it expires (UPL-3).
-  - **Delete** asks first (A11Y-2). The confirmation says how many uses the image has and that the content will
+  - **Delete** MUST ask first (A11Y-2). The confirmation MUST say how many uses the image has and that the content will
     show a missing image.
-  - **Remove unused images** asks first. The confirmation gives the count and the bytes, and warns that images
+  - **Remove unused images** MUST ask first. The confirmation MUST give the count and the bytes, and warn that images
     uploaded in the last 24 hours for unfinished content are removed too.
-  - **Content keeps its text.** Deleting an upload never rewrites stored Markdown (SEC-12): the image fails to load
-    and shows the fallback. A structured reference (e.g. a cover image ID) is emptied in the same transaction. If
-    that changes a content row, the row's `version` changes as with any other change. The README says what a delete
+  - **Content keeps its text.** Deleting an upload MUST NOT rewrite stored Markdown (SEC-12): the image fails to load
+    and shows the fallback. A structured reference (e.g. a cover image ID) MUST be emptied in the same transaction. If
+    that changes a content row, the row's `version` changes as with any other change. The README MUST say what a delete
     does to each content type (DOC-1).
   - **Optional routes:** an app MAY add `POST /api/admin/images`, an upload by the Admin.
     It MAY also add `PUT /api/admin/images/{id}`, which replaces the file and keeps the ID and the uses:
@@ -689,8 +690,8 @@ data directory and in every backup.
   shipped Dockerfile, unit and Compose file; an operator changes them only by editing those files, and every one of
   them is overridden by its `config.yaml` key where CFG-2 names one.
 
-- **CFG-2** Environment variables are this set plus app-specific secrets (see below). Everything else that is not
-  secret goes in `config.yaml` (CFG-1), never in an environment variable. The **Set by** column separates the
+- **CFG-2** Environment variables MUST be this set plus app-specific secrets (see below). Everything else that is not
+  secret MUST go in `config.yaml` (CFG-1), never in an environment variable. The **Set by** column separates the
   operator's `.env` from the variables the launcher or tooling sets.
 
   | Variable | Set by | Purpose |
@@ -707,8 +708,8 @@ data directory and in every backup.
   **App-specific secrets.** An app MAY add environment variables only for secrets the operator supplies (SEC-8;
   rare, because outbound requests are limited to the optional features of Principle 1). The standard app secrets are
   `AGT_<APP>_IAM_API_KEY`, the AGT IAM API key of apps with AGT sign-in (IAM-1), and the Discord webhook URLs of
-  apps with Discord webhooks (DSC-1). Name them `AGT_<APP>_<NAME>`, put them in `.env`, and list each
-  one in `.env.example` (DEP-4) and in the README's configuration reference, with what it is for.
+  apps with Discord webhooks (DSC-1). They MUST be named `AGT_<APP>_<NAME>`, put in `.env`, and each
+  listed in `.env.example` (DEP-4) and in the README's configuration reference, with what it is for.
 - **CFG-3** `config.yaml` is validated at startup against a TypeBox schema in `server/config.ts`. Every key is
   optional and has a default. Unknown keys and invalid values MUST stop the server with a message naming the
   key (e.g. `Invalid config.yaml: server.prot: Unexpected property`). A missing file means "all defaults" and
@@ -830,11 +831,11 @@ data directory and in every backup.
   `EDITABLE_SETTINGS`; `400 invalid_setting` for schema failures. `null` resets to default. Any other code
   path that writes `settings` (restore, import, bulk update) MUST skip locked keys and report them.
 - **CFG-9** The Settings tab MUST show locked keys read-only with the label "Set in the configuration file".
-- **CFG-10** Settings the public UI needs are exposed through `GET /api/settings/public`, which returns only
-  non-sensitive values (title, support URL, feature flags, limits). Apps with AGT sign-in include
-  `iam: { signIn }`, plus `url` in apps that link to AGT IAM (IAM-1, IAM-10). Apps with Remember me include
-  `rememberMe: { enabled, days }` (MEM-11). Apps where members upload include `uploads: { membersManage }` (UPL-5).
-  Apps with `site.publicUrl` (CFG-5) MAY include it as `publicUrl` when it is set.
+- **CFG-10** Settings the public UI needs MUST be exposed through `GET /api/settings/public`, which MUST return only
+  non-sensitive values (title, support URL, feature flags, limits). Apps with AGT sign-in include `iam: { signIn }`,
+  plus `url` in apps that link to AGT IAM (IAM-1, IAM-10). Apps with Remember me include `rememberMe: { enabled, days }`
+  (MEM-11). Apps where members upload include `uploads: { membersManage }` (UPL-5). Apps with `site.publicUrl` (CFG-5)
+  MAY include it as `publicUrl` when it is set.
 
 ## 9. Authentication and first run
 
