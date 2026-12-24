@@ -119,6 +119,9 @@ SHOULD or MAY.
   CFG-9 and CFG-10. STACK-5 and STACK-6 stay SHOULDs.
 - **Wording (§9):** every rule in §9 states its strength the same way (#110). No rule's meaning changes. Reworded:
   AUTH-1 to AUTH-9, MEM-1 to MEM-11 and IAM-1 to IAM-13.
+- **Wording (§10 to §13):** every rule in §10 to §13 states its strength the same way (#110). No rule's meaning
+  changes. Reworded: SEC-1 to SEC-15, DSC-1 to DSC-7, FET-1 to FET-7, EMB-1 to EMB-3, ALT-1 to ALT-5, BAK-2 to
+  BAK-17 and LOG-1 to LOG-23. BAK-1 already stated its strength.
 - **SRV-8:** a failed `listen()` (for example, a port in use) refuses startup with one line, like the other cases.
 
 ### Fixed
@@ -142,6 +145,14 @@ From the 9.0.0 audit (#110):
 - **MEM-2:** a level the Admin changes ends *all* of the member's sessions (MEM-7); a level AGT IAM changes at sign-in
   ends the *other* sessions (IAM-7). MEM-2 said "other" for both.
 - **AUTH-8:** says that Admin sessions are never remembered or renewed, which MEM-11 cited it for.
+- **TEST-4:** the image-delete race refuses the other write with `400 validation_failed` and field code
+  `not_allowed`, as UPL-2 and SEC-9 say, not `400 not_allowed`.
+- **LOG-7:** the `source` list includes `auth` (AUTH-2, IAM-5) and `security` (SEC-4), which those rules use.
+- **§13:** the audit log holds events caused by an admin, a member or an anonymous visitor; members were missing.
+- **ALT-4, LOG-10:** an anonymous submitter's identifier is their Traveller Name, as §9.5 calls it.
+- **BAK-4:** the SQLite set-aside example is `agt-event-calendar.sqlite.restore-old-…` (the CFG-5 name), not the
+  Event Calendar's own legacy file name.
+- **SEC-14:** "README must say" is now a MUST.
 
 ### Upgrade notes
 

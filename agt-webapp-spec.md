@@ -1386,7 +1386,7 @@ recorded here first.
 
 ### 10.1 Response headers
 
-- **SEC-1** Every response carries this exact Content-Security-Policy (an embed page's HTML document changes only
+- **SEC-1** Every response MUST carry this exact Content-Security-Policy (an embed page's HTML document changes only
   `frame-ancestors`, EMB-2). Apps MAY narrow it (e.g. drop
   `http:`/`https:` from `img-src` when they do not render external images) but MUST NOT widen it, and MUST
   NOT add `'unsafe-inline'`, `'unsafe-eval'` or any external host to `script-src`/`style-src`/`connect-src`.
@@ -1397,45 +1397,44 @@ recorded here first.
   base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   ```
 
-- **SEC-2** Also on every response: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` (left out only on
+- **SEC-2** Every response MUST also carry `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` (left out only on
   an embed page's HTML document while it may be framed, EMB-2), `Referrer-Policy: strict-origin-when-cross-origin`,
   `Cross-Origin-Opener-Policy: same-origin`.
-- **SEC-3** API and HTML responses: `Cache-Control: no-store, no-cache, must-revalidate, max-age=0`,
+- **SEC-3** API and HTML responses MUST carry `Cache-Control: no-store, no-cache, must-revalidate, max-age=0`,
   `Pragma: no-cache`, `Expires: 0` (hashed `/assets/` excepted, SRV-9).
 
 ### 10.2 Transport and proxies
 
-- **SEC-4** Apps serve plain HTTP only and document a TLS-terminating reverse proxy (Caddy example in
-  `deploy/Caddyfile.example`). `server.trustProxy` controls `X-Forwarded-*` trust; default `false`.
-  Because the app itself never encrypts, a default install MUST be reachable only from the host it runs on:
-  `server.host` defaults to `127.0.0.1` (CFG-5), and Compose publishes the port on `127.0.0.1` only (DEP-2).
-  Inside the container the app listens on `0.0.0.0` (`AGT_<APP>_SERVER_HOST`, DEP-1), which the loopback-only
-  published port keeps off the network. Making the app reachable from other machines is an explicit operator
-  change, documented in the README's *TLS and reverse proxies* section together with the proxy setup (DEP-10).
-  The server SHOULD write one `warn` server-log entry (source `security`) per process, the first time a login or
-  setup request arrives over plain HTTP from a non-loopback address, saying that credentials were sent
-  unencrypted and that a TLS proxy is needed.
+- **SEC-4** Apps MUST serve plain HTTP only and document a TLS-terminating reverse proxy (Caddy example in
+  `deploy/Caddyfile.example`). `server.trustProxy` MUST control `X-Forwarded-*` trust; default `false`. Because the app
+  itself never encrypts, a default install MUST be reachable only from the host it runs on: `server.host` MUST default
+  to `127.0.0.1` (CFG-5), and Compose MUST publish the port on `127.0.0.1` only (DEP-2). Inside the container the app
+  listens on `0.0.0.0` (`AGT_<APP>_SERVER_HOST`, DEP-1), which the loopback-only published port keeps off the network.
+  Making the app reachable from other machines is an explicit operator change, which MUST be documented in the README's
+  *TLS and reverse proxies* section together with the proxy setup (DEP-10). The server SHOULD write one `warn`
+  server-log entry (source `security`) per process, the first time a login or setup request arrives over plain HTTP from
+  a non-loopback address, saying that credentials were sent unencrypted and that a TLS proxy is needed.
 
 ### 10.3 CSRF and CORS
 
 - **SEC-5** Every state-changing request to `/api/setup`, `/api/admin/*` and `/api/member/*` (including login and
   logout) MUST carry `x-agt-request: 1`, otherwise `403 csrf`. Combined with `SameSite=Strict` cookies and no CORS, this
-  blocks cross-site requests. The browser client adds the header automatically for non-GET requests.
-- **SEC-6** Never register `@fastify/cors` or send `Access-Control-Allow-*` headers.
+  blocks cross-site requests. The browser client MUST add the header automatically for non-GET requests.
+- **SEC-6** Apps MUST NOT register `@fastify/cors` or send `Access-Control-Allow-*` headers.
 
 ### 10.4 Rate limits
 
-- **SEC-7** Register `@fastify/rate-limit` with `global: false` and apply per-route limits, configurable in
+- **SEC-7** Apps MUST register `@fastify/rate-limit` with `global: false` and apply per-route limits, configurable in
   `config.yaml`: login and password change (10 / 15 min; member sign-in, AGT sign-in and the member password change each
   count separately with the same limits, MEM-6), setup (10 / 15 min), admin uploads (120 / 15 min), every anonymous
   write (default 5 / 60 min, dashboard-editable), captcha challenges (60 / min, fixed, not configurable). Rate-limit
-  responses use the error body with `429 rate_limited`. Limits are counted per client address: keep the plugin's default
-  key, `request.ip`, which honours `server.trustProxy` (SEC-4). Behind a proxy, a missing or wrong `trustProxy` makes
-  every client share the proxy's address and therefore one limit.
+  responses MUST use the error body with `429 rate_limited`. Limits MUST be counted per client address: apps MUST keep
+  the plugin's default key, `request.ip`, which honours `server.trustProxy` (SEC-4). Behind a proxy, a missing or wrong
+  `trustProxy` makes every client share the proxy's address and therefore one limit.
 
 ### 10.5 Secrets
 
-- **SEC-8** Secrets live only in these places:
+- **SEC-8** Secrets MUST live only in these places:
 
   | Location | Holds | In backups |
   | --- | --- | --- |
@@ -1444,40 +1443,41 @@ recorded here first.
   | `log_meta` table (log store) | The IP-hash key only (LOG-12) | No (LOG-17) |
 
   The admin password hash (AUTH-2) and session token hashes (AUTH-8) are stored in their own tables and are not
-  secrets in this sense, but the README still warns that backups contain the password hash (BAK-2). Secrets never
+  secrets in this sense, but the README MUST still warn that backups contain the password hash (BAK-2). Secrets MUST NOT
   appear in `config.yaml` (which is copied into backups byte for byte, BAK-2), logs, API responses, the OpenAPI
   document, error messages or the client bundle. Config keys that would hold a secret MUST NOT exist.
 
 ### 10.6 User content
 
-- **SEC-9** **Uploads.** Accept only PNG, JPEG, WebP and GIF, detected by magic bytes; reject a declared
-  `Content-Type` or extension that does not match the detected type. **Never accept SVG** (or HTML, PDF,
-  etc. unless the app's purpose requires it and this spec is extended). Maximum 10 MB per image, enforced
-  while streaming (`@fastify/multipart` limits). Serve stored files with the detected `Content-Type`,
+- **SEC-9** **Uploads.** Apps MUST accept only PNG, JPEG, WebP and GIF, detected by magic bytes, and MUST reject a
+  declared `Content-Type` or extension that does not match the detected type. **SVG MUST NOT be accepted** (nor HTML,
+  PDF, etc. unless the app's purpose requires it and this spec is extended). Each image MUST be at most 10 MB, enforced
+  while streaming (`@fastify/multipart` limits). Stored files MUST be served with the detected `Content-Type`,
   `Content-Disposition: inline` and `nosniff`.
-  - **Who may read an upload:**
+  - **Who may read an upload:** only these readers:
     - anyone who may read some stored content that uses it (UPL-2), under the app's own visibility rules: an image
       on a published page is public, and an image on a draft is visible to whoever may see that draft;
     - its uploader, if a member;
     - the Admin, through admin routes only: UPL-4's `…/file`, which the Images tab and every other admin preview
-      use (UPL-4). The app's own image route is `auth: 'viewer'` (MEM-5) and never reads the Admin cookie.
+      use (UPL-4). The app's own image route MUST be `auth: 'viewer'` (MEM-5) and MUST NOT read the Admin cookie.
 
-    Anyone else gets `404 not_found`, never `403`, so the upload's existence is not revealed.
+    Anyone else MUST get `404 not_found`, never `403`, so the upload's existence is not revealed.
   - **Referencing:** a content write may add a use (UPL-2) only of an upload its writer can read at that moment.
-    Otherwise it is refused with `400 validation_failed`, field code `not_allowed` on the content field. Without
+    Otherwise it MUST be refused with `400 validation_failed`, field code `not_allowed` on the content field. Without
     this check, a member could make a hidden image public by putting its ID in published content. An app MAY be
     stricter, e.g. refuse another member's upload.
-- **SEC-10** **Archives.** Read ZIPs only through `server/zip.ts`, which rejects absolute paths, `..`
-  segments, symbolic links, too many entries, too large a total uncompressed size, and entries outside an
-  allowlist of expected paths. Stream uploads to a temp directory under `backupsDir` and always delete it.
-- **SEC-11** **Rendering.** Never use `dangerouslySetInnerHTML` for user- or admin-supplied content. React's
+- **SEC-10** **Archives.** Apps MUST read ZIPs only through `server/zip.ts`, which MUST reject absolute paths, `..`
+  segments, symbolic links, too many entries, too large a total uncompressed size, and entries outside an allowlist of
+  expected paths. Uploads MUST be streamed to a temp directory under `backupsDir`, and that temp directory MUST always
+  be deleted afterwards.
+- **SEC-11** **Rendering.** Apps MUST NOT use `dangerouslySetInnerHTML` for user- or admin-supplied content. React's
   escaping is the default defence.
-- **SEC-12** **Markdown.** Render Markdown only through one `src/components/Markdown.tsx` component using
+- **SEC-12** **Markdown.** Apps MUST render Markdown only through one `src/components/Markdown.tsx` component using
   `react-markdown` + `remark-gfm` with: a remark plugin that turns raw HTML nodes into text, never
   `rehype-raw` or any plugin that creates elements from HTML; `urlTransform` that keeps only `http:` and
   `https:` URLs; external images rendered with `loading="lazy"`, `referrerPolicy="no-referrer"` and a fallback
-  when they fail. Store Markdown exactly as written.
-- **SEC-13** **Links.** User-supplied URLs are accepted only with `http:`/`https:` schemes and rendered with
+  when they fail. Markdown MUST be stored exactly as written.
+- **SEC-13** **Links.** User-supplied URLs MUST be accepted only with `http:`/`https:` schemes and rendered with
   `rel="noopener noreferrer"` and `target="_blank"`.
 
 ### 10.7 No outbound traffic
@@ -1492,15 +1492,14 @@ recorded here first.
   - **a fetched public list:** `ListFetcher` downloads a list from the operator's `https://` URL when the Admin
     asks or on the schedule the Admin turns on, under the rules of [§10.10](#1010-fetching-a-public-list).
 
-  A default install, with these features off, makes no outbound request. The client loads only same-origin files,
-  except external
-  images that authors put in Markdown where the app allows it (README must say that visitors' browsers load
-  those directly).
+  A default install, with these features off, makes no outbound request. The client MUST load only same-origin files,
+  except external images that authors put in Markdown where the app allows it; the README MUST say that visitors'
+  browsers load those directly.
 
 ### 10.8 Containers and processes
 
-- **SEC-15** The container runs as the non-root `node` user with `read_only: true`, `tmpfs: /tmp`,
-  `security_opt: no-new-privileges:true`, and only the data volume writable. The systemd unit uses the
+- **SEC-15** The container MUST run as the non-root `node` user with `read_only: true`, `tmpfs: /tmp`,
+  `security_opt: no-new-privileges:true`, and only the data volume writable. The systemd unit MUST use the
   hardening in [§18.2](#182-local-installation-ubuntu--debian).
 
 ### 10.9 Discord webhooks
@@ -1510,71 +1509,70 @@ Discord webhooks let an app post messages to Discord channels, for example a new
 webhooks MUST follow all of this section. Discord is the only chat service apps post to; another one needs a spec
 change first.
 
-- **DSC-1** **Configuration.** Each webhook has a short lowercase name (`announcements`, `staff`), which the app
-  documents.
-  - The webhook URL is the secret `AGT_<APP>_DISCORD_<NAME>_WEBHOOK_URL` in `.env` (CFG-2, SEC-8), with `<NAME>` the
-    name in UPPER_SNAKE_CASE. An app with a single webhook MAY name it `AGT_<APP>_DISCORD_WEBHOOK_URL`.
-  - Each webhook is switched by the dashboard setting `discord.<name>.enabled` (CFG-6), default `false`; an app
-    with a single webhook MAY use `discord.enabled`. `discord.timeoutSeconds` (1–30, default 10) is set only in
-    `config.yaml` (CFG-5).
+- **DSC-1** **Configuration.** Each webhook MUST have a short lowercase name (`announcements`, `staff`), which the
+  app documents.
+  - The webhook URL MUST be the secret `AGT_<APP>_DISCORD_<NAME>_WEBHOOK_URL` in `.env` (CFG-2, SEC-8), with `<NAME>`
+    the name in UPPER_SNAKE_CASE, except that an app with a single webhook MAY name it `AGT_<APP>_DISCORD_WEBHOOK_URL`.
+  - Each webhook MUST be switched by the dashboard setting `discord.<name>.enabled` (CFG-6), default `false`, except
+    that an app with a single webhook MAY use `discord.enabled`. `discord.timeoutSeconds` (1–30, default 10) MUST be set
+    only in `config.yaml` (CFG-5).
   - The URL MUST be `https://discord.com/api/webhooks/<id>/<token>` or the same on `discordapp.com`, with `<id>`
-    digits and `<token>` letters, digits, `-` and `_`, and no query or fragment. `http://` is accepted only for a
-    loopback host (`localhost`, `127.0.0.0/8`, `::1`), for tests. Any other value refuses startup with one line
+    digits and `<token>` letters, digits, `-` and `_`, and no query or fragment. `http://` MAY be used only for a
+    loopback host (`localhost`, `127.0.0.0/8`, `::1`), for tests. Any other value MUST refuse startup with one line
     naming the variable, never its value (SRV-8). The `canary.discord.com` and `ptb.discord.com` forms some
     Discord clients copy are refused on purpose: the same webhook works on `discord.com`.
   - A webhook is **available** while its switch is on and its URL and `site.publicUrl` (CFG-5) are set. While it
-    is on but something is missing, the server logs one `warn` at startup (source `config`) naming each missing
+    is on but something is missing, the server MUST log one `warn` at startup (source `config`) naming each missing
     item, never a value.
-  - The webhook URLs never appear in `config.yaml`, the database, backups, logs, API responses, error messages or
+  - The webhook URLs MUST NOT appear in `config.yaml`, the database, backups, logs, API responses, error messages or
     the client bundle (SEC-8, LOG-9). A Discord webhook's token is its password: anyone who has the URL can post as
     the webhook.
-- **DSC-2** **The client.** `server/discord.ts` exports `DiscordClient`, the only code besides the other clients
+- **DSC-2** **The client.** `server/discord.ts` MUST export `DiscordClient`, the only code besides the other clients
   of SEC-14 that makes an outbound request, built from the `AppContext` so tests can point it at a fake Discord
   (DSC-7).
-  - It uses Node's built-in `fetch` (no new dependency, STACK-1) to `POST` JSON to the webhook URL.
-  - Every request uses `redirect: 'error'` and `AbortSignal.timeout(discord.timeoutSeconds * 1000)` and reads at
-    most 64 KiB of the answer. The client never retries; the sender does (DSC-4).
-  - A result is `ok`, or a reason code: `timeout`, `network`, `rate_limited` with Discord's wait, or
-    `http_<status>`. Never the answer's body or the URL.
-- **DSC-3** **Messages.** An app sends only the messages its README lists.
-  - A message holds only what a visitor may read (API-3): public fields of public content. A staff message about
-    content visitors may not read (a submission waiting for review, a restricted article) holds at most what kind
+  - It MUST use Node's built-in `fetch` (no new dependency, STACK-1) to `POST` JSON to the webhook URL.
+  - Every request MUST use `redirect: 'error'` and `AbortSignal.timeout(discord.timeoutSeconds * 1000)` and read at
+    most 64 KiB of the answer. The client MUST NOT retry; the sender does (DSC-4).
+  - A result MUST be `ok`, or a reason code: `timeout`, `network`, `rate_limited` with Discord's wait, or
+    `http_<status>`; never the answer's body or the URL.
+- **DSC-3** **Messages.** An app MUST send only the messages its README lists.
+  - A message MUST hold only what a visitor may read (API-3): public fields of public content. A staff message about
+    content visitors may not read (a submission waiting for review, a restricted article) MUST hold at most what kind
     of item it is, its security level, its category or similar metadata, and a link; never its title, text or
     author.
-  - Every body sets `allowed_mentions: { parse: [] }`, so no message can mention `@everyone`, a role or a user.
-    User-supplied text is escaped for Discord Markdown and cut to Discord's limits.
-  - Links and image URLs are absolute, built on `site.publicUrl`, never on a request's `Host`.
-- **DSC-4** **The outbox.** A message is queued in an outbox table in the same data write as the event that
+  - Every body MUST set `allowed_mentions: { parse: [] }`, so no message can mention `@everyone`, a role or a user.
+    User-supplied text MUST be escaped for Discord Markdown and cut to Discord's limits.
+  - Links and image URLs MUST be absolute, built on `site.publicUrl`, never on a request's `Host`.
+- **DSC-4** **The outbox.** A message MUST be queued in an outbox table in the same data write as the event that
   causes it (BAK-8), and sent later by a job outside any data write.
-  - The job runs at least once a minute while a webhook is available, through the app's job runner, and never
-    during a restore (BAK-8). It sends due messages one at a time and records each result in a short data write of
+  - The job MUST run at least once a minute while a webhook is available, through the app's job runner, and never
+    during a restore (BAK-8). It MUST send due messages one at a time and record each result in a short data write of
     its own.
-  - Before sending, it checks again that the message may still be sent (the content still exists and is still
-    visible at the level the message needs); if not, the row is deleted without sending.
-  - A message is sent at most **5 times in all**, the first send included. Every send counts, `rate_limited`
-    included; an app MAY leave `rate_limited` answers out of the count. After a failed send the next one waits
-    `min(3600, 60 × 2^(attempts − 1))` seconds, or on `rate_limited` Discord's `retry_after` (1–3600 seconds; the
-    `Retry-After` header, else 60), and a `rate_limited` answer leaves the rest of the run for later. After the
-    fifth failed send the row is `failed` with the reason code.
-  - A failure never blocks, delays or undoes the event that queued the message. Each event sends its message at
+  - Before sending, it MUST check again that the message may still be sent (the content still exists and is still
+    visible at the level the message needs); if not, the row MUST be deleted without sending.
+  - A message MUST be sent at most **5 times in all**, the first send included. Every send counts, `rate_limited`
+    included, except that an app MAY leave `rate_limited` answers out of the count. After a failed send the next one
+    MUST wait `min(3600, 60 × 2^(attempts − 1))` seconds, or on `rate_limited` Discord's `retry_after` (1–3600 seconds;
+    the `Retry-After` header, else 60), and a `rate_limited` answer leaves the rest of the run for later. After the
+    fifth failed send the row MUST be `failed` with the reason code.
+  - A failure MUST NOT block, delay or undo the event that queued the message. Each event MUST send its message at
     most once: unpublishing, editing or publishing again sends nothing unless the app's README says so.
-  - A restore marks every `pending` row of the restored data `failed` with the reason `restored`, so restoring an
+  - A restore MUST mark every `pending` row of the restored data `failed` with the reason `restored`, so restoring an
     old backup never sends old messages.
-- **DSC-5** **The Admin's view.** `GET /api/admin/discord` (an admin read, API-11) returns, for each webhook, its
+- **DSC-5** **The Admin's view.** `GET /api/admin/discord` (an admin read, API-11) MUST return, for each webhook, its
   name, `enabled`, `available`, `missing` (`webhookUrl`, `publicUrl`) and its outbox counts by status (`pending`,
-  `sent`, `failed`). An app with a single webhook MAY return that webhook's status as the object itself, without
-  the name.
-  `POST /api/admin/discord/test` (`writesData: false`, CSRF, the `adminUploads` rate limit; body `{ webhook }` in
-  apps with more than one) sends one test message at once and returns `{ sent, error }` with the reason code;
-  `409 discord_unavailable` when the webhook is not available. The dashboard shows both on a **Discord** tab or in
+  `sent`, `failed`). An app with a single webhook MAY return that webhook's status as the object itself, without the
+  name. `POST /api/admin/discord/test` (`writesData: false`, CSRF, the `adminUploads` rate limit; body `{ webhook }` in
+  apps with more than one) MUST send one test message at once and return `{ sent, error }` with the reason code, or
+  `409 discord_unavailable` when the webhook is not available. The dashboard MUST show both on a **Discord** tab or in
   the Settings tab, with the failed messages' reasons.
-- **DSC-6** **Logging.** The server log (source `discord`) records each message that fails for good, with its
-  reason code (`warn`). The test route is audited (LOG-11) with its result. Never the URL, the token or a message
-  body.
-- **DSC-7** **Tests** run against a fake Discord on a loopback port, never the real one: the URL check at startup,
-  availability and the startup warning, the payload (public fields only, the staff rule, no mentions, absolute
-  links), redirects refused, the timeout, the answer limit, the backoff and `retry_after`, the attempt limit, the
-  check before sending, the outbox written in the event's transaction and sent outside it, the restore rule, and
+- **DSC-6** **Logging.** The server log (source `discord`) MUST record each message that fails for good, with its
+  reason code (`warn`). The test route MUST be audited (LOG-11) with its result. The URL, the token and message bodies
+  MUST NOT be logged.
+- **DSC-7** **Tests** MUST run against a fake Discord on a loopback port, never the real one, and cover: the URL check
+  at startup, availability and the startup warning, the payload (public fields only, the staff rule, no mentions,
+  absolute links), redirects refused, the timeout, the answer limit, the backoff and `retry_after`, the attempt limit,
+  the check before sending, the outbox written in the event's transaction and sent outside it, the restore rule, and
   that no URL reaches a log, response or backup.
 
 ### 10.10 Fetching a public list
@@ -1584,57 +1582,59 @@ publishes. The fetch is optional, **off by default** in the sense that nothing i
 turns a schedule on, and an app that offers it MUST follow all of this section. A list is data, never code or
 markup.
 
-- **FET-1** **Configuration.** Each list has a short name `<list>` (`civilizations`).
-  - `<list>.sourceUrl` is set only in `config.yaml` (CFG-5): an `https://` URL (`http://` only to a loopback host,
-    for tests), without credentials or a fragment. A query is allowed. An invalid value refuses startup (CFG-3).
-    The app MAY default to the AGT service's own address; the README names it.
-  - An empty `sourceUrl` (`''`) turns fetching off: no route or job fetches, and the Admin's list says so. Without
+- **FET-1** **Configuration.** Each list MUST have a short name `<list>` (`civilizations`).
+  - `<list>.sourceUrl` MUST be set only in `config.yaml` (CFG-5): an `https://` URL (`http://` only to a loopback host,
+    for tests), without credentials or a fragment. A query is allowed. An invalid value MUST refuse startup (CFG-3).
+    The app MAY default to the AGT service's own address; the README then MUST name it.
+  - An empty `sourceUrl` (`''`) MUST turn fetching off: no route or job fetches, and the Admin's list says so. Without
     a default address, an unset `sourceUrl` does the same.
-  - `<list>.timeoutSeconds` (1–30, default 10) and `<list>.maxBytes` (1024–10485760, default 1048576) are set only
-    in `config.yaml`.
-  - `<list>.syncIntervalHours` (CFG-6, 0–168, default `0`) is dashboard-editable; `0` means only when the Admin
+  - `<list>.timeoutSeconds` (1–30, default 10) and `<list>.maxBytes` (1024–10485760, default 1048576) MUST be set
+    only in `config.yaml`.
+  - `<list>.syncIntervalHours` (CFG-6, 0–168, default `0`) MUST be dashboard-editable; `0` means only when the Admin
     asks.
-- **FET-2** **The client.** `server/listFetch.ts` exports `ListFetcher`, built from the `AppContext` so tests can
+- **FET-2** **The client.** `server/listFetch.ts` MUST export `ListFetcher`, built from the `AppContext` so tests can
   point it at a fake server (FET-7).
-  - One `GET` per fetch with Node's built-in `fetch`: no cookies, no credentials, no `Authorization` or API key, and
-    only an `accept` header for the expected type.
-  - `redirect: 'error'`, `AbortSignal.timeout(<list>.timeoutSeconds * 1000)`, and at most `<list>.maxBytes` read;
-    a larger answer fails the fetch. A status other than `200`, or a media type other than the ones the app expects
-    (e.g. `text/csv`, `text/plain`, `application/json`), fails it too. The client never retries.
-- **FET-3** **Parsing.** The answer is checked as text (valid UTF-8, no NUL bytes, a BOM ignored), parsed in memory
-  by the app's own parser in `src/lib/` (e.g. the RFC 4180 reader of `src/lib/csv.ts`), and every entry is checked
-  with the same validators as an entry the Admin types (REPO-3). A list with more entries than the app allows, or
-  any entry that fails, fails the fetch. Entries are stored and shown as plain text: never as HTML or Markdown, and
+  - It MUST send one `GET` per fetch with Node's built-in `fetch`: no cookies, no credentials, no `Authorization` or API
+    key, and only an `accept` header for the expected type.
+  - It MUST use `redirect: 'error'` and `AbortSignal.timeout(<list>.timeoutSeconds * 1000)`, and read at most
+    `<list>.maxBytes`; a larger answer MUST fail the fetch. A status other than `200`, or a media type other than the
+    ones the app expects (e.g. `text/csv`, `text/plain`, `application/json`), MUST fail it too. The client MUST NOT
+    retry.
+- **FET-3** **Parsing.** The answer MUST be checked as text (valid UTF-8, no NUL bytes, a BOM ignored), parsed in memory
+  by the app's own parser in `src/lib/` (e.g. the RFC 4180 reader of `src/lib/csv.ts`), and every entry MUST be checked
+  with the same validators as an entry the Admin types (REPO-3). A list with more entries than the app allows, or any
+  entry that fails, MUST fail the fetch. Entries MUST be stored and shown as plain text: never as HTML or Markdown, and
   never followed as links unless they pass SEC-13.
-- **FET-4** **Applying.** The changes are computed outside the data write and applied in one data write (BAK-8);
-  a failed fetch or parse changes no entry. The fetch status of FET-6 is recorded either way, in a short data
+- **FET-4** **Applying.** The changes MUST be computed outside the data write and applied in one data write (BAK-8);
+  a failed fetch or parse MUST change no entry. The fetch status of FET-6 MUST be recorded either way, in a short data
   write of its own.
-  - A fetch never changes **what users see**, so the remote service cannot publish into the app:
-    - an entry the fetch adds is not offered to users until the Admin selects it; the Admin's list marks it as new;
-    - a change to an entry already stored (any field users see) is held as a proposed change, shown on the Admin's
+  - A fetch MUST NOT change **what users see**, so the remote service cannot publish into the app:
+    - an entry the fetch adds MUST NOT be offered to users until the Admin selects it; the Admin's list marks it as new;
+    - a change to an entry already stored (any field users see) MUST be held as a proposed change, shown on the Admin's
       list, until the Admin accepts it. An app whose key is the entry's whole visible content (e.g. a name and
       nothing else) has no such changes: a renamed entry arrives as a new entry, and the old one is no longer
       listed.
-  - A fetch never deletes an entry or changes one the Admin added by hand. An entry the list no longer has is
+  - A fetch MUST NOT delete an entry or change one the Admin added by hand. An entry the list no longer has MUST be
     marked as no longer listed, and the Admin decides what happens to it.
-  - Entries are matched by a key the app documents (e.g. the name, NFC-normalized and lowercased).
-- **FET-5** **Triggers.** A fetch runs only:
+  - Entries MUST be matched by a key the app documents (e.g. the name, NFC-normalized and lowercased).
+- **FET-5** **Triggers.** A fetch MUST run only:
   - when the Admin asks: `POST /api/admin/<list>/sync` (an admin route, CSRF, the `adminUploads` rate limit,
     `writesData: true`), which answers with the fetch's result; or
   - from a job every `<list>.syncIntervalHours` hours while that setting is above 0, through the app's job runner,
     never during a restore (BAK-8).
 
-  Both make the request and parse the answer **before the data write and outside the write lock**, as IAM-6 does
-  for AGT IAM, so a slow source never holds other writes, a backup or a restore (BAK-8, BAK-12); only applying
-  the changes and recording the status are data writes. One fetch of a list runs at a time (`409 fetch_running`).
-  While fetching is off (FET-1) the route answers `409 fetch_unavailable` and the job does nothing.
-- **FET-6** **Status and logging.** The Admin's list shows the last attempt, the last success, what it added,
+  Both MUST make the request and parse the answer **before the data write and outside the write lock**, as IAM-6 does
+  for AGT IAM, so a slow source never holds other writes, a backup or a restore (BAK-8, BAK-12); only applying the
+  changes and recording the status are data writes. At most one fetch of a list MAY run at a time; the route MUST answer
+  `409 fetch_running` while one runs. While fetching is off (FET-1) the route MUST answer `409 fetch_unavailable` and
+  the job MUST do nothing.
+- **FET-6** **Status and logging.** The Admin's list MUST show the last attempt, the last success, what it added,
   proposed and marked, and the reason code of the last failure (`timeout`, `network`, `http_<status>`, `too_large`,
-  `media_type`, `invalid_text`, `invalid_entries`), all stored in the main database (FET-4). The server log (source `fetch`) records each fetch: `info` with
-  the counts, or `warn` with the reason code; never the answer's body. The sync route is audited (LOG-11) with the
-  counts.
-- **FET-7** **Tests** run against a fake server on a loopback port: the URL check at startup, redirects refused,
-  the timeout, the size limit, wrong status and media type, invalid text and entries (no entry changes, the
+  `media_type`, `invalid_text`, `invalid_entries`), all stored in the main database (FET-4). The server log (source
+  `fetch`) MUST record each fetch: `info` with the counts, or `warn` with the reason code; never the answer's body. The
+  sync route MUST be audited (LOG-11) with the counts.
+- **FET-7** **Tests** MUST run against a fake server on a loopback port and cover: the URL check at startup, redirects
+  refused, the timeout, the size limit, wrong status and media type, invalid text and entries (no entry changes, the
   status is recorded), new entries not offered until selected, changed entries held until accepted, entries never
   deleted, hand-added entries untouched, the request made outside the write lock, one fetch at a time, an empty
   `sourceUrl` turning fetching off, the job off by default and never during a restore.
@@ -1645,56 +1645,57 @@ An app MAY offer one **embed page**: a read-only view of public content that oth
 such as a list of headlines. It is the one page another site may frame, and only on the origins the operator
 allows. An app with an embed MUST follow all of this section.
 
-- **EMB-1** **The page.** A third Vite entry, `embed.html` → `src/embed/main.tsx` (FE-1), served at exactly
-  `/embed`. The built `embed.html` is never served under its own name: `/embed.html` and `/embed/` answer
+- **EMB-1** **The page.** The embed MUST be a third Vite entry, `embed.html` → `src/embed/main.tsx` (FE-1), served at
+  exactly `/embed`. The built `embed.html` MUST NOT be served under its own name: `/embed.html` and `/embed/` answer
   `404 not_found` (or a redirect to `/embed`, which keeps SEC-1 and SEC-2).
-  - It shows only what a visitor may read (API-3), through public `auth: 'none'` API reads that never read a cookie.
-    It has no sign-in, forms, settings or controls that change anything, and it never uses `localStorage`.
-  - Every link in it opens the app in a new tab (`target="_blank"`, `rel="noopener noreferrer"`).
-  - Its query options (for example `count`, `category`, `theme`) are read in the browser: an invalid value falls
+  - It MUST show only what a visitor may read (API-3), through public `auth: 'none'` API reads that never read a
+    cookie. It MUST NOT have sign-in, forms, settings or controls that change anything, and MUST NOT use
+    `localStorage`.
+  - Every link in it MUST open the app in a new tab (`target="_blank"`, `rel="noopener noreferrer"`).
+  - Its query options (for example `count`, `category`, `theme`) are read in the browser: an invalid value MUST fall
     back to its default rather than breaking the page, and the API reads it calls check their query as any route
     does (API-10). `lang` picks a locale (I18N-1); otherwise the
-    browser's language. Its strings are translated (§17).
-  - It works from 280 px wide, meets WCAG 2.2 AA (§16) and has `<meta name="robots" content="noindex">`.
-- **EMB-2** **Framing.** `embed.allowedOrigins` is set only in `config.yaml` (CFG-5): a list of origins,
+    browser's language. Its strings MUST be translated (§17).
+  - It MUST work from 280 px wide, meet WCAG 2.2 AA (§16) and have `<meta name="robots" content="noindex">`.
+- **EMB-2** **Framing.** `embed.allowedOrigins` MUST be set only in `config.yaml` (CFG-5): a list of origins,
   `https://host` or `https://host:port`, where a host MAY start with `*.` to allow its subdomains (not the domain
-  itself), or the single entry `*` for any origin. `http://` is accepted only for a loopback host. An invalid
-  entry refuses startup (CFG-3).
-  - The default is `[]`. An app MAY default to AGT's own sites (`https://nms-agt.com`,
-    `https://*.nms-agt.com`); its README then tells other operators to set their own list.
-  - While the list is not empty, the HTML document of `GET /embed` (and `HEAD`), and no other path, replaces
+  itself), or the single entry `*` for any origin. `http://` MAY be used only for a loopback host. An
+  invalid entry MUST refuse startup (CFG-3).
+  - The default MUST be `[]` or AGT's own sites (`https://nms-agt.com`, `https://*.nms-agt.com`); with AGT's sites, the
+    README MUST tell other operators to set their own list.
+  - While the list is not empty, the HTML document of `GET /embed` (and `HEAD`), and no other path, MUST replace
     `frame-ancestors 'none'` in its CSP with
-    `frame-ancestors <origins>` (or `*`), and that document has no `X-Frame-Options`. Every other directive and
-    header of SEC-1 to SEC-3 stays. While it is empty, `/embed` keeps SEC-1 and SEC-2 unchanged and cannot be
-    framed.
-  - Every other response, the embed's own scripts, styles and API reads included, keeps SEC-1 and SEC-2 unchanged.
-- **EMB-3** **Tests:** the `/embed` headers with an empty list, a list and `*`; `/embed.html` and `/embed/` not
-  served as the embed; every other response unchanged;
-  invalid origins refusing startup; no cookie read by the embed's reads and no member-only content in it; invalid
-  query options; the browser checks of TEST-6 (axe, 280 px, links in a new tab).
+    `frame-ancestors <origins>` (or `*`), and that document MUST NOT have `X-Frame-Options`. Every other directive
+    and header of SEC-1 to SEC-3 MUST stay. While it is empty, `/embed` MUST keep SEC-1 and SEC-2 unchanged and cannot
+    be framed.
+  - Every other response, the embed's own scripts, styles and API reads included, MUST keep SEC-1 and SEC-2
+    unchanged.
+- **EMB-3** **Tests** MUST cover: the `/embed` headers with an empty list, a list and `*`; `/embed.html` and `/embed/`
+  not served as the embed; every other response unchanged; invalid origins refusing startup; no cookie read by the
+  embed's reads and no member-only content in it; invalid query options; the browser checks of TEST-6 (axe, 280 px,
+  links in a new tab).
 
 ## 11. Anonymous input and ALTCHA
 
 - **ALT-1** Any endpoint that accepts writes from anonymous visitors (submissions, reports, contact forms)
   MUST require a self-hosted ALTCHA proof-of-work solution **and** a rate limit (SEC-7). Apps with no
-  anonymous writes do not include ALTCHA.
-- **ALT-2** Server: `GET /api/altcha/challenge` issues challenges with `altcha-lib` (SHA-256, cost and TTL
-  from `altcha.*`). The HMAC key is generated once (32 random bytes) **at startup**, after migrations and before the
-  server listens, if `app_secrets` has none, and again at the end of a restore (BAK-4 step 5) if the restored data
-  has none, and stored there (SEC-8); requests only read it, so
-  `GET /api/altcha/challenge` never writes the main database. It
-  is never read from `config.yaml` or the environment. Each solved challenge is accepted **once** (atomically insert
-  each used challenge ID with its expiry into an `altcha_used` table and purge expired rows); expired challenges are
-  rejected with `400 captcha_failed` and a message telling the user to verify again.
-- **ALT-3** Client: the `altcha` widget is bundled and lazy-loaded only when the form opens; its
-  proof-of-work worker is a same-origin bundled worker (`worker-src 'self'`). Style it with the
-  `--altcha-*` variables mapped to AGT tokens. Never load the widget from a CDN.
+  anonymous writes MUST NOT include ALTCHA.
+- **ALT-2** Server: `GET /api/altcha/challenge` MUST issue challenges with `altcha-lib` (SHA-256, cost and TTL from
+  `altcha.*`). The HMAC key MUST be generated once (32 random bytes) **at startup**, after migrations and before the
+  server listens, if `app_secrets` has none, and again at the end of a restore (BAK-4 step 5) if the restored data has
+  none, and stored there (SEC-8); requests only read it, so `GET /api/altcha/challenge` never writes the main database.
+  It MUST NOT be read from `config.yaml` or the environment. Each solved challenge MUST be accepted **once** (atomically
+  insert each used challenge ID with its expiry into an `altcha_used` table and purge expired rows); expired challenges
+  MUST be rejected with `400 captcha_failed` and a message telling the user to verify again.
+- **ALT-3** Client: the `altcha` widget MUST be bundled and lazy-loaded only when the form opens; its
+  proof-of-work worker MUST be a same-origin bundled worker (`worker-src 'self'`). It MUST be styled with the
+  `--altcha-*` variables mapped to AGT tokens, and MUST NOT be loaded from a CDN.
 - **ALT-4** Anonymous submissions MUST NOT ask for email addresses or other personal data beyond what the
-  feature strictly needs. If an identifier is needed, use the submitter's AGT username, shown only to the
-  admin. Anonymous content is stored as `pending` and is public only after admin approval in a
+  feature strictly needs. If an identifier is needed, it MUST be the submitter's Traveller Name, shown only to
+  the admin. Anonymous content MUST be stored as `pending` and be public only after admin approval in a
   **Moderation queue** tab (Approve / Reject / Edit).
-- **ALT-5** When the admin turns the feature off (`<feature>.enabled: false`), the server rejects the writes
-  and challenge requests with `403 <feature>_closed`, and the UI shows that the feature is closed instead of
+- **ALT-5** When the admin turns the feature off (`<feature>.enabled: false`), the server MUST reject the writes
+  and challenge requests with `403 <feature>_closed`, and the UI MUST show that the feature is closed instead of
   hiding it silently.
 
 ## 12. Backup and restore
@@ -1704,8 +1705,8 @@ allows. An app with an embed MUST follow all of this section.
 - **BAK-1** Every app MUST provide **Backup & restore** in the admin dashboard, backed by
   `GET /api/admin/backup` (download) and `POST /api/admin/restore` (multipart `backup` file +
   `action=preview|restore`), and the automatic snapshots of [§12.4](#124-automatic-snapshots) (BAK-13).
-- **BAK-2** A backup is one ZIP named `agt-<app>-backup-<ISO timestamp with : and . replaced by ->.zip`, for example
-  `agt-event-calendar-backup-2026-11-10T06-30-59-123Z.zip`:
+- **BAK-2** A backup MUST be one ZIP named `agt-<app>-backup-<ISO timestamp with : and . replaced by ->.zip`, for
+  example `agt-event-calendar-backup-2026-11-10T06-30-59-123Z.zip`:
 
   ```text
   manifest.json        # see below
@@ -1718,13 +1719,13 @@ allows. An app with an embed MUST follow all of this section.
 
   Snapshots (BAK-13) are the same archive under the name `agt-<app>-backup-<kind>-<timestamp>.zip`.
 
-  `.env` and the log store (LOG-17) are never included. For Postgres apps the log store is the `logs` schema of
+  `.env` and the log store (LOG-17) MUST NOT be included. For Postgres apps the log store is the `logs` schema of
   the same database (LOG-1), so `pg_dump` dumps only the app's `public` schema (DATA-11), which also leaves out the
-  `control` schema of the shared operation lock (BAK-12). The README warns that backups contain the admin
+  `control` schema of the shared operation lock (BAK-12). The README MUST warn that backups contain the admin
   password hash and generated secrets and must be stored securely, and that only backups made by an AGT instance
   the operator trusts should be restored: a Postgres restore runs the SQL in the dump, within the limits of BAK-3.
 
-  `manifest.json` (UTF-8 JSON) has exactly these fields:
+  `manifest.json` (UTF-8 JSON) MUST have exactly these fields:
 
   | Field | Type | Value |
   | --- | --- | --- |
@@ -1754,30 +1755,30 @@ allows. An app with an embed MUST follow all of this section.
   }
   ```
 
-- **BAK-7** **Format compatibility.** `formatVersion` changes only when the archive layout or the manifest changes
+- **BAK-7** **Format compatibility.** `formatVersion` MUST change only when the archive layout or the manifest changes
   in a way an older app cannot read. An app MUST restore every `formatVersion` from `1` up to its own (older
   database schemas are migrated, BAK-4) and MUST refuse a newer one with `422 archive_rejected`. A change that
   makes the app write a new `formatVersion` is a MINOR app release if older backups still restore (VER-4).
 
 ### 12.2 Consistency and concurrency
 
-- **BAK-8** **Operation lock.** Every app process has one local lock with four states: `idle`, `backup`, `restore`
+- **BAK-8** **Operation lock.** Every app process MUST have one local lock with four states: `idle`, `backup`, `restore`
   and `restore_failed` (BAK-11; it answers requests like `restore`). In a SQLite app it is the whole lock. In a
   Postgres app the database enforces the lock for every process (BAK-12): the local state follows the shared state
   and decides what requests are answered, while database locks decide which requests and writes may run.
-  - A backup or restore starts only from `idle`; otherwise it returns `409 conflict` ("A backup or restore is
+  - A backup or restore MUST start only from `idle`; otherwise it MUST return `409 conflict` ("A backup or restore is
     already running.") without doing anything. The one exception is the recovery restore of BAK-11, which starts
     from `restore_failed`. The pre-restore backup (BAK-4) runs under the restore's own lock.
-  - **Draining.** Entering a state waits for the requests and jobs that the state stops and that are **already in
+  - **Draining.** Entering a state MUST wait for the requests and jobs that the state stops and that are **already in
     progress**: for `backup`, every data write (below); for `restore`, every `/api/` request and background job.
     New ones that the state stops are held from the moment the state is entered (`backup`) or refused (`restore`).
-    The drain lasts up to 30 seconds. If something is still running then, the operation is abandoned: the lock
+    The drain lasts up to 30 seconds. If something is still running then, the operation MUST be abandoned: the lock
     returns to `idle`, nothing has changed, and the request gets `409 conflict` ("The server is busy. Try again.").
     A **data write** is any request or background job that changes the main database or `uploads/`, whatever its
     HTTP method; session rows (login, logout, expiry purges) are not data writes, because backups never contain
-    sessions (AUTH-8) and a restore replaces them anyway. Every route declares it in its route options,
-    `config: { writesData: true | false }`, and every job when it is registered; the barrier is applied from that
-    declaration, never from the method. All writes to the main database and `uploads/` go through
+    sessions (AUTH-8) and a restore replaces them anyway. Every route MUST declare it in its route options,
+    `config: { writesData: true | false }`, and every job when it is registered; the barrier MUST be applied from that
+    declaration, never from the method. All writes to the main database and `uploads/` MUST go through
     `withDataWrite(fn)` (`server/dataWrite.ts`), which applies the barrier (SQLite: the in-flight counter; Postgres:
     the BAK-12 write procedure) and marks the call with `AsyncLocalStorage`. Every repository and upload function
     that writes MUST check that mark and throw outside it, so an undeclared write fails in tests instead of
@@ -1788,21 +1789,21 @@ allows. An app with an embed MUST follow all of this section.
     through database locks instead (BAK-12), which cover every process: the write lock for a backup, the activity
     lock and then the write lock for a restore. The process that runs the operation also drains its own requests
     with the local counters, because its own locks never block it.
-  - **During `backup`:** reads proceed. A new data write waits for the lock to return to `idle`, for up to 30
-    seconds, and then proceeds. Past 30 seconds it returns `503 maintenance` with `Retry-After: 10`.
-  - **During `restore`:** every `/api/` request except `GET /api/health` returns `503 maintenance` with
-    `Retry-After: 10` and the message "Maintenance in progress. Try again in a moment." `GET /api/health` returns
+  - **During `backup`:** reads proceed. A new data write MUST wait for the lock to return to `idle`, for up to 30
+    seconds, and then proceed. Past 30 seconds it MUST return `503 maintenance` with `Retry-After: 10`.
+  - **During `restore`:** every `/api/` request except `GET /api/health` MUST return `503 maintenance` with
+    `Retry-After: 10` and the message "Maintenance in progress. Try again in a moment." `GET /api/health` MUST return
     `200 { "status": "maintenance" }`, so Docker does not restart the container mid-restore (SRV-11). Background
-    jobs pause. HTML and static files are still served.
-  - Clients show `503 maintenance` as a non-blocking "Maintenance in progress" notice (FE-5) and retry the request
-    once after `Retry-After`; they never treat it as a sign-out.
-- **BAK-9** **Consistent snapshot.** A backup starts only after the drain (BAK-8) has finished (Postgres: once the
-  backup holds the exclusive write lock, BAK-12), and is created entirely while the `backup` state holds: the database snapshot (SQLite `db.backup()`; Postgres
-  `pg_dump`) and the copy of `uploads/` are taken with no data write in between, so every upload the snapshot
-  references is in the archive with the content it had at that moment.
-- **BAK-12** **Shared operation lock (Postgres apps).** The processes of a Postgres app coordinate through the
-  database. Three advisory locks do the fencing, and PostgreSQL enforces them across every process; the shared
-  state row only decides how requests are answered.
+    jobs MUST pause. HTML and static files are still served.
+  - Clients MUST show `503 maintenance` as a non-blocking "Maintenance in progress" notice (FE-5) and retry the
+    request once after `Retry-After`; they MUST NOT treat it as a sign-out.
+- **BAK-9** **Consistent snapshot.** A backup MUST start only after the drain (BAK-8) has finished (Postgres: once the
+  backup holds the exclusive write lock, BAK-12), and MUST be created entirely while the `backup` state holds: the
+  database snapshot (SQLite `db.backup()`; Postgres `pg_dump`) and the copy of `uploads/` MUST be taken with no data
+  write in between, so every upload the snapshot references is in the archive with the content it had at that moment.
+- **BAK-12** **Shared operation lock (Postgres apps).** The processes of a Postgres app coordinate through the database.
+  They MUST use these three advisory locks, which PostgreSQL enforces across every process; the shared state row only
+  decides how requests are answered.
 
   | Lock | Key | Held by |
   | --- | --- | --- |
@@ -1814,15 +1815,15 @@ allows. An app with an embed MUST follow all of this section.
   new shared requests behind a waiting exclusive one. So taking the write lock exclusively drains the writes in
   progress in every process and holds back new ones, and taking the activity lock exclusively does the same for
   every request and job, however long a process is paused. A session's own locks never block it, so the owner's
-  process drains its own requests with its local counters (BAK-8). Locks are always taken in the order operation,
+  process drains its own requests with its local counters (BAK-8). Locks MUST always be taken in the order operation,
   activity, write, and released in reverse, so no two holders can wait for each other. Advisory locks belong to one
   database; every check of `pg_locks` MUST include `database = (SELECT oid FROM pg_database WHERE datname =
   current_database())`.
 
-  - **Control connection.** Each process opens one dedicated `pg.Client` (not from the pool) at startup and keeps it
-    open for the life of the process. The owner holds the locks it takes on it, so they survive the pool being closed and
-    recreated during a restore (BAK-4). A follower reconnects it if it drops.
-  - **Control schema.** The `control` schema has its own numbered migrations in
+  - **Control connection.** Each process MUST open one dedicated `pg.Client` (not from the pool) at startup and keep it
+    open for the life of the process. The owner holds the locks it takes on it, so they survive the pool being closed
+    and recreated during a restore (BAK-4). A follower MUST reconnect it if it drops.
+  - **Control schema.** The `control` schema MUST have its own numbered migrations in
     `server/migrations/control/NNNN_*.sql`, listed in `CONTROL_MIGRATIONS` and recorded in
     `control.schema_migrations` (same columns as DATA-11's `schema_migrations`). They are separate from the app's
     migrations because a restore replaces the app's schema but never this one. `0001_operation.sql` is:
@@ -1842,9 +1843,9 @@ allows. An app with an embed MUST follow all of this section.
     INSERT INTO control.operation (id, state, generation) VALUES (1, 'idle', 0);
     ```
 
-    A later spec or app version changes the control schema only by adding a migration, never by editing a released
+    A later spec or app version MUST change the control schema only by adding a migration, never by editing a released
     one. `pg_dump` excludes the `control` schema (BAK-2), and restore never touches it (BAK-4).
-  - **Startup.** Each process runs these steps on its control connection before it listens or runs jobs:
+  - **Startup.** Each process MUST run these steps on its control connection before it listens or runs jobs:
     1. Take the **migration lock** `pg_advisory_lock(0, hashtext('agt_<app_snake>_migrations'))` (session level;
        it waits for another starting process). Everything up to step 6 runs under it, so processes that start
        together set up and migrate one at a time.
@@ -1861,9 +1862,9 @@ allows. An app with an embed MUST follow all of this section.
        (as for any data write, below), so they never run during a backup or restore; if the state is not `idle`,
        release the write lock, wait a second and try again.
     6. Release the migration lock, read `control.operation` and set the local state (**Following**).
-  - **Activity lease and admission.** Each process holds the activity lock **shared** on its control connection
+  - **Activity lease and admission.** Each process MUST hold the activity lock **shared** on its control connection
     while at least one `/api/` request (except `GET /api/health`) or job is in progress in it, counted with an
-    in-flight counter. **Every** new request and job is admitted through the process's control-connection queue
+    in-flight counter. **Every** new request and job MUST be admitted through the process's control-connection queue
     (calls on it are serialized), before its handler starts:
     1. If the counter is 0, take the lease: `SET lock_timeout = '30s'`, then
        `SELECT pg_advisory_lock_shared(0, hashtext('agt_<app_snake>_activity'))`. While a restore owner is waiting
@@ -1879,7 +1880,7 @@ allows. An app with an embed MUST follow all of this section.
        | `restore` | Nothing new (the restore request itself was admitted before it started the restore) |
        | `restore_failed` | Only `GET /api/admin/session`, `POST /api/admin/restore` and the snapshot routes BAK-11 lists, from the recovery session (BAK-11): the SHA-256 of the request's session token equals `admin_session_hash` and `now()` is before `admin_session_expires_at`. The restored `sessions` table is never consulted. No job is admitted |
 
-       Anything not admitted gets `503 maintenance` and never reaches its handler.
+       Anything not admitted MUST get `503 maintenance` and never reach its handler.
     4. An admitted request or job increments the counter and decrements it when it ends, including on error. When
        the counter returns to 0, the process runs `pg_advisory_unlock_shared(…activity)`.
 
@@ -1893,10 +1894,10 @@ allows. An app with an embed MUST follow all of this section.
     at **Finishing**, and the lease's shared hold is released once, by step 4. This is the same for a normal and a
     recovery restore.
 
-    If the control connection fails, the lease is gone: the process aborts every `/api/` request in progress
-    (`503 maintenance`, through an `AbortSignal` that handlers and file streams honour), pauses its jobs, and
-    answers new ones with `503` until it has reconnected and taken a new lease.
-  - **Every data write** (BAK-8: requests and background jobs, through `withDataWrite()`) runs inside the activity
+    If the control connection fails, the lease is gone: the process MUST abort every `/api/` request in progress
+    (`503 maintenance`, through an `AbortSignal` that handlers and file streams honour), pause its jobs, and
+    answer new ones with `503` until it has reconnected and taken a new lease.
+  - **Every data write** (BAK-8: requests and background jobs, through `withDataWrite()`) MUST run inside the activity
     lease, on one client from the pool, in this order:
     1. `SET lock_timeout = '30s'`, then `SELECT pg_advisory_lock_shared(0, hashtext('agt_<app_snake>_writes'))`. On
        a lock timeout (SQLSTATE `55P03`) return `503 maintenance` with `Retry-After: 10` (a job retries later).
@@ -1917,7 +1918,7 @@ allows. An app with an embed MUST follow all of this section.
     The shared lock is session-level, so it covers the file work after `COMMIT` too. If the client's connection
     fails at any point, its lock is gone: the write MUST stop at once and touch no more upload files. Writes MUST
     NOT write the main database or `uploads/` any other way.
-  - **Starting an operation.** The owner, on its control connection:
+  - **Starting an operation.** The owner MUST run these steps on its control connection:
     1. `pg_try_advisory_lock` on the operation lock; if it fails, return `409 conflict` (BAK-8).
     2. In one transaction, `UPDATE control.operation SET state = <'backup' or 'restore'>, generation = generation +
        1, owner = <this process>, started_at = now() WHERE id = 1 AND state = 'idle'` (a recovery restore: `WHERE
@@ -1932,32 +1933,32 @@ allows. An app with an embed MUST follow all of this section.
 
     On a timeout in step 3 or 4, set `state` back to what it was (`idle`, or `restore_failed` for a recovery
     restore) and return `409 conflict` ("The server is busy. Try again."). **Every** exit after step 1, including
-    each `409` and every error, releases the locks this owner took, in reverse order, in a `finally`.
-  - **Finishing.** The owner sets `state` to `idle` and clears `pre_restore_backup` and the three recovery session
-    columns (or sets `state` to `restore_failed` and keeps them, BAK-11), then releases the write lock, the activity
+    each `409` and every error, MUST release the locks this owner took, in reverse order, in a `finally`.
+  - **Finishing.** The owner MUST set `state` to `idle` and clear `pre_restore_backup` and the three recovery session
+    columns (or set `state` to `restore_failed` and keep them, BAK-11), then release the write lock, the activity
     lock if it holds it, and the operation lock. Requests and writes waiting for a lock then read the state: on
     `idle` they proceed; on `restore_failed` they get `503 maintenance`.
-  - **Owner connection loss.** The owner listens for `error` and `end` on its control connection. Either one during
-    an operation fails it **at once**, because PostgreSQL has released its locks: kill the `pg_dump` or
-    `pg_restore` child (`SIGTERM`, then `SIGKILL` after 5 seconds), stop all file work (check an abort flag before
-    every file operation), and answer the request with `500 internal`. A backup leaves the data unchanged; a restore
-    enters `restore_failed` in that process and writes the BAK-11 marker. The owner never continues an operation on
-    a new connection.
-  - **Following.** Every process reads `control.operation` at least once a second on its control connection (it
-    MAY also `LISTEN` for a `NOTIFY` from the owner) and sets its local state to match, which decides the
-    `503 maintenance` answers of BAK-8 and the health status (SRV-11). A process MUST read it and set its local
-    state **before** it starts listening or running jobs (**Startup**, step 6). After a restore, each process closes and recreates its
-    `pg.Pool` before it serves `/api/` requests again, so no connection keeps state from the replaced schema. Polling
-    only decides the answers: the activity lock, not the poll, keeps every request out of a restore.
+  - **Owner connection loss.** The owner MUST listen for `error` and `end` on its control connection. Either one during
+    an operation MUST fail it **at once**, because PostgreSQL has released its locks: kill the `pg_dump` or `pg_restore`
+    child (`SIGTERM`, then `SIGKILL` after 5 seconds), stop all file work (check an abort flag before every file
+    operation), and answer the request with `500 internal`. A backup leaves the data unchanged; a restore enters
+    `restore_failed` in that process and writes the BAK-11 marker. The owner MUST NOT continue an operation on a new
+    connection.
+  - **Following.** Every process MUST read `control.operation` at least once a second on its control connection (it MAY
+    also `LISTEN` for a `NOTIFY` from the owner) and set its local state to match, which decides the `503 maintenance`
+    answers of BAK-8 and the health status (SRV-11). A process MUST read it and set its local state **before** it starts
+    listening or running jobs (**Startup**, step 6). After a restore, each process MUST close and recreate its `pg.Pool`
+    before it serves `/api/` requests again, so no connection keeps state from the replaced schema. Polling only decides
+    the answers: the activity lock, not the poll, keeps every request out of a restore.
   - **Owner failure.** If a process sees `state` `backup` or `restore` while no session holds the operation lock,
     the owner died. Check with `SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted AND database =
     (SELECT oid FROM pg_database WHERE datname = current_database()) AND classid = 0 AND objid =
-    hashtext('agt_<app_snake>_operation')::oid AND objsubid = 2` (no row: not held). Then:
+    hashtext('agt_<app_snake>_operation')::oid AND objsubid = 2` (no row: not held). Then it MUST act on the state:
     - `backup`: nothing has changed; it sets `state` to `idle`.
     - `restore`: the data may be half replaced; it sets `state` to `restore_failed`, writes the BAK-11 marker naming
       `pre_restore_backup` (or `null` if step 3 had not finished), and writes a server log `error` (source `backup`).
-    Use a conditional `UPDATE … WHERE generation = <seen generation>` so only one process acts. Until then, writes
-    stay out because the state is not `idle` (step 2 above).
+    It MUST use a conditional `UPDATE … WHERE generation = <seen generation>` so only one process acts. Until then,
+    writes stay out because the state is not `idle` (step 2 above).
   - Sessions are rows in the shared database, so ending all sessions (BAK-4 step 6) ends them in every process.
 
 ### 12.3 Restore
@@ -1968,12 +1969,12 @@ allows. An app with an embed MUST follow all of this section.
   be migrated; newer → refused),
   required tables, every upload through the image checks, and the admin row's password hash, if there is one,
   through the AUTH-2 check (a hash that fails it is rejected with `422 archive_rejected`, because it could never
-  sign in). The preview reports counts, warnings and how the
+  sign in). The preview MUST report counts, warnings and how the
   backup's `config.yaml` differs from the current one.
 
-  **Postgres preview.** A Postgres dump can only be checked by restoring it, so the preview does that in the
-  preview database `database.previewName` (default `agt_<app_snake>_preview`), which installation creates, owned
-  by the app role (DEP-3, DEP-6). Previews run one at a time: take
+  **Postgres preview.** A Postgres dump can only be checked by restoring it, so the preview MUST do that in the preview
+  database `database.previewName` (default `agt_<app_snake>_preview`), which installation creates, owned by the app role
+  (DEP-3, DEP-6). Previews MUST run one at a time, in these steps: take
   `pg_try_advisory_lock(0, hashtext('agt_<app_snake>_preview'))` on a pool client, else `409 conflict`.
   1. **Allowlist.** Read the table of contents with `pg_restore --list`. Every entry MUST be one of these, or the
      archive is rejected with `422 archive_rejected` naming the first entry that is not:
@@ -1995,18 +1996,18 @@ allows. An app with an embed MUST follow all of this section.
   4. **Check** there: `schema_migrations` gives the schema version; every table in `EXPECTED_TABLES` exists; the
      admin row's hash passes AUTH-2; foreign keys hold (the restore re-created them); every upload the data
      references is in the archive.
-  5. **Clean up** in a `finally` (step 2's statements) and release the lock. A process also empties the preview
+  5. **Clean up** in a `finally` (step 2's statements) and release the lock. A process also MUST empty the preview
      database at startup, after a preview cut short by a crash, but only while holding the same preview lock: it
      calls `pg_try_advisory_lock` on it and, if another process holds it, skips the cleanup (that preview empties
-     the database in its own `finally`). It never drops the preview schema without the lock.
+     the database in its own `finally`). It MUST NOT drop the preview schema without the lock.
 
   The app role is not a superuser (DATA-11), so even a dump that passes the allowlist can only create and fill
   tables in the two databases that role owns.
 
   `action=restore` re-uploads the archive and MUST run the full preview validation on that upload again before it
-  changes anything. It never relies on an earlier preview, so there is no preview token or server-side state
+  changes anything. It MUST NOT rely on an earlier preview, so there is no preview token or server-side state
   between the two requests.
-- **BAK-4** Restore then runs these steps in order:
+- **BAK-4** Restore MUST then run these steps in order:
   1. Validate the upload (BAK-3). On any rejection, stop: nothing has changed.
   2. Take the `restore` lock and drain (BAK-8; Postgres apps: in every process, BAK-12). If the drain does not
      finish within 30 seconds, return `409 conflict` ("The server is busy. Try again.") without changing anything.
@@ -2024,8 +2025,8 @@ allows. An app with an embed MUST follow all of this section.
   4. Replace the database and the uploads:
      - SQLite: prepare the new files beside the live ones, checkpoint and close `context.db`, rename the live files
        aside, rename the new ones into place, and reopen `context.db`.
-     - Set-aside paths are the live names plus `.restore-old-<timestamp>` (same timestamp format as BAK-2), for
-       example `agt-calendar.sqlite.restore-old-2026-11-10T06-30-59-123Z` and `uploads.restore-old-…`, so they never
+     - Set-aside paths are the live names plus `.restore-old-<timestamp>` (same timestamp format as BAK-2), for example
+       `agt-event-calendar.sqlite.restore-old-2026-11-10T06-30-59-123Z` and `uploads.restore-old-…`, so they never
        collide with a path an earlier restore left behind.
      - Postgres: close the `pg.Pool` (`await pool.end()`), run `pg_restore --clean --if-exists --single-transaction
        --no-owner --no-privileges --exit-on-error --use-list=<list>` with the list the preview wrote from the
@@ -2049,41 +2050,42 @@ allows. An app with an embed MUST follow all of this section.
      4. **Respond** `200` with the report (counts, the dropped locked settings, warnings) and clear the caller's
         session cookie: the restored admin account replaces the current one, so the caller signs in again.
 
-     A restore reports success only after step 6.1 has committed. Nothing in step 6.2 or 6.3 changes that outcome.
+     A restore MUST report success only after step 6.1 has committed. Nothing in step 6.2 or 6.3 changes that outcome.
 
-  The log store is left untouched, and the restore itself is audited (LOG-17).
+  The log store MUST be left untouched, and the restore itself MUST be audited (LOG-17).
 
   Postgres apps MUST NOT restore anything except what BAK-3's allowlist keeps: never the `logs` or `control`
   schemas, and never the `SCHEMA - public` entry (restoring it fails with "schema public already exists"). Exclusion
   flags are not a substitute: `--exclude-schema=logs` skips the objects in the schema but still runs
   `DROP SCHEMA IF EXISTS logs`, which fails the restore.
-- **BAK-10** **Rollback.** If step 4, 5 or 6.1 of BAK-4 fails, the app rolls back before releasing the lock: SQLite renames
-  the set-aside files back and reopens them; Postgres restores the pre-restore backup's dump with
-  `pg_restore --clean --if-exists --single-transaction --no-owner --no-privileges --exit-on-error
-  --use-list=<rollback list>` (BAK-4 step 3), never with the incoming archive's list; both rename the uploads back. It then runs the step 5 health check again. If that passes,
-  the restore request returns `500 internal` with the message "The restore failed and was rolled back. Nothing was
-  changed.", the lock returns to `idle`, and a server log `error` (source `backup`) records the cause. Sessions are
-  ended only by a successful restore.
+- **BAK-10** **Rollback.** If step 4, 5 or 6.1 of BAK-4 fails, the app MUST roll back before releasing the lock: SQLite
+  renames the set-aside files back and reopens them; Postgres restores the pre-restore backup's dump with `pg_restore
+  --clean --if-exists --single-transaction --no-owner --no-privileges --exit-on-error --use-list=<rollback list>` (BAK-4
+  step 3), never with the incoming archive's list; both rename the uploads back. It then MUST run the step 5 health
+  check again. If that passes, the restore request MUST return `500 internal` with the message "The restore failed and
+  was rolled back. Nothing was changed.", the lock MUST return to `idle`, and a server log `error` (source `backup`)
+  MUST record the cause. Sessions MUST be ended only by a successful restore.
 - **BAK-11** **Failed rollback.** If the rollback itself fails, or the owner of a restore fails (BAK-12), the app
   MUST NOT serve the data:
-  - It moves to the `restore_failed` state (BAK-8; every `/api/` request gets `503 maintenance` as in `restore`), writes a server log `error`
-    (source `backup`) naming the pre-restore backup file, and writes the marker file `<dataDir>/restore-failed.json`
-    (`{ "preRestoreBackup": "<file name or null>", "failedAt": "<ISO 8601>" }`). Postgres apps also set
-    `control.operation.state` to `restore_failed`, so every process moves to that state (BAK-12).
-  - **Recovery session.** When a restore starts, the app records the restoring admin's session: the SHA-256 of its
+  - It MUST move to the `restore_failed` state (BAK-8; every `/api/` request gets `503 maintenance` as in `restore`),
+    write a server log `error` (source `backup`) naming the pre-restore backup file, and write the marker file
+    `<dataDir>/restore-failed.json` (`{ "preRestoreBackup": "<file name or null>", "failedAt": "<ISO 8601>" }`).
+    Postgres apps MUST also set `control.operation.state` to `restore_failed`, so every process moves to that state
+    (BAK-12).
+  - **Recovery session.** When a restore starts, the app MUST record the restoring admin's session: the SHA-256 of its
     token, the username and the session's expiry (AUTH-8). SQLite apps keep it in memory; Postgres apps store it in
     `control.operation` in the same transaction that sets `restore` (BAK-12), so it survives the owner. While the
-    restore is failed, that session, and only that one, is accepted despite the maintenance state, for
-    `GET /api/admin/session` (which returns the recorded username), `POST /api/admin/restore`, and the snapshot
-    routes `GET /api/admin/snapshots`, `GET /api/admin/snapshots/{name}` and
-    `POST /api/admin/snapshots/{name}/restore` (BAK-16) only, and only until the recorded expiry; the session table restored by the failed attempt is never consulted. After the expiry,
-    recovery is by hand (README). A successful restore deletes the marker file, clears the recovery session and
-    `pre_restore_backup`, and returns to `idle`; so does every other normal end of a restore.
-  - **Recovery restore.** A `POST /api/admin/restore` or `POST /api/admin/snapshots/{name}/restore` from the
-    recovery session while the state is `restore_failed` (Postgres: with the marker file present) is the only operation that starts from that state
-    (BAK-8). Its preview (`action=preview`) works as usual. With `action=restore` it moves `restore_failed` to
-    `restore` (BAK-12 **Starting an operation**, step 2, with the recovery condition) and takes the locks like any
-    restore, so normal traffic never resumes in between, and then runs BAK-4 with these differences:
+    restore is failed, that session, and only that one, MUST be accepted despite the maintenance state, for
+    `GET /api/admin/session` (which returns the recorded username), `POST /api/admin/restore`, and the snapshot routes
+    `GET /api/admin/snapshots`, `GET /api/admin/snapshots/{name}` and `POST /api/admin/snapshots/{name}/restore`
+    (BAK-16) only, and only until the recorded expiry; the session table restored by the failed attempt MUST NOT be
+    consulted. After the expiry, recovery is by hand (README). A successful restore MUST delete the marker file, clear
+    the recovery session and `pre_restore_backup`, and return to `idle`; so does every other normal end of a restore.
+  - **Recovery restore.** A `POST /api/admin/restore` or `POST /api/admin/snapshots/{name}/restore` from the recovery
+    session while the state is `restore_failed` (Postgres: with the marker file present) is the only operation that
+    starts from that state (BAK-8). Its preview (`action=preview`) works as usual. With `action=restore` it MUST move
+    `restore_failed` to `restore` (BAK-12 **Starting an operation**, step 2, with the recovery condition) and take the
+    locks like any restore, so normal traffic never resumes in between, and then MUST run BAK-4 with these differences:
     - Step 3 is skipped: the live data is the half-restored data, and the original pre-restore backup stays named in
       `pre_restore_backup` and the marker file.
     - There is nothing to roll back to, so a failure in step 4, 5 or 6.1 skips BAK-10: the state returns to
@@ -2091,21 +2093,21 @@ allows. An app with an embed MUST follow all of this section.
       `500 internal` ("The restore failed. The app stays in maintenance.").
     - On success, step 6 ends as for any restore: marker file deleted, recovery session and `pre_restore_backup`
       cleared, state `idle`, all sessions ended and the caller signed out.
-    Any other session, or the recovery session after its expiry, gets `503 maintenance` as before. Postgres apps
-    admit the recovery session's requests through the activity lease by this same rule (BAK-12, **Activity lease and
-    admission**).
-  - **Startup.** A process refuses to start (SRV-8) while the marker file exists **or** (Postgres)
+    Any other session, or the recovery session after its expiry, MUST get `503 maintenance` as before. Postgres apps
+    MUST admit the recovery session's requests through the activity lease by this same rule (BAK-12, **Activity lease
+    and admission**).
+  - **Startup.** A process MUST refuse to start (SRV-8) while the marker file exists **or** (Postgres)
     `control.operation.state` is `restore_failed`, with a message naming the pre-restore backup and the README
-    section that explains how to restore it by hand. If only one of the two is present, it also refuses, and the
-    message names the one that is missing: the app never clears `restore_failed` because a file is absent (the
+    section that explains how to restore it by hand. If only one of the two is present, it MUST also refuse, and the
+    message names the one that is missing: the app MUST NOT clear `restore_failed` because a file is absent (the
     shared data directory may be missing or not yet mounted). Once the data is restored, the operator clears both
     explicitly: deletes the marker file and (Postgres) runs `UPDATE control.operation SET state = 'idle',
     pre_restore_backup = NULL, admin_session_hash = NULL, admin_username = NULL, admin_session_expires_at = NULL
     WHERE id = 1 AND state = 'restore_failed'`, as the README's Troubleshooting section shows.
 
-- **BAK-5** Restore MUST NEVER write `config.yaml`. If the backup contains one, the preview shows a line diff
-  and offers it for download; the README explains how to put it in place by hand.
-- **BAK-6** Postgres apps run `pg_dump`/`pg_restore` as child processes, as the app role (never a superuser,
+- **BAK-5** Restore MUST NEVER write `config.yaml`. If the backup contains one, the preview MUST show a line diff
+  and offer it for download; the README MUST explain how to put it in place by hand.
+- **BAK-6** Postgres apps MUST run `pg_dump`/`pg_restore` as child processes, as the app role (never a superuser,
   DATA-11), with the password in the `PGPASSWORD` environment variable of the child (never on the command line), and
   the client version MUST be ≥ the server major version.
 
@@ -2115,9 +2117,9 @@ An instance keeps recent backups of itself on its own disk, so a mistake, a bad 
 undone without the Admin having downloaded a backup first. Snapshots protect against mistakes, not against losing
 the disk: the operator copies them elsewhere (README), and the server never sends them anywhere (Principle 1).
 
-- **BAK-13** **Snapshots.** A snapshot is a backup archive exactly as BAK-2 describes (database, uploads,
+- **BAK-13** **Snapshots.** A snapshot MUST be a backup archive exactly as BAK-2 describes (database, uploads,
   `config.yaml`, the same manifest and `formatVersion`), written by the server to `storage.backupsDir` and restorable
-  like any backup. Its name says why it was taken:
+  like any backup. Its name MUST say why it was taken:
   `agt-<app>-backup-<kind>-<ISO timestamp with : and . replaced by ->.zip`, for example
   `agt-event-calendar-backup-scheduled-2026-12-20T03-00-00-000Z.zip`.
 
@@ -2128,47 +2130,47 @@ the disk: the operator copies them elsewhere (README), and the server never send
   | `pre-restore` | By every restore, BAK-4 step 3 | Kept: `backup.auto.keepPreRestore` |
   | `manual` | When the Admin selects **Take snapshot now** (BAK-16) | Kept: `backup.auto.keepManual` |
 
-  - **Writing.** A snapshot is taken as a backup is: it enters the `backup` state and drains (BAK-8; Postgres apps
-    as the operation owner, BAK-12) and holds a consistent snapshot (BAK-9). The pre-restore snapshot is the
-    exception: it runs under the restore's own lock (BAK-8). The archive is written to a temporary name in
-    `backupsDir` (ending in `.partial`) and renamed into place once complete, so a listed snapshot is always whole; a
-    failure deletes the temporary file. A `.partial` file exists only while its writer holds the operation lock (BAK-8),
-    so leftover ones are deleted only by a process that holds it: SQLite apps at startup, before they listen;
-    Postgres apps whenever they write a snapshot, as the operation owner, before writing their own. A Postgres
-    process never deletes `.partial` files at startup without the operation lock.
-  - **Permissions.** `backupsDir` is created with mode `0700` and every snapshot with mode `0600`, because
+  - **Writing.** A snapshot MUST be taken as a backup is: it enters the `backup` state and drains (BAK-8; Postgres apps
+    as the operation owner, BAK-12) and holds a consistent snapshot (BAK-9). The pre-restore snapshot is the exception:
+    it runs under the restore's own lock (BAK-8). The archive MUST be written to a temporary name in `backupsDir`
+    (ending in `.partial`) and renamed into place once complete, so a listed snapshot is always whole; a failure MUST
+    delete the temporary file. A `.partial` file exists only while its writer holds the operation lock (BAK-8), so
+    leftover ones MUST be deleted only by a process that holds it: SQLite apps at startup, before they listen; Postgres
+    apps whenever they write a snapshot, as the operation owner, before writing their own. A Postgres process MUST NOT
+    delete `.partial` files at startup without the operation lock.
+  - **Permissions.** `backupsDir` MUST be created with mode `0700` and every snapshot with mode `0600`, because
     snapshots hold the password hashes and generated secrets that backups hold (BAK-2).
-  - **Free space.** Before writing, the app checks the free space of `backupsDir`'s file system (`fs.statfs`). It
+  - **Free space.** Before writing, the app MUST check the free space of `backupsDir`'s file system (`fs.statfs`). It
     needs at least `backup.auto.minFreeBytes` plus the size of the newest snapshot of any kind (or, if there is none,
-    the size of the database file and `uploads/`; Postgres: the uploads only). Without it, the snapshot is not
-    written: the app never deletes snapshots to make room.
-  - **Location.** `storage.backupsDir` is set only in `config.yaml` (CFG-5), never from the dashboard or an API. In
-    Postgres apps every process uses the same `backupsDir`, as it uses the same `dataDir` (BAK-11).
+    the size of the database file and `uploads/`; Postgres: the uploads only). Without it, the snapshot MUST NOT
+    be written, and the app MUST NOT delete snapshots to make room.
+  - **Location.** `storage.backupsDir` MUST be set only in `config.yaml` (CFG-5), never from the dashboard or an API. In
+    Postgres apps every process MUST use the same `backupsDir`, as it uses the same `dataDir` (BAK-11).
 - **BAK-14** **Schedule and retention.**
-  - **Schedule.** A background job (BAK-8, `writesData: false`) checks at startup, once the server listens, and
+  - **Schedule.** A background job (BAK-8, `writesData: false`) MUST check at startup, once the server listens, and
     every 5 minutes: while `backup.auto.enabled` is on and no `scheduled` snapshot in `backupsDir` is younger than
     `backup.auto.intervalHours`, it takes one. If another backup or restore is running, or the drain does not finish
-    (`409`), it tries again at the next check. Postgres apps check again after taking the operation lock (BAK-12),
+    (`409`), it tries again at the next check. Postgres apps MUST check again after taking the operation lock (BAK-12),
     so two processes never take the same scheduled snapshot.
-  - **Retention.** After a snapshot is written, the app deletes the oldest snapshots **of the same kind** until at
+  - **Retention.** After a snapshot is written, the app MUST delete the oldest snapshots **of the same kind** until at
     most the kind's `keep` setting remain. Only files that match BAK-13's pattern count, ordered by the timestamp in
-    their names (never by the file's `mtime`); old pre-restore backups (BAK-17) are neither counted nor deleted. It never deletes the newest snapshot of a kind, the pre-restore backup
-    that `restore-failed.json` or `control.operation.pre_restore_backup` names (BAK-11), or any file whose name does
-    not match BAK-13's pattern; a Postgres pre-restore snapshot's `.list` file goes with it. Retention of
-    `pre-restore` snapshots runs after the restore has finished (BAK-4 step 6). Lowering a `keep` setting takes
-    effect at the next snapshot of that kind.
-  - **Failures.** A scheduled snapshot that fails, or that is skipped for lack of space, writes a server log `error`
-    (source `backup`) with the cause and, for space, the bytes needed and free. A successful one writes an `info`
-    entry with its name and size. The app records the outcome of the last attempt in memory for BAK-16's warning.
+    their names (never by the file's `mtime`); old pre-restore backups (BAK-17) are neither counted nor deleted. It MUST
+    NOT delete the newest snapshot of a kind, the pre-restore backup that `restore-failed.json` or
+    `control.operation.pre_restore_backup` names (BAK-11), or any file whose name does not match BAK-13's pattern; a
+    Postgres pre-restore snapshot's `.list` file goes with it. Retention of `pre-restore` snapshots MUST run after the
+    restore has finished (BAK-4 step 6). Lowering a `keep` setting takes effect at the next snapshot of that kind.
+  - **Failures.** A scheduled snapshot that fails, or that is skipped for lack of space, MUST write a server log `error`
+    (source `backup`) with the cause and, for space, the bytes needed and free. A successful one MUST write an `info`
+    entry with its name and size. The app MUST record the outcome of the last attempt in memory for BAK-16's warning.
 - **BAK-15** **Pre-migration snapshot.** At startup, when the database has a schema version above 0 and migrations
-  are pending (DATA-4), the app takes a `pre-migration` snapshot **before** it runs them, whatever
+  are pending (DATA-4), the app MUST take a `pre-migration` snapshot **before** it runs them, whatever
   `backup.auto.enabled` says. SQLite apps take it after opening the database and before migrating; Postgres apps in
   BAK-12's **Startup** step 5, under the migration lock and as the operation owner (operation lock, `backup` state,
-  write lock), before running the app migrations. If it fails, for lack of space or anything else, the app refuses
-  to start (SRV-8) with one line naming the cause and, for space, the bytes needed and free, and runs no migration.
-  There is no setting that skips it: the operator frees space and starts the app again. A new, empty database takes
+  write lock), before running the app migrations. If it fails, for lack of space or anything else, the app MUST refuse
+  to start (SRV-8) with one line naming the cause and, for space, the bytes needed and free, and run no migration.
+  There MUST be no setting that skips it: the operator frees space and starts the app again. A new, empty database takes
   no snapshot.
-- **BAK-16** **Dashboard.** The **Backup & restore** tab lists the snapshots and their total size, and offers:
+- **BAK-16** **Dashboard.** The **Backup & restore** tab MUST list the snapshots and their total size, and offer:
 
   | Route | Purpose |
   | --- | --- |
@@ -2178,19 +2180,19 @@ the disk: the operator copies them elsewhere (README), and the server never send
   | `DELETE /api/admin/snapshots/{name}` | Deletes it and its `.list` file; `204`. `409 conflict` for the pre-restore backup BAK-11 names |
   | `POST /api/admin/snapshots/{name}/restore` | `action=preview|restore` (a form or JSON body): BAK-3 and BAK-4 with the snapshot as the archive, re-read and fully checked on each request, as an uploaded archive is |
 
-  `{name}` must be the exact name of a file the list returns, matched against BAK-13's pattern (or the old
+  `{name}` MUST be the exact name of a file the list returns, matched against BAK-13's pattern (or the old
   pre-restore pattern) before any file is touched; anything else, and a name with a path separator, is
-  `404 not_found`. These are admin routes (API-11) with the CSRF header on every non-GET (SEC-5). They declare
+  `404 not_found`. These MUST be admin routes (API-11) with the CSRF header on every non-GET (SEC-5). They MUST declare
   `writesData: false` (BAK-8): a snapshot is a backup, and the restore route runs under the restore lock exactly as
-  `POST /api/admin/restore` does. The tab shows each
+  `POST /api/admin/restore` does. The tab MUST show each
   snapshot's kind, translated, its time (I18N-5) and size, **Download**, **Restore** (the preview, then a
   confirmation, FE-5), **Delete** (after a confirmation), **Take snapshot now**, and, while `warning` is true, a
   translated notice that names the cause. Deleting a snapshot is how the Admin removes content for good from the
   instance's own archives (§7.4, UPL-7).
-- **BAK-17** **Upgrading from before 9.0.0.** Pre-restore backups named `pre-restore-backup-<timestamp>.zip` keep their
-  names. They are listed (BAK-16) and can be downloaded, restored and deleted, but retention never deletes them; the
-  app's upgrade notes tell the operator to remove the ones they no longer need. The first scheduled snapshot is
-  taken at the first check after the upgrade.
+- **BAK-17** **Upgrading from before 9.0.0.** Pre-restore backups named `pre-restore-backup-<timestamp>.zip` MUST keep
+  their names. They MUST be listed (BAK-16) and can be downloaded, restored and deleted, but retention MUST NOT delete
+  them; the app's upgrade notes MUST tell the operator to remove the ones they no longer need. The first scheduled
+  snapshot is taken at the first check after the upgrade.
 
 ## 13. Logging
 
@@ -2198,7 +2200,7 @@ Every app keeps two logs, stored in the database and shown in the admin dashboar
 
 | | Server log | Audit log |
 | --- | --- | --- |
-| Contains | Events **not** caused by a user: startup, shutdown, migrations, scheduled jobs, configuration warnings, internal errors | Events **caused by a user**, admin or anonymous: every state-changing request, sensitive reads, sign-ins, submissions, and rejected or denied attempts |
+| Contains | Events **not** caused by a user: startup, shutdown, migrations, scheduled jobs, configuration warnings, internal errors | Events **caused by an admin, a member or an anonymous visitor**: every state-changing request, sensitive reads, sign-ins, submissions, and rejected or denied attempts |
 | Purpose | Debugging; showing warnings and errors to the admin | Accountability: who did what, when, with what outcome |
 | Admin can | Filter, search, export, clear | Filter, search, export. **Never** edit or clear it |
 
@@ -2208,53 +2210,54 @@ records the outcome, the server log entry records the error. The two share the r
 
 ### 13.1 Storage
 
-- **LOG-1** Both logs are stored in a **log store** separate from the app's data, so backups and restores never
+- **LOG-1** Both logs MUST be stored in a **log store** separate from the app's data, so backups and restores never
   touch them (LOG-17):
   - SQLite apps: a second SQLite file, `storage.logDatabaseFile` (default `logs.sqlite`, relative to `dataDir`),
     opened with the same pragmas as the main database (DATA-5).
   - Postgres apps: a `logs` schema in the app's database.
 
-  The log store has its own numbered migrations in `server/migrations/logs/NNNN_*.sql`, listed in `LOG_MIGRATIONS`
-  and run at startup like DATA-3/DATA-4. It also holds a `log_meta` key-value table (the IP-hash key and the
-  server-log "seen" marker).
-- **LOG-2** Log tables are append-only from the application's point of view: rows are never updated, except the
-  `count`/`last_at` columns of a coalesced audit entry (LOG-11), and are deleted only by retention (LOG-15) or, for
+  The log store MUST have its own numbered migrations in `server/migrations/logs/NNNN_*.sql`, listed in `LOG_MIGRATIONS`
+  and run at startup like DATA-3/DATA-4. It also holds a `log_meta` key-value table (the IP-hash key and the server-log
+  "seen" marker).
+- **LOG-2** Log tables MUST be append-only from the application's point of view: rows MUST NOT be updated, except the
+  `count`/`last_at` columns of a coalesced audit entry (LOG-11), and MUST be deleted only by retention (LOG-15) or, for
   the server log only, by the admin (LOG-20). Log tables are exempt from DATA-8.
-- **LOG-3** A failure to write a log entry MUST NOT fail the request or crash the server. Report it once to
-  stdout (never recursively into the server log) and carry on.
-- **LOG-4** Times are UTC (`at`, and `last_at` for audit entries). Every entry has a UUIDv4 `id`. Index both
-  tables on `at` and on every column the admin can filter by.
+- **LOG-3** A failure to write a log entry MUST NOT fail the request or crash the server. The app MUST report it
+  once to stdout (never recursively into the server log) and carry on.
+- **LOG-4** Times MUST be UTC (`at`, and `last_at` for audit entries). Every entry MUST have a UUIDv4 `id`. Both
+  tables MUST be indexed on `at` and on every column the admin can filter by.
 
 ### 13.2 Server log
 
-- **LOG-5** Create the logger with `pino` (a direct dependency, same major version as the one Fastify uses),
+- **LOG-5** Apps MUST create the logger with `pino` (a direct dependency, same major version as the one Fastify uses),
   writing through `pino.multistream` to stdout **and** to a stream that inserts entries into the log store, and pass
-  it to Fastify as `loggerInstance`. stdout follows `server.logLevel`. The log store receives **info and above**
-  (`info`, `warn`, `error`, `fatal`), whatever `server.logLevel` is. `debug` and `trace` go to stdout only.
-- **LOG-6** Per-request access logs ("incoming request", "request completed") are **not** stored in the server
-  log: they describe user activity, which the audit log covers. Set `disableRequestLogging: true` or filter them out
-  of the log-store stream.
-- **LOG-7** A server log entry has: `id`, `at`, `level`, `source`, `message`, `requestId` (when the event happened
-  while handling a request, e.g. a 500), and `details` (JSON). `source` is a short stable name of the subsystem:
+  it to Fastify as `loggerInstance`. stdout follows `server.logLevel`. The log store MUST receive **info and above**
+  (`info`, `warn`, `error`, `fatal`), whatever `server.logLevel` is. `debug` and `trace` MUST go to stdout only.
+- **LOG-6** Per-request access logs ("incoming request", "request completed") MUST NOT be stored in the server log: they
+  describe user activity, which the audit log covers. Apps set `disableRequestLogging: true` or filter them out of the
+  log-store stream.
+- **LOG-7** A server log entry MUST have: `id`, `at`, `level`, `source`, `message`, `requestId` (when the event happened
+  while handling a request, e.g. a 500), and `details` (JSON). `source` MUST be a short stable name of the subsystem:
   `startup`, `shutdown`, `config`, `migrations`, `retention`, `backup`, `uploads` (UPL-3), `discord` (DSC-6),
-  `fetch` (FET-6), `http` (unexpected errors while handling a request), or an app-specific one. Messages are English.
-- **LOG-8** At minimum the server log records: startup (app version, schema versions, listen address, config file
+  `fetch` (FET-6), `auth` (AUTH-2, IAM-5), `security` (SEC-4), `http` (unexpected errors while handling a request), or
+  an app-specific one. Messages MUST be English.
+- **LOG-8** At minimum the server log MUST record: startup (app version, schema versions, listen address, config file
   found or defaults used); configuration warnings (including the setup-password reminders of AUTH-6); every
   migration applied; each retention run that deleted entries (with counts); every unexpected error (5xx), with the
   error message and stack in `details`; failures of background work; shutdown.
-- **LOG-9** SRV-6 and SEC-8 apply in full: no passwords, setup passwords, tokens, cookies, keys, database passwords
-  or request bodies in `message` or `details`. Error details contain only the error's name, message, stack and the
-  route; never the request headers or body.
+- **LOG-9** SRV-6 and SEC-8 apply in full: `message` and `details` MUST NOT contain passwords, setup passwords, tokens,
+  cookies, keys, database passwords or request bodies. Error details MUST contain only the error's name, message, stack
+  and the route; never the request headers or body.
 
 ### 13.3 Audit log
 
-- **LOG-10** An audit entry has:
+- **LOG-10** An audit entry MUST have:
 
   | Field | Content |
   | --- | --- |
   | `id`, `at`, `last_at`, `count` | ID; first and last time; number of identical events (`count` is 1 unless coalesced, LOG-11) |
   | `actor_type` | `admin` (valid session), `member` (valid member session, MEM-10) or `anonymous` |
-  | `actor` | Admin and member: the username (an AGT member's Traveller Name). Anonymous: an identifier the feature already collects (e.g. the submitter's AGT username), else null |
+  | `actor` | Admin and member: the username (an AGT member's Traveller Name). Anonymous: an identifier the feature already collects (e.g. the submitter's Traveller Name), else null |
   | `ip_hash` | Pseudonymous client address (LOG-12). Never the raw IP |
   | `client` | `web` when the request came from the app's own UI (LOG-13), otherwise `api` |
   | `action` | The route's OpenAPI `operationId` (e.g. `createAdminEvent`, `login`, `submitEvent`) |
@@ -2264,29 +2267,30 @@ records the outcome, the server log entry records the error. The two share the r
   | `status_code`, `request_id` | HTTP status; Fastify request ID, shared with any server log entry for the same request |
   | `details` | JSON summary of the change, never the full payload (LOG-14) |
 
-- **LOG-11** **What is audited.** Audit through one `onResponse` hook (in `server/audit.ts`), not by hand in each
-  handler, so no route can be forgotten:
+- **LOG-11** **What is audited.** Apps MUST audit through one `onResponse` hook (in `server/audit.ts`), not by hand in
+  each handler, so no route can be forgotten. It MUST audit:
   - every request to a non-GET `/api/` route, whatever the client and whatever the outcome; this includes
     successful and failed setup, login and logout, anonymous submissions, and every admin change;
   - GET routes marked `config: { audit: true }`: sensitive reads such as backup downloads and log exports;
   - every 401 or 403 response from an `/api/admin/` or `/api/member/` route, and every 429 response from any route, including GET
     routes that are otherwise not audited.
 
-  Ordinary reads (lists, details, health, the OpenAPI document) and unknown routes are not audited. Handlers add
-  the target and details by setting `request.audit` (`{ targetType, targetId, actor, details }`); the hook fills in
-  everything else.
+  Apart from those, ordinary reads (lists, details, health, the OpenAPI document) and unknown routes MUST NOT be
+  audited. Handlers add the target and details by setting `request.audit` (`{ targetType, targetId, actor, details }`);
+  the hook fills in everything else.
 
-  **Coalescing.** Entries whose outcome is not `success` are coalesced: if an entry with the same `action`,
+  **Coalescing.** Entries whose outcome is not `success` MUST be coalesced: if an entry with the same `action`,
   `outcome`, `status_code` and `ip_hash` was written in the last 60 seconds, increment its `count` and set `last_at`
   instead of inserting a new row. This keeps floods of failed logins or rate-limited requests from filling the log.
-- **LOG-12** **IP pseudonymization.** `ip_hash` = the first 16 hex characters of HMAC-SHA256(key, address), where
+- **LOG-12** **IP pseudonymization.** `ip_hash` MUST be the first 16 hex characters of HMAC-SHA256(key, address), where
   `key` is 32 random bytes generated once and stored in `log_meta`, and `address` is `request.ip` (which honours
-  `server.trustProxy`). Normalize IPv4-mapped IPv6 addresses to IPv4. For IPv6, hash only the /64 prefix, because
-  clients rotate addresses inside their /64. The raw IP is never stored or logged, in either log. Because the key
-  lives in the log store, hashes stay comparable across restores.
-- **LOG-13** `apiRequest()` (FE-2) sends `x-agt-client: web` on every request, and the hook records `client: web`
-  when it is present. This header is informational only: it is easy to forge, and never affects authorization.
-- **LOG-14** `details` summarizes what changed and MUST NOT contain secrets (SEC-8) or bulk content:
+  `server.trustProxy`). IPv4-mapped IPv6 addresses MUST be normalized to IPv4. For IPv6, only the /64 prefix MUST be
+  hashed, because clients rotate addresses inside their /64. The raw IP MUST NOT be stored or logged, in either log.
+  Because the key lives in the log store, hashes stay comparable across restores.
+- **LOG-13** `apiRequest()` (FE-2) MUST send `x-agt-client: web` on every request, and the hook MUST record
+  `client: web` when it is present. This header is informational only: it is easy to forge, and MUST NOT affect
+  authorization.
+- **LOG-14** `details` MUST summarize what changed, as follows, and MUST NOT contain secrets (SEC-8) or bulk content:
   - Settings changes: each key with its old and new value.
   - Create/replace: the resource's name or title and the changed field names, not the field values (Markdown
     bodies, descriptions and file contents are never copied into the log).
@@ -2296,12 +2300,12 @@ records the outcome, the server log entry records the error. The two share the r
 
 ### 13.4 Retention
 
-- **LOG-15** A retention job runs at startup and then every hour (`setInterval(...).unref()`). It deletes entries
+- **LOG-15** A retention job MUST run at startup and then every hour (`setInterval(...).unref()`). It deletes entries
   older than the retention period, then, if a log still has more entries than its cap, deletes the oldest until it
-  is at the cap. For the audit log, the cap removes the oldest `denied`, `rate_limited` and `failure` entries first,
-  and the oldest `success` entries only when there are none left. Each run that deletes anything writes one server
+  is at the cap. For the audit log, the cap MUST remove the oldest `denied`, `rate_limited` and `failure` entries first,
+  and the oldest `success` entries only when there are none left. Each run that deletes anything MUST write one server
   log entry with the counts.
-- **LOG-16** Retention is configured with these dashboard-editable settings (CFG-6, config file wins):
+- **LOG-16** Retention MUST be configured with these dashboard-editable settings (CFG-6, config file wins):
 
   | Key | Default | Allowed |
   | --- | --- | --- |
@@ -2311,17 +2315,17 @@ records the outcome, the server log entry records the error. The two share the r
   | `logs.auditMaxEntries` | `1000000` | 10000–10000000 |
 
   The audit minimum of 30 days stops an admin from erasing recent audit history by shortening retention. Changing
-  these settings is itself audited (it is a settings change).
+  these settings MUST itself be audited (it is a settings change).
 
 ### 13.5 Backups
 
-- **LOG-17** Backups do **not** contain either log, and restore never changes the log store. A restore is audited
+- **LOG-17** Backups MUST NOT contain either log, and restore MUST NOT change the log store. A restore MUST be audited
   like any other request, so the audit log keeps the record of the restore and of everything before it. The README
-  says that logs are not part of backups.
+  MUST say that logs are not part of backups.
 
 ### 13.6 Admin dashboard
 
-- **LOG-18** The dashboard has two tabs, **Server log** and **Audit log** (UI-8), backed by these admin routes
+- **LOG-18** The dashboard MUST have two tabs, **Server log** and **Audit log** (UI-8), backed by these admin routes
   (session required; full schemas per API-10; both lists paginate per API-8, newest first):
 
   | Route | Purpose |
@@ -2334,29 +2338,29 @@ records the outcome, the server log entry records the error. The two share the r
   | `GET /api/admin/logs/audit` | List with filters `actorType`, `action`, `outcome`, `targetType`, `targetId`, `from`, `to`, `q` (text in actor, action, target and details), `limit`, `cursor` |
   | `GET /api/admin/logs/audit/export` | Same filters plus `format=jsonl\|csv`; download (`config.audit: true`) |
 
-  There is no route that edits or deletes audit entries.
-- **LOG-19** Both tabs show a table (time in the user's time zone, plus the columns of LOG-7 or LOG-10), the filters
-  above, paging, and an **Export** button that downloads the current filter as JSON Lines or CSV. Clicking an
-  entry shows its `details`. Levels and outcomes use colour and text (never colour alone): `error`/`fatal`/`failure`
-  in `--agt-red`, `warn`/`denied`/`rate_limited` in `--agt-orange`. Action codes are shown as they are (they are
-  stable identifiers); column and filter labels are translated (I18N-3).
-- **LOG-20** The Server log tab has a **Clear log** button that asks for confirmation. The Audit log tab has no
-  delete or clear control.
-- **LOG-21** **Error badge.** While there are unseen `warn` or higher entries, the Server log tab shows a badge with
-  their count (`.admin-badge`; red when any are `error` or `fatal`), and the admin header shows a link to the tab.
-  Opening the tab calls `POST /api/admin/logs/server/seen`. Poll the summary when the dashboard loads and when tabs
-  change. Don't poll in the background.
-- **LOG-22** Exports are generated on the server, streamed, and named `agt-<app>-<server|audit>-log-<timestamp>.<ext>`.
-  CSV exports MUST neutralize spreadsheet formulas: prefix any cell that starts with `=`, `+`, `-`, `@`, tab or
-  carriage return with a single quote.
+  There MUST be no route that edits or deletes audit entries.
+- **LOG-19** Both tabs MUST show a table (time in the user's time zone, plus the columns of LOG-7 or LOG-10), the
+  filters above, paging, and an **Export** button that downloads the current filter as JSON Lines or CSV. Clicking an
+  entry MUST show its `details`. Levels and outcomes MUST use colour and text (never colour alone):
+  `error`/`fatal`/`failure` in `--agt-red`, `warn`/`denied`/`rate_limited` in `--agt-orange`. Action codes MUST be shown
+  as they are (they are stable identifiers); column and filter labels MUST be translated (I18N-3).
+- **LOG-20** The Server log tab MUST have a **Clear log** button that asks for confirmation. The Audit log tab MUST
+  NOT have a delete or clear control.
+- **LOG-21** **Error badge.** While there are unseen `warn` or higher entries, the Server log tab MUST show a badge with
+  their count (`.admin-badge`; red when any are `error` or `fatal`), and the admin header MUST show a link to the tab.
+  Opening the tab MUST call `POST /api/admin/logs/server/seen`. The dashboard MUST poll the summary when it loads and
+  when tabs change, and MUST NOT poll in the background.
+- **LOG-22** Exports MUST be generated on the server, streamed, and named
+  `agt-<app>-<server|audit>-log-<timestamp>.<ext>`. CSV exports MUST neutralize spreadsheet formulas: prefix any cell
+  that starts with `=`, `+`, `-`, `@`, tab or carriage return with a single quote.
 
 ### 13.7 Privacy
 
-- **LOG-23** The README documents what both logs contain: the audit log holds pseudonymous IP hashes, admin
+- **LOG-23** The README MUST document what both logs contain: the audit log holds pseudonymous IP hashes, admin
   usernames, member usernames (an AGT member's Traveller Name) and identifiers that anonymous features collect, for
-  `logs.auditRetentionDays`. Apps with AGT sign-in also list what they store about AGT members (IAM-7). Public forms that write
-  to the audit log SHOULD say, in one translated sentence, that submissions are logged with a pseudonymous network
-  identifier for abuse prevention.
+  `logs.auditRetentionDays`. Apps with AGT sign-in MUST also list what they store about AGT members (IAM-7). Public
+  forms that write to the audit log SHOULD say, in one translated sentence, that submissions are logged with a
+  pseudonymous network identifier for abuse prevention.
 
 ## 14. Frontend architecture
 
@@ -3091,8 +3095,8 @@ Installation instructions assume Ubuntu 24.04 LTS or Debian 12/13. Both methods 
     - a delete of unused uploads that races a content write adding a use leaves the upload and its file in place, and
       a content write that references a deleted upload gets `400` (UPL-2; Postgres apps with two connections);
     - a member's delete of an image in use only in their own content, racing another member's write that adds a use,
-      either refuses with `409 image_in_use` or leaves that write with `400 not_allowed`, never content using a
-      deleted image (UPL-2, UPL-5);
+      either refuses with `409 image_in_use` or refuses that write with `400 validation_failed` and field code
+      `not_allowed`, never content using a deleted image (UPL-2, UPL-5);
     - the image route (`auth: 'viewer'`) shows a visitor public images only, never reads the Admin cookie, and
       never answers `401` (MEM-5);
   - ALTCHA (if present): valid, replayed, expired;
