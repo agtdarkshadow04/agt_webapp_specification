@@ -60,15 +60,16 @@ change an existing one.
   the copy with the file from the new tag and update the version and tag in `AGENTS.md`. It MUST then either
   implement the new rules or list each unimplemented one as a deviation marked "to fix". An app MAY lag behind the
   newest spec, but its `AGENTS.md` MUST always state which version it follows.
-- **SPEC-4** **Changing this spec.** A change MUST be a PR in the spec repository that changes only the spec, its
-  `README.md` and `CHANGELOG.md`. The PR MUST bump the spec version (separate from the apps' versions, which follow
-  [§21](#21-versioning-and-releases)): major for a new or stricter MUST, minor for a new SHOULD/MAY or a new section,
-  patch for clarifications. A MUST inside an optional feature (one an app MAY offer, such as MEM-11) binds only apps
-  that offer it: adding the feature with its MUSTs is minor, while a new or stricter MUST in a feature that apps already
-  offer is major. The PR MUST add a `CHANGELOG.md` entry and keep requirement IDs stable: it MUST NOT reuse or renumber
-  an ID, and a removed rule MUST keep its ID, followed by `*Removed in X.Y.Z: <reason>.*` in place of its text, instead
-  of being deleted. New design tokens, locales and registry entries MUST be added here first, then in apps. As with apps
-  (VER-12), agents MUST create release tags only when the maintainer asks.
+- **SPEC-4** **Changing this spec.** A change MUST be a PR in the spec repository that changes only the spec and the
+  files that go with it: `README.md`, `CHANGELOG.md`, `AGENTS.md`, `assets/`, `scripts/` and `.github/`. The PR MUST
+  bump the spec version (separate from the apps' versions, which follow [§21](#21-versioning-and-releases)): major for a
+  new or stricter MUST, minor for a new SHOULD/MAY or a new section, patch for clarifications. A MUST inside an optional
+  feature (one an app MAY offer, such as MEM-11) binds only apps that offer it: adding the feature with its MUSTs is
+  minor, while a new or stricter MUST in a feature that apps already offer is major. The PR MUST add a `CHANGELOG.md`
+  entry and keep requirement IDs stable: it MUST NOT reuse or renumber an ID, and a removed rule MUST keep its ID,
+  followed by `*Removed in X.Y.Z: <reason>.*` in place of its text, instead of being deleted. New design tokens, locales
+  and registry entries MUST be added here first, then in apps. As with apps (VER-12), agents MUST create release tags
+  only when the maintainer asks.
 
 
 ## 1. Principles
@@ -2399,8 +2400,8 @@ All AGT apps MUST look like one family.
 
 - **UI-1** These tokens are defined by the AGT base stylesheet (UI-16), which apps MUST import unchanged; the block
   below is a copy of its `:root` rule for reference. The admin entry MUST import `src/styles.css` (and with it the base
-  stylesheet) before `src/admin/admin.css`. Component CSS MUST use tokens (`var(--…)`) instead of raw colours; new
-  tokens MUST be added to this spec first.
+  stylesheet) before `src/admin/admin.css`. Component CSS MUST use tokens (`var(--…)`) instead of raw colours, except
+  `#fff` for headings (UI-4) and for text on `--agt-red-orange` (A11Y-1); new tokens MUST be added to this spec first.
 
   ```css
   :root {

@@ -2,9 +2,10 @@
 """Checks agt-webapp-spec.md: internal links resolve; requirement IDs are unique, every ID cited in the spec,
 CHANGELOG.md and README.md is defined, and no ID defined at the previous release tag has gone (a removed rule keeps
 its ID, marked *Removed*); every rule states its strength with MUST, SHOULD or MAY and has no lowercase "must" or
-"should" outside code and quotes; every error code a rule names is in the API-6 tables and every config.yaml key in
-CFG-5 or CFG-6; the version in the header matches the newest CHANGELOG.md release; and every file in assets/ matches
-the SHA-256 listed in assets/README.md (and every listed file exists). Exits 1 on any problem.
+"should" outside code and quotes; every error code named with its status (`409 conflict`) is in the API-6 status
+table, and every config.yaml key of a known group (`session.ttlHours`) is in CFG-5 or CFG-6; the version in the
+header matches the newest CHANGELOG.md release; and every file in assets/ matches the SHA-256 listed in
+assets/README.md (and every listed file exists). Exits 1 on any problem.
 
 Usage: python3 scripts/check_spec.py
 """
@@ -60,8 +61,9 @@ for index, start in enumerate(starts):
     if text.lstrip().startswith('*Removed'):
         continue
     text = re.sub(r'```.*?```', '', text, flags=re.S)
-    text = re.sub(r'`[^`\n]*`', '', text)
-    text = re.sub(r'"[^"\n]*"', '', text)
+    # Code spans and quotes may wrap onto the next line, but never across a blank line.
+    text = re.sub(r'`(?:[^`\n]|\n(?!\s*\n))*`', '', text)
+    text = re.sub(r'"(?:[^"\n]|\n(?!\s*\n))*"', '', text)
     # A keyword used as a noun ("a new or stricter MUST", "its MUSTs", "a new SHOULD/MAY") binds nothing.
     binding = re.sub(r'\b(?:a|new|stricter)( or stricter)? (?:MUST|SHOULD|MAY)\b|\b(?:MUST|SHOULD|MAY)s\b|SHOULD/MAY',
                      '', text)

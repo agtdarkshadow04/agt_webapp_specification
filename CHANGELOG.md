@@ -126,8 +126,9 @@ SHOULD or MAY.
   changes. Reworded: FE-1 to FE-8, UI-1 to UI-11, UI-13 to UI-15, UI-17, A11Y-1 to A11Y-6, I18N-1 to I18N-6, PRF-1 to
   PRF-5, DEP-1 to DEP-10, TEST-1, TEST-3 to TEST-5, TEST-8, DOC-1, DOC-2, VER-1 to VER-13 and WF-1 to WF-5. UI-12,
   UI-16, TEST-2, TEST-6, TEST-7 and TEST-9 already stated their strength.
-- **SPEC-4:** states its strength the same way, and says how a removed rule is marked: it keeps its ID, followed by
-  `*Removed in X.Y.Z: <reason>.*` in place of its text.
+- **SPEC-4:** states its strength the same way, names the files a spec PR may change with the spec (`README.md`,
+  `CHANGELOG.md`, `AGENTS.md`, `assets/`, `scripts/`, `.github/`), and says how a removed rule is marked: it keeps
+  its ID, followed by `*Removed in X.Y.Z: <reason>.*` in place of its text.
 - **DATA-2, BAK-2, DOC-1, VER-9:** a lowercase "must" or "should" that bound nothing is reworded, so rule text uses
   only the keywords.
 - **§18, TEST-8:** Ubuntu 26.04 LTS is a supported host, next to Ubuntu 24.04 LTS and Debian 12 and 13 (#110). The
@@ -135,8 +136,8 @@ SHOULD or MAY.
 - **`scripts/check_spec.py`** also checks (#110): every requirement ID that `CHANGELOG.md` and `README.md` cite is
   defined; no ID of the previous release tag is gone; every rule has a MUST, SHOULD or MAY, a rule with no MUST has
   more than one keyword unless listed as needing only one, and rule text has no lowercase "must" or "should"; every
-  `NNN code` the spec names is a row of the API-6 status table; and every `config.yaml` key it names is in CFG-5 or
-  CFG-6. CI fetches the tags for the comparison.
+  `NNN code` the spec names is a row of the API-6 status table; and every `config.yaml` key it names in a known group
+  is in CFG-5 or CFG-6. CI fetches the tags for the comparison.
 - **SRV-8:** a failed `listen()` (for example, a port in use) refuses startup with one line, like the other cases.
 
 ### Fixed
@@ -168,6 +169,8 @@ From the 9.0.0 audit (#110):
 - **BAK-4:** the SQLite set-aside example is `agt-event-calendar.sqlite.restore-old-…` (the CFG-5 name), not the
   Event Calendar's own legacy file name.
 - **SEC-14:** "README must say" is now a MUST.
+- **UI-1:** component CSS uses tokens instead of raw colours, except `#fff` for headings (UI-4) and for text on
+  `--agt-red-orange` (A11Y-1), which no token holds.
 - **UI-3:** the fallback font stack MUST render Thai, Chinese, Hindi and Japanese; it said "must".
 
 ### Upgrade notes
