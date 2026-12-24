@@ -117,6 +117,8 @@ SHOULD or MAY.
   changes. Reworded: SPEC-1 to SPEC-3, NAME-3, STACK-3, STACK-4, SRV-1, SRV-3, SRV-5, SRV-7 to SRV-10, API-1, API-2,
   API-4 to API-7, API-9, API-11, DATA-1 to DATA-3, DATA-5 to DATA-11, UPL-1 to UPL-8, CFG-1, CFG-2, CFG-4, CFG-5, CFG-7,
   CFG-9 and CFG-10. STACK-5 and STACK-6 stay SHOULDs.
+- **Wording (§9):** every rule in §9 states its strength the same way (#110). No rule's meaning changes. Reworded:
+  AUTH-1 to AUTH-9, MEM-1 to MEM-11 and IAM-1 to IAM-13.
 - **SRV-8:** a failed `listen()` (for example, a port in use) refuses startup with one line, like the other cases.
 
 ### Fixed
@@ -135,6 +137,11 @@ From the 9.0.0 audit (#110):
 - **CFG-5:** the example no longer suggests that `site.publicUrl` can be set in the dashboard.
 - **DEP-4:** the `.env.example` template lists the Discord webhook URLs (DSC-1), as CFG-2 requires of every app
   secret.
+- **MEM-7, MEM-11, IAM-7, IAM-13:** what ends a member's access is MEM-7, not AUTH-4, which only covers the Admin's
+  own password change. The apps' `AGENTS.md` files that cite AUTH-4 for members can cite MEM-7 instead.
+- **MEM-2:** a level the Admin changes ends *all* of the member's sessions (MEM-7); a level AGT IAM changes at sign-in
+  ends the *other* sessions (IAM-7). MEM-2 said "other" for both.
+- **AUTH-8:** says that Admin sessions are never remembered or renewed, which MEM-11 cited it for.
 
 ### Upgrade notes
 
