@@ -1292,7 +1292,7 @@ recorded here first.
     (MEM-11). There MUST be no automatic re-sign-in: when a session ends, the traveller signs in again.
   - **What is stored:** only these columns, the role and the security level. Any other traveller field MUST have a
     stated purpose in the app's README and `AGENTS.md` (LOG-23). Traveller fields MUST NOT be logged, except the
-    Traveller Name as the audit log's `actor` (LOG-10).
+    Traveller Name in the audit log, as the `actor` (LOG-10) or as the name of the member changed (LOG-14).
 - **IAM-8** **The Admin and AGT members.**
   - IAM owns an AGT member's name, role, security level and password. The Admin MUST only be able to activate,
     deactivate or delete them, and sign them out where the app offers it (MEM-11). A change to anything else, or setting
