@@ -7,7 +7,7 @@
 | **Audience** | AI coding agents that design, build, review or maintain AGT web applications |
 | **Source** | [`agtdarkshadow04/agt_webapp_specification`](https://github.com/agtdarkshadow04/agt_webapp_specification), released as tags `vX.Y.Z` (SPEC-1) |
 | **Reference implementation** | [`agtdarkshadow04/agt_event_calendar`](https://github.com/agtdarkshadow04/agt_event_calendar) (AGT Event Calendar); its deviations are listed in its `AGENTS.md` |
-| **Reference version** | AGT Event Calendar [3.1.0](https://github.com/agtdarkshadow04/agt_event_calendar/releases/tag/v3.1.0) (tag `v3.1.0`), the first version that follows this spec, member accounts (§9.4) and AGT sign-in (§9.5) included |
+| **Reference version** | AGT Event Calendar [3.1.0](https://github.com/agtdarkshadow04/agt_event_calendar/releases/tag/v3.1.0) (tag `v3.1.0`), which follows spec 7.0.0, member accounts (§9.4) and AGT sign-in (§9.5) included. Rules added since 7.0.0 have no reference implementation yet |
 | **Assets** | [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v9.0.0/assets/README.md) in the source repository: the AGT logo and fonts, with SHA-256, sources and licences (UI-15) |
 | **Owner** | Alliance of Galactic Travellers; maintained by [`agtdarkshadow04`](https://github.com/agtdarkshadow04) |
 | **Release date and approval** | The date of this version's section in `CHANGELOG.md`. A version is approved when the owner merges its release PR and creates the annotated tag `vX.Y.Z` (SPEC-1); the tag's GitHub Release is the record |
@@ -24,7 +24,7 @@ change an existing one.
   Where a SHOULD is not followed, record the reason in the app's `AGENTS.md`.
 - **Requirement IDs.** Rules carry IDs such as `API-3`. Cite them in commit messages, PR descriptions and
   reviews ("Implements CFG-4"), and when you record a deviation.
-- **Placeholders.** Every app has a slug in three forms (see [§2](#2-naming)):
+- **Placeholders.** Every app has a slug in three forms, plus a display name (see [§2](#2-naming)):
 
   | Placeholder | Form | Example (calendar) |
   | --- | --- | --- |
@@ -47,19 +47,19 @@ change an existing one.
 - **SPEC-1** The source of truth is the `agt-webapp-spec.md` file in the
   [`agtdarkshadow04/agt_webapp_specification`](https://github.com/agtdarkshadow04/agt_webapp_specification)
   repository. Each spec release is an annotated tag `vX.Y.Z` on its `main` branch, with an entry in that repository's
-  `CHANGELOG.md`. Released tags are never moved or deleted. While a version is still `Unreleased`, the maintainer
+  `CHANGELOG.md`. Released tags MUST NOT be moved or deleted. While a version is still `Unreleased`, the maintainer
   MAY tag release candidates `vX.Y.Z-rc.N` (N from 1) on `main`, so the reference implementation can build against
-  the version before it is released. A release candidate is never used on a live instance.
-- **SPEC-2** Every app keeps a **pinned copy** of the spec version it follows at `docs/agt-webapp-spec.md`,
-  byte-identical to `agt-webapp-spec.md` at that release tag. An app MAY pin a release candidate (SPEC-1) only
-  while it builds towards that version, and MUST pin the released tag before its own next release. The app's `AGENTS.md` names the version and the tag
-  (DOC-2). Never edit the copy: the app's differences go in its deviations table, and changes to the rules go to the
-  spec repository as a PR. Agents read the pinned copy, not the spec repository's `main`, so they follow the rules
-  the app has actually adopted.
-- **SPEC-3** Moving an app to a newer spec version is a PR of its own in the app's repository. It replaces the copy
-  with the file from the new tag and updates the version and tag in `AGENTS.md`. It then either implements the new
-  rules or lists each unimplemented one as a deviation marked "to fix". An app may lag behind the newest spec, but
-  its `AGENTS.md` always states which version it follows.
+  the version before it is released. A release candidate MUST NOT be used on a live instance.
+- **SPEC-2** Every app MUST keep a **pinned copy** of the spec version it follows at `docs/agt-webapp-spec.md`,
+  byte-identical to `agt-webapp-spec.md` at that release tag. An app MAY pin a release candidate (SPEC-1) only while it
+  builds towards that version, and MUST pin the released tag before its own next release. The app's `AGENTS.md` MUST
+  name the version and the tag (DOC-2). The copy MUST NOT be edited: the app's differences go in its deviations table,
+  and changes to the rules go to the spec repository as a PR. Agents read the pinned copy, not the spec repository's
+  `main`, so they follow the rules the app has actually adopted.
+- **SPEC-3** Moving an app to a newer spec version MUST be a PR of its own in the app's repository. It MUST replace
+  the copy with the file from the new tag and update the version and tag in `AGENTS.md`. It MUST then either
+  implement the new rules or list each unimplemented one as a deviation marked "to fix". An app MAY lag behind the
+  newest spec, but its `AGENTS.md` MUST always state which version it follows.
 - **SPEC-4** **Changing this spec.** Open a PR in the spec repository that changes only the spec, its `README.md` and
   `CHANGELOG.md`. Bump the spec version (separate from the apps' versions, which follow
   [§21](#21-versioning-and-releases)): major for a new or stricter MUST, minor for a new SHOULD/MAY or a new section,
@@ -109,7 +109,7 @@ change an existing one.
   | systemd unit | `agt-<app>.service` |
   | Backup file / manifest `format` | `agt-<app>-backup-<timestamp>.zip` / `agt-<app>-backup` |
 
-- **NAME-3** The CSRF header is the same for every app: `x-agt-request: 1` (see [SEC-5](#103-csrf-and-cors)).
+- **NAME-3** Every app MUST use the same CSRF header: `x-agt-request: 1` (see [SEC-5](#103-csrf-and-cors)).
 
 ### 2.1 App registry
 
@@ -133,7 +133,7 @@ Add a row (next free port) when you create an app.
 | Concern | Choice |
 | --- | --- |
 | Runtime | Node.js 26 LTS and npm 11.20 or newer within npm 11 (STACK-7), pinned with `"engines": { "node": ">=26.0.0 <27", "npm": ">=11.20.0 <12" }`; ESM only (`"type": "module"`) |
-| Language | TypeScript (`~7.0`), `strict`, `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch` |
+| Language | TypeScript (`~7.1`), `strict`, `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch` |
 | Server | Fastify 5 with `@fastify/type-provider-typebox` and `@sinclair/typebox` |
 | Server plugins | `@fastify/cookie`, `@fastify/rate-limit`, `@fastify/static`, `@fastify/multipart` (if uploads), `@fastify/swagger` |
 | API description | OpenAPI 3.1, generated from route schemas ([§6](#6-rest-api-and-openapi)) |
@@ -158,9 +158,9 @@ set `packageManager`, which only Corepack reads.
 - **STACK-2** The client MUST NOT use a router library or a global state library (Redux, Zustand, …).
   Use React state, context and URL query parameters. An app with more than one public page MAY add a second
   Vite entry instead of a router.
-- **STACK-3** Do not add a CSS framework (Tailwind, Bootstrap, …) or a component library. Use plain CSS with
-  the AGT design tokens ([§15](#15-visual-design-system)).
-- **STACK-4** Commit `package-lock.json`. Install with `npm ci`.
+- **STACK-3** Apps MUST NOT add a CSS framework (Tailwind, Bootstrap, …) or a component library. They MUST use plain
+  CSS with the AGT design tokens ([§15](#15-visual-design-system)).
+- **STACK-4** Apps MUST commit `package-lock.json` and install with `npm ci`.
 - **STACK-5** **Supported versions.** The versions in STACK-1 are the release lines this spec version requires;
   raising one is a major spec change. Within them, apps SHOULD only use versions that their maintainers still fix:
 
@@ -221,7 +221,8 @@ agt_<app_snake>/
 ├── server/
 │   ├── index.ts              # entry: load config, open DB, read env, listen, graceful shutdown
 │   ├── app.ts                # buildApp(context, options): plugins, headers, errors, public routes, static
-│   ├── adminRoutes.ts        # /api/admin/* (session + CSRF)
+│   ├── authentication.ts     # the one onRequest hook: Admin and member sessions, CSRF (AUTH-9, MEM-5)
+│   ├── adminRoutes.ts        # /api/admin/*
 │   ├── memberRoutes.ts       # (if members) /api/member/* and /api/admin/members (§9.4)
 │   ├── iam.ts                # (if AGT sign-in) IamClient (§9.5)
 │   ├── discord.ts            # (if Discord webhooks) DiscordClient and the outbox sender (§10.9)
@@ -236,7 +237,7 @@ agt_<app_snake>/
 │   ├── repository.ts         # all SQL lives here
 │   ├── http.ts               # HttpError, multipart helper
 │   ├── passwords.ts          # scrypt hashing, constant-time compare
-│   ├── session.ts            # cookie sessions, CSRF check
+│   ├── session.ts            # cookie sessions
 │   ├── dataWrite.ts          # withDataWrite(): the backup/restore write barrier (BAK-8, BAK-12)
 │   ├── logs.ts               # log store, server-log stream, retention job (§13)
 │   ├── audit.ts              # audit onResponse hook, IP hashing (§13)
@@ -264,30 +265,32 @@ agt_<app_snake>/
 
 ## 5. Server architecture
 
-- **SRV-1** `server/index.ts` is the only file that reads `process.env`, the filesystem location of the config
-  file, or calls `listen()`. It builds an `AppContext` and passes it to `buildApp()`.
+- **SRV-1** `server/index.ts` MUST be the only file that reads `process.env`, the filesystem location of the config
+  file, or calls `listen()`. It MUST build an `AppContext` and pass it to `buildApp()`.
 - **SRV-2** `buildApp(context, options)` in `server/app.ts` MUST return a fully configured Fastify instance
   without listening, so tests can use `inject()`. It takes `{ logger?, staticDir? }`.
-- **SRV-3** `AppContext` holds `config` (resolved, immutable), `db` (swappable on restore), the setup password
-  (or `null`) and `version` (from `package.json`). Routes read state only through the context.
+- **SRV-3** `AppContext` MUST hold at least `config` (resolved, immutable), `db` (swappable on restore), the setup
+  password (or `null`) and `version` (from `package.json`). Routes MUST read state only through the context.
 - **SRV-4** All SQL MUST live in `server/repository.ts` (split into `server/repository/*.ts` when it exceeds
   ~600 lines). Queries MUST be parameterized; never build SQL from user input. Routes call repository
   functions; they do not contain SQL.
-- **SRV-5** Errors: throw `HttpError(statusCode, code, message, fields?)`. One `setErrorHandler` maps every
-  error to the error body ([API-6](#62-request-and-response-conventions)). Unexpected errors are logged and
-  returned as `500 { error: "internal", message: "An unexpected server error occurred." }`, never with stack
+- **SRV-5** Errors: handlers MUST throw `HttpError(statusCode, code, message, fields?)`, and one `setErrorHandler`
+  MUST map every error to the error body ([API-6](#62-request-and-response-conventions)). Unexpected errors MUST be
+  logged and returned as `500 { error: "internal", message: "An unexpected server error occurred." }`, never with stack
   traces or internal messages.
 - **SRV-6** Logging uses pino as Fastify's logger, level from `server.logLevel`, and also feeds the server log
   ([§13](#13-logging)). MUST NOT log passwords, setup passwords, session tokens, cookies, HMAC keys, database
   passwords, raw client IP addresses or request bodies.
-- **SRV-7** Handle `SIGTERM` and `SIGINT`: `await app.close()`, close the database, exit 0.
-- **SRV-8** Refuse to start (exit 1, one clear log line) on an invalid config file, a database schema newer
-  than the app supports, a missing required secret, or an invalid setup password (AUTH-5).
-- **SRV-9** Static files: register `@fastify/static` on `dist/` with `index: false`. Serve `GET /` →
-  `index.html`, `GET /admin` → `admin.html`, redirect `/admin/` → `/admin`, and in apps with an embed
-  `GET /embed` → `embed.html` (EMB-1). Hashed files under `/assets/` get
-  `Cache-Control: public, max-age=31536000, immutable`; everything else gets `no-store`.
-- **SRV-10** Unknown routes return `404` with the error body, not an HTML page.
+- **SRV-7** The server MUST handle `SIGTERM` and `SIGINT`: `await app.close()`, close the database, exit 0.
+- **SRV-8** The server MUST refuse to start (exit 1, one clear log line) on an invalid config file, a database schema
+  newer than the app supports, a missing required secret, an invalid setup password (AUTH-5), a failed `listen()`,
+  and every other case a rule sends here: a failed restore (BAK-11), a superuser database role (DATA-11), a newer
+  control schema (BAK-12), an invalid Discord webhook URL (DSC-1) or an invalid embed origin (EMB-2).
+- **SRV-9** Static files: the server MUST register `@fastify/static` on `dist/` with `index: false` and serve `GET /` →
+  `index.html`, `GET /admin` → `admin.html`, redirect `/admin/` → `/admin`, and in apps with an embed `GET /embed` →
+  `embed.html` (EMB-1). Hashed files under `/assets/` MUST get `Cache-Control: public, max-age=31536000, immutable`;
+  everything else MUST get `no-store`.
+- **SRV-10** Unknown routes MUST return `404` with the error body, not an HTML page.
 - **SRV-11** `GET /api/health` MUST run a trivial database query and return `200 { "status": "ok" }`, or
   `200 { "status": "maintenance" }` without querying while its process is in the `restore` state (BAK-8, BAK-12). It is public, unauthenticated,
   not rate limited, and used by the Docker healthcheck.
@@ -296,12 +299,12 @@ agt_<app_snake>/
 
 ### 6.1 Paths and methods
 
-- **API-1** All API routes live under `/api/`. Public routes: `/api/<resources>`. Admin routes:
+- **API-1** All API routes MUST live under `/api/`. Public routes: `/api/<resources>`. Admin routes:
   `/api/admin/<resources>`. Member routes (apps with members, §9.4): `/api/member/<resources>`. Auth and setup:
   `/api/setup`, `/api/setup/status`, `/api/admin/login`, `/api/admin/logout`, `/api/admin/session`, and for members
   `/api/member/login`, `/api/member/iam/login`, `/api/member/logout`, `/api/member/session` and
-  `/api/member/password` (MEM-6, IAM-6). There is no version segment in the path (see API-12).
-- **API-2** Resources are plural kebab-case nouns. Use the standard verbs:
+  `/api/member/password` (MEM-6, IAM-6). Paths MUST NOT have a version segment (see API-12).
+- **API-2** Resources MUST be plural kebab-case nouns, with the standard verbs:
 
   | Operation | Method and path | Success |
   | --- | --- | --- |
@@ -314,17 +317,18 @@ agt_<app_snake>/
   | Action | `POST /api/admin/<resources>/{id}/<verb-or-field>` (e.g. `/status`) | `200` resource or result |
 
   `<resource>` is the singular camelCase name (`event`, `holiday`). `notices` are non-blocking validation
-  warnings; send `[]` when there are none.
+  warnings; the server MUST send `[]` when there are none.
 - **API-3** Public endpoints MUST return only public fields. Define a separate public response schema so
   Fastify's serializer strips everything else (status, submitter data, internal timestamps).
 
 ### 6.2 Request and response conventions
 
-- **API-4** JSON in and out (`application/json`), camelCase property names. File uploads use
+- **API-4** Requests and responses with a body MUST be JSON (`application/json`) with camelCase property names, except
+  file uploads and routes that return a file (images, backups, log exports). File uploads MUST use
   `multipart/form-data`, with structured data in a JSON-encoded field (e.g. `event`).
-- **API-5** IDs are lowercase RFC 9562 UUIDv4 strings ([DATA-6](#73-ids-times-and-files)). A malformed ID
-  returns `404`, not `400`.
-- **API-6** Every non-2xx response has this body:
+- **API-5** IDs MUST be lowercase RFC 9562 UUIDv4 strings ([DATA-6](#73-ids-times-and-files)). A malformed ID MUST
+  return `404`, not `400`.
+- **API-6** Every non-2xx response MUST have this body:
 
   ```json
   {
@@ -412,7 +416,7 @@ agt_<app_snake>/
   `description`, and the `FieldError` schema's `code` property every field code. Both schemas declare `params` as
   an optional object of string, number or boolean values.
 
-- **API-7** Timestamps in API payloads are ISO 8601 UTC strings ending in `Z`. Dates without a time are
+- **API-7** Timestamps in API payloads MUST be ISO 8601 UTC strings ending in `Z`. Dates without a time MUST be
   `YYYY-MM-DD`.
 - **API-8** Collections whose size is bounded by admin effort (events, holidays) MAY be returned as a plain
   array. Collections that can grow without bound (logs, submissions over time) MUST paginate with
@@ -425,7 +429,7 @@ agt_<app_snake>/
     since been deleted (e.g. by retention) still works: the next page starts after that position.
   - `limit` defaults to `50`. `nextCursor` is `null` on the last page. Filters are sent again with every page;
     the server does not store them in the cursor.
-- **API-9** The server never sets CORS headers and never answers preflight requests with permission
+- **API-9** The server MUST NOT set CORS headers or answer preflight requests with permission
   ([SEC-6](#103-csrf-and-cors)).
 
 ### 6.3 OpenAPI
@@ -438,10 +442,10 @@ agt_<app_snake>/
   to reject them with `400 invalid_request` instead. Either way the handler never sees an undeclared property.
   Semantic validation (cross-field rules, translated
   messages) still runs through the shared validators in `src/lib/validation.ts`, after the schema check.
-- **API-11** Register `@fastify/swagger` in `server/openapi.ts` **before** any route, with
+- **API-11** The server MUST register `@fastify/swagger` in `server/openapi.ts` **before** any route, with
   `openapi: { openapi: '3.1.0', info: { title: '<App Name> API', version: <package.json version> } }`.
-  Serve the generated document at `GET /api/openapi.json` (public, `hide: true` so it does not describe
-  itself). Every route sets:
+  It MUST serve the generated document at `GET /api/openapi.json` (public, `hide: true` so it does not describe
+  itself). Every route MUST set:
   - `operationId`: unique camelCase verb + noun (`listEvents`, `createAdminEvent`, `updateSettings`),
   - `tags`: `public`, `auth`, `admin`, or a resource name,
   - `summary`: one English sentence,
@@ -491,10 +495,10 @@ agt_<app_snake>/
 
 ### 7.1 Choosing the engine
 
-- **DATA-1** Each app supports **exactly one** database engine, chosen at design time and recorded in the app
-  registry, `AGENTS.md` and `README.md`. Do not add support for the other engine later; changing engines is a
+- **DATA-1** Each app MUST support **exactly one** database engine, chosen at design time and recorded in the app
+  registry, `AGENTS.md` and `README.md`. An app MUST NOT add support for the other engine later; changing engines is a
   major version with a documented migration path.
-- **DATA-2** Choose **SQLite** unless at least one of these is true, in which case choose **PostgreSQL**:
+- **DATA-2** An app MUST use **SQLite** unless at least one of these is true, in which case it MUST use **PostgreSQL**:
   - expected data (excluding uploaded files) larger than ~10 GB,
   - sustained concurrent writes from many users (more than a few writes per second), not only one admin
     plus moderated public submissions,
@@ -502,7 +506,7 @@ agt_<app_snake>/
   - the app needs Postgres-specific features (row-level locking under contention, `LISTEN/NOTIFY`, advanced
     full-text search, JSONB indexing).
 
-  Write the deciding reason in `AGENTS.md`.
+  The app MUST write the deciding reason in `AGENTS.md`.
 
   A SQLite app runs exactly one app process per data directory; its operation lock (BAK-8) exists only in that
   process. A Postgres app MUST implement the shared operation lock (BAK-12) even when it runs one process, so it can
@@ -512,40 +516,39 @@ agt_<app_snake>/
 
 ### 7.2 Migrations
 
-- **DATA-3** Schema changes are numbered plain-SQL files `server/migrations/NNNN_<description>.sql`, imported
-  as text (esbuild `--loader:.sql=text`) and appended to `MIGRATIONS` in `server/db.ts`. Never edit or
-  reorder a released migration; add a new one.
+- **DATA-3** Schema changes MUST be numbered plain-SQL files `server/migrations/NNNN_<description>.sql`, imported
+  as text (esbuild `--loader:.sql=text`) and appended to `MIGRATIONS` in `server/db.ts`. A released
+  migration MUST NOT be edited or reordered; a change MUST be a new one.
 - **DATA-4** Migrations run automatically at startup, each in its own transaction. A database whose schema
   version is newer than the app supports MUST make the app refuse to start (SRV-8). Restoring an older backup
   runs the pending migrations on it.
-- **DATA-5 (SQLite)** Record the version in `PRAGMA user_version`. On open set `journal_mode = WAL`,
-  `foreign_keys = ON` and `busy_timeout = 5000`. The database file lives in `storage.dataDir`.
-  Use `better-sqlite3`'s synchronous API and `db.transaction()`. Keep an `EXPECTED_TABLES` list used to check
-  restored databases.
-- **DATA-11 (PostgreSQL)** The PostgreSQL counterpart of DATA-5; until spec 5.1.0 it was also numbered DATA-5.
-  Record versions in a `schema_migrations (version integer primary key, name text not
-  null, applied_at timestamptz not null default now())` table. Run all startup migrations under the migration lock,
-  in the order BAK-12 gives (**Startup**), so concurrent starts are safe. Use a single `pg.Pool`. Wrap multi-statement writes in a
-  `withTransaction(pool, async (client) => …)` helper that always releases the client. Use
-  `timestamptz` for instants, `uuid` for IDs and `text` rather than `varchar(n)`. The app's own tables, sequences,
-  indexes and constraints live in the `public` schema and nowhere else (no functions, triggers, views or extensions;
-  BAK-3's allowlist rejects them); the log store uses `logs` (LOG-1) and the operation lock `control` (BAK-12).
-  The app connects as the role `agt_<app_snake>`, which MUST NOT be a superuser and owns only the app database and
-  its preview database; at startup the app refuses to start (SRV-8) if `SELECT rolsuper FROM pg_roles WHERE rolname
-  = current_user` is true.
+- **DATA-5 (SQLite)** Apps MUST record the version in `PRAGMA user_version` and, on open, set
+  `journal_mode = WAL`, `foreign_keys = ON` and `busy_timeout = 5000`. The database file MUST live in
+  `storage.dataDir`. Apps MUST use `better-sqlite3`'s synchronous API and `db.transaction()`, and keep an
+  `EXPECTED_TABLES` list used to check restored databases.
+- **DATA-11 (PostgreSQL)** The PostgreSQL counterpart of DATA-5; until spec 5.1.0 it was also numbered DATA-5. The app
+  MUST record versions in a `schema_migrations (version integer primary key, name text not null, applied_at timestamptz
+  not null default now())` table. It MUST run all startup migrations under the migration lock, in the order BAK-12 gives
+  (**Startup**), so concurrent starts are safe. It MUST use a single `pg.Pool` and wrap multi-statement writes in a
+  `withTransaction(pool, async (client) => …)` helper that always releases the client. It MUST use `timestamptz` for
+  instants, `uuid` for IDs and `text` rather than `varchar(n)`. The app's own tables, sequences, indexes and constraints
+  MUST live in the `public` schema and nowhere else (no functions, triggers, views or extensions; BAK-3's allowlist
+  rejects them); the log store uses `logs` (LOG-1) and the operation lock `control` (BAK-12). The app connects as the
+  role `agt_<app_snake>`, which MUST NOT be a superuser and owns only the app database and its preview database; at
+  startup the app refuses to start (SRV-8) if `SELECT rolsuper FROM pg_roles WHERE rolname = current_user` is true.
 
 ### 7.3 IDs, times and files
 
-- **DATA-6** New records get `crypto.randomUUID()` (UUIDv4), stored lowercase. Validate incoming IDs with a
-  shared `isUuidV4()`. Never use auto-increment integers as public IDs. Legacy IDs from imports MAY be kept
-  in a separate `legacy_id` column for redirects, but are never a key.
-- **DATA-7** Store instants in UTC (SQLite: ISO 8601 text with `Z`; Postgres: `timestamptz`). Convert to the
-  user's time zone only in the UI.
-- **DATA-8** Every table has `created_at` and `updated_at`, except pure join or log tables.
-- **DATA-9** Uploaded files are stored on disk under `storage.dataDir/<uploadsDir>` with server-generated
-  names `<uuid>.<ext>`, never in the database and never under the client-supplied name. The database stores
+- **DATA-6** New records MUST get `crypto.randomUUID()` (UUIDv4), stored lowercase. Incoming IDs MUST be validated with
+  a shared `isUuidV4()`. Auto-increment integers MUST NOT be used as public IDs. Legacy IDs from imports MAY be kept in
+  a separate `legacy_id` column for redirects, but MUST NOT be a key.
+- **DATA-7** Instants MUST be stored in UTC (SQLite: ISO 8601 text with `Z`; Postgres: `timestamptz`) and converted
+  to the user's time zone only in the UI.
+- **DATA-8** Every table MUST have `created_at` and `updated_at`, except pure join or log tables.
+- **DATA-9** Uploaded files MUST be stored on disk under `storage.dataDir/<uploadsDir>` with server-generated
+  names `<uuid>.<ext>`, never in the database and never under the client-supplied name. The database MUST store
   the ID, detected MIME type, size and SHA-256, plus the uploader and whether the upload is in use (UPL-1).
-- **DATA-10** All persistent state (database, log store, uploads, automatic backups) lives under one data directory:
+- **DATA-10** All persistent state (database, log store, uploads, automatic backups) MUST live under one data directory:
   `/app/data` in Docker (one named volume), `/var/lib/agt-<app>` for local installs. Postgres data lives in
   its own volume or cluster.
 
@@ -556,7 +559,7 @@ Admin, and members who upload, see what is stored and take it down, and it keeps
 data directory and in every backup.
 
 - **UPL-1** **What the app records.** Besides the ID, detected MIME type, size and SHA-256 (DATA-9), each upload row
-  stores:
+  MUST store:
   - `created_at` and `updated_at` (DATA-8);
   - who uploaded it: `uploader_type` (`admin`, `member` or `anonymous`, e.g. a moderated submission, §11) and, for a
     member, `uploaded_by`, the member's ID. When the member is deleted (MEM-7), `uploaded_by` becomes null and
@@ -566,11 +569,11 @@ data directory and in every backup.
 - **UPL-2** **Uses.** An upload is **used** while any content the app stores references it. Every version the app
   keeps and can show or bring back counts: revisions, drafts, content waiting for review, and deleted content that
   can still be restored.
-  - **Recording:** the app records each use in the database, for example in a join table
+  - **Recording:** the app MUST record each use in the database, for example in a join table
     `upload_uses (upload_id, target_type, target_id)`, or as a foreign key for a single cover image.
-  - **Same transaction:** the app updates the uses, and sets or clears `unused_since`, in the transaction of the content
-    write that changes them.
-  - **Found by the server:** uses found in content (e.g. image URLs in Markdown) are found by the server when it
+  - **Same transaction:** the app MUST update the uses, and set or clear `unused_since`, in the transaction of the
+    content write that changes them.
+  - **Found by the server:** uses found in content (e.g. image URLs in Markdown) MUST be found by the server when it
     saves, never taken from the client.
   - **Concurrent writes** (Postgres apps run writes in parallel, BAK-12): the uses reference the upload row by a
     foreign key, and a content write that adds a use updates that upload row (clearing `unused_since`), which locks
@@ -582,18 +585,19 @@ data directory and in every backup.
     upload deleted in the meantime gets `400 validation_failed` with field code `not_allowed` (SEC-9), never a `500`.
   - **Content types:** the app chooses its content types (`target_type`, e.g. `event`, `article`) and names them in
     the Images tab (UPL-4).
-- **UPL-3** **Unused uploads expire.** A background job runs at startup and then every hour (as LOG-15).
-  - **What it deletes:** every upload whose `unused_since` is more than **24 hours** ago. The 24 hours are fixed,
-    not a setting: they give a member time to finish the content an upload is for.
-  - **Order:** the row first, the file after the commit (BAK-8; Postgres: the BAK-12 write procedure, step 3).
-  - **Lock:** the job is a data write, declared when it is registered (BAK-8), so it waits during a backup and
+- **UPL-3** **Unused uploads expire.** A background job MUST run at startup and then every hour (as LOG-15).
+  - **What it deletes:** it MUST delete every upload whose `unused_since` is more than **24 hours** ago. The 24 hours
+    are fixed, not a setting: they give a member time to finish the content an upload is for.
+  - **Order:** it MUST delete the row first and the file after the commit (BAK-8; Postgres: the BAK-12 write procedure,
+    step 3).
+  - **Lock:** the job MUST be a data write, declared when it is registered (BAK-8), so it waits during a backup and
     pauses during a restore.
-  - **Log:** each run that deletes anything writes one `info` server log entry (source `uploads`, LOG-7) with the
+  - **Log:** each run that deletes anything MUST write one `info` server log entry (source `uploads`, LOG-7) with the
     count and the total bytes.
   - **Stray files:** a crash between a commit and a file delete leaves a file that no row names. The job MAY also
     delete files in `uploadsDir` that no row names and that are older than 24 hours (so a write in progress, which
     writes its file before its row, BAK-12, is never touched).
-- **UPL-4** **The Images tab.** The admin dashboard has an **Images** tab (UI-8), backed by:
+- **UPL-4** **The Images tab.** The admin dashboard MUST have an **Images** tab (UI-8), backed by these routes:
 
   | Route | Purpose |
   | --- | --- |
@@ -603,7 +607,7 @@ data directory and in every backup.
   | `DELETE /api/admin/images/{id}` | Deletes the upload, its uses and its file, whatever uses it; `204` |
   | `POST /api/admin/images/cleanup` | Deletes every upload that is unused at that moment, however recently; `200 { deleted, bytes }` |
 
-  **Response fields.** An image in an admin response has these fields:
+  **Response fields.** An image in an admin response MUST have these fields:
 
   | Field | Content |
   | --- | --- |
@@ -612,24 +616,24 @@ data directory and in every backup.
   | `useCount` | The number of uses |
   | `uses` | At most 20 uses, each `{ targetType, targetId, title, status?, url? }`; `url` is the content's page in the public UI, if it has one |
 
-  The Admin sees every upload and every use, whatever its visibility (SEC-9).
-  - **Previews elsewhere in the dashboard:** wherever the admin UI shows content with uploads (e.g. a moderation
-    queue, or a tab that reviews unpublished content), it maps each upload's URL to `GET /api/admin/images/{id}/file`
-    before rendering. The mapping runs on top of the SEC-12 `urlTransform`, never instead of it: e.g. the admin
-    wraps `markdownUrlTransform`, mapping upload URLs to `…/file` and passing every other URL through it unchanged.
-    The stored content is never changed.
-  - **The list:** the tab shows the summary above a list with an **Unused only** filter. Each entry shows:
+  The Admin MUST see every upload and every use, whatever its visibility (SEC-9).
+  - **Previews elsewhere in the dashboard:** wherever the admin UI shows content with uploads (e.g. a moderation queue,
+    or a tab that reviews unpublished content), it MUST map each upload's URL to `GET /api/admin/images/{id}/file`
+    before rendering. The mapping MUST run on top of the SEC-12 `urlTransform`, never instead of it: e.g. the admin
+    wraps `markdownUrlTransform`, mapping upload URLs to `…/file` and passing every other URL through it unchanged. The
+    stored content MUST NOT be changed.
+  - **The list:** the tab MUST show the summary above a list with an **Unused only** filter. Each entry MUST show:
     - the image, scaled by the browser from `…/file` with `loading="lazy"` and a translated text alternative that
       gives its type, size and time (A11Y-3); the server makes no thumbnails (STACK-1);
     - its type, size, upload time (I18N-5) and uploader;
     - its uses as links, or **Unused** with the time it expires (UPL-3).
-  - **Delete** asks first (A11Y-2). The confirmation says how many uses the image has and that the content will
+  - **Delete** MUST ask first (A11Y-2). The confirmation MUST say how many uses the image has and that the content will
     show a missing image.
-  - **Remove unused images** asks first. The confirmation gives the count and the bytes, and warns that images
+  - **Remove unused images** MUST ask first. The confirmation MUST give the count and the bytes, and warn that images
     uploaded in the last 24 hours for unfinished content are removed too.
-  - **Content keeps its text.** Deleting an upload never rewrites stored Markdown (SEC-12): the image fails to load
-    and shows the fallback. A structured reference (e.g. a cover image ID) is emptied in the same transaction. If
-    that changes a content row, the row's `version` changes as with any other change. The README says what a delete
+  - **Content keeps its text.** Deleting an upload MUST NOT rewrite stored Markdown (SEC-12): the image fails to load
+    and shows the fallback. A structured reference (e.g. a cover image ID) MUST be emptied in the same transaction. If
+    that changes a content row, the row's `version` changes as with any other change. The README MUST say what a delete
     does to each content type (DOC-1).
   - **Optional routes:** an app MAY add `POST /api/admin/images`, an upload by the Admin.
     It MAY also add `PUT /api/admin/images/{id}`, which replaces the file and keeps the ID and the uses:
@@ -637,7 +641,7 @@ data directory and in every backup.
     - a different extension renames the stored file;
     - the confirmation says that published content changes at once, without a new version of it.
 - **UPL-5** **Members' own images** (apps where members upload). While the dashboard setting
-  `uploads.membersManage` (default `true`, CFG-6) is on, members manage their own uploads:
+  `uploads.membersManage` (default `true`, CFG-6) is on, members MUST be able to manage their own uploads:
 
   | Route | Purpose |
   | --- | --- |
@@ -651,30 +655,30 @@ data directory and in every backup.
     members' content does not count. So a member can take their image out of their own articles, including the
     article's older revisions, which then show the fallback (UPL-4). Otherwise the answer is `409 image_in_use`, and
     only the Admin can delete the image. An unknown ID, someone else's upload or the Admin's answers `404 not_found`.
-  - **Off:** while the setting is off, both routes answer `403 member_images_closed`. Uploading is unaffected.
+  - **Off:** while the setting is off, both routes MUST answer `403 member_images_closed`. Uploading is unaffected.
   - **Public setting:** `GET /api/settings/public` returns `uploads: { membersManage }` (CFG-10).
   - **UI:** while the setting is on, the account menu (MEM-8) links to a **My images** page (e.g. `?page=images`,
     FE-4). The page has the list, the **Unused only** filter and **Delete** with a confirmation, as in the Images tab.
-- **UPL-6** **Audit.** Of the routes above, the hook audits the `DELETE` and `POST` routes (LOG-11). The `GET`
-  routes, the lists and `…/file` included, are not audited, apart from their 401, 403 and 429 answers, so previews
-  never fill the audit log. `details` name the upload ID, its detected type, its size and its use count, never file
-  contents (LOG-14); a clean-up's give the count and the bytes.
-- **UPL-7** **Backups and take-down.** Deleting an upload never changes existing backup archives, and restoring a
-  backup made before the delete brings the upload back. The README says so (DOC-1). It also says that removing a file
+- **UPL-6** **Audit.** Of the routes above, the hook MUST audit every non-GET route (`DELETE`, `POST`, and the optional
+  `PUT`; LOG-11). The `GET` routes, the lists and `…/file` included, MUST NOT be audited, apart from their 401, 403 and
+  429 answers, so previews never fill the audit log. `details` name the upload ID, its detected type, its size and its
+  use count, never file contents (LOG-14); a clean-up's give the count and the bytes.
+- **UPL-7** **Backups and take-down.** Deleting an upload MUST NOT change existing backup archives, and restoring a
+  backup made before the delete brings the upload back. The README MUST say so (DOC-1), and that removing a file
   for good (e.g. illegal content) means deleting the archives that contain it: downloaded backups and the pre-restore
-  backups under `backupsDir` (BAK-4). A restore keeps each upload's `unused_since` as the backup has it, so uploads
+  backups under `backupsDir` (BAK-4). A restore MUST keep each upload's `unused_since` as the backup has it, so uploads
   that were unused for more than 24 hours by then are deleted at the job's next run (UPL-3).
-- **UPL-8** **Upgrading.** The migration that adds the UPL-1 columns fills `uploader_type` from what the app knows
-  (an upload whose uploader is unknown becomes `admin`), and sets `unused_since` to the migration time for every
-  upload that is unused then, so nothing expires sooner than 24 hours after the upgrade. The app's upgrade notes (VER-9) say
-  that unused uploads are deleted 24 hours after the upgrade, and that an operator who wants to keep them backs up
+- **UPL-8** **Upgrading.** The migration that adds the UPL-1 columns MUST fill `uploader_type` from what the app knows
+  (an upload whose uploader is unknown becomes `admin`), and set `unused_since` to the migration time for every upload
+  that is unused then, so nothing expires sooner than 24 hours after the upgrade. The app's upgrade notes (VER-9) MUST
+  say that unused uploads are deleted 24 hours after the upgrade, and that an operator who wants to keep them backs up
   first.
 
 ## 8. Configuration
 
 ### 8.1 Sources
 
-- **CFG-1** Configuration comes from exactly three sources:
+- **CFG-1** Configuration MUST come from exactly these three sources:
 
   | Source | Contains | Location |
   | --- | --- | --- |
@@ -686,8 +690,8 @@ data directory and in every backup.
   shipped Dockerfile, unit and Compose file; an operator changes them only by editing those files, and every one of
   them is overridden by its `config.yaml` key where CFG-2 names one.
 
-- **CFG-2** Environment variables are this set plus app-specific secrets (see below). Everything else that is not
-  secret goes in `config.yaml` (CFG-1), never in an environment variable. The **Set by** column separates the
+- **CFG-2** Environment variables MUST be this set plus app-specific secrets (see below). Everything else that is not
+  secret MUST go in `config.yaml` (CFG-1), never in an environment variable. The **Set by** column separates the
   operator's `.env` from the variables the launcher or tooling sets.
 
   | Variable | Set by | Purpose |
@@ -704,16 +708,16 @@ data directory and in every backup.
   **App-specific secrets.** An app MAY add environment variables only for secrets the operator supplies (SEC-8;
   rare, because outbound requests are limited to the optional features of Principle 1). The standard app secrets are
   `AGT_<APP>_IAM_API_KEY`, the AGT IAM API key of apps with AGT sign-in (IAM-1), and the Discord webhook URLs of
-  apps with Discord webhooks (DSC-1). Name them `AGT_<APP>_<NAME>`, put them in `.env`, and list each
-  one in `.env.example` (DEP-4) and in the README's configuration reference, with what it is for.
+  apps with Discord webhooks (DSC-1). They MUST be named `AGT_<APP>_<NAME>`, put in `.env`, and each
+  listed in `.env.example` (DEP-4) and in the README's configuration reference, with what it is for.
 - **CFG-3** `config.yaml` is validated at startup against a TypeBox schema in `server/config.ts`. Every key is
   optional and has a default. Unknown keys and invalid values MUST stop the server with a message naming the
   key (e.g. `Invalid config.yaml: server.prot: Unexpected property`). A missing file means "all defaults" and
   logs a warning. The app MUST NOT write to `config.yaml`.
-- **CFG-4** `config.example.yaml` documents every key, commented out, with its default and a one-line
-  description, grouped as in the template below. It states that secrets go in `.env` and that the config file
+- **CFG-4** `config.example.yaml` MUST document every key, commented out, with its default and a one-line
+  description, grouped as in the template below. It MUST state that secrets go in `.env` and that the config file
   wins over the dashboard.
-- **CFG-5** Standard keys (use these names; add app-specific groups after `site`):
+- **CFG-5** Apps MUST use these standard key names, and add app-specific groups after `site`:
 
   ```yaml
   # Config-file-only keys
@@ -765,8 +769,8 @@ data directory and in every backup.
   # embed:                       # apps with an embed page (§10.11)
   #   allowedOrigins: []         # origins that may frame /embed, e.g. [https://*.example.org]; * = any (EMB-2)
   #
-  # Keys that can also be set in the dashboard (and iam.enabled, session.rememberMe*, discord.*.enabled and
-  # <list>.syncIntervalHours above)
+  # Keys that can also be set in the dashboard, except site.publicUrl (config file only); also iam.enabled,
+  # session.rememberMe*, discord.*.enabled and <list>.syncIntervalHours above
   # site:
   #   title: <App Name>
   #   supportUrl: https://www.nms-agt.com/support
@@ -818,20 +822,20 @@ data directory and in every backup.
   | `logs.*` | See LOG-16 | See LOG-16 |
 
   App-specific editable keys SHOULD declare their range in their schema the same way.
-- **CFG-7** The effective value of a setting is: **config file > dashboard > default**. Compute it in one
-  place (`settingStates()` / `setting()` in `server/context.ts`). Every state carries
+- **CFG-7** The effective value of a setting MUST be: **config file > dashboard > default**, computed in one
+  place (`settingStates()` / `setting()` in `server/context.ts`). Every state MUST carry
   `{ key, value, source: 'config' | 'dashboard' | 'default', locked, default, description }`.
 - **CFG-8** The server enforces precedence. `PUT /api/admin/settings` with `{ values: { key: value | null } }`
   rejects the whole request with `409 defined_in_config` (message: "`<key>` is defined in the configuration
   file and cannot be changed from the dashboard.") if any key is locked; `400 unknown_setting` for keys not in
   `EDITABLE_SETTINGS`; `400 invalid_setting` for schema failures. `null` resets to default. Any other code
   path that writes `settings` (restore, import, bulk update) MUST skip locked keys and report them.
-- **CFG-9** The Settings tab shows locked keys read-only with the label "Set in the configuration file".
-- **CFG-10** Settings the public UI needs are exposed through `GET /api/settings/public`, which returns only
-  non-sensitive values (title, support URL, feature flags, limits). Apps with AGT sign-in include
-  `iam: { signIn }`, plus `url` in apps that link to AGT IAM (IAM-1, IAM-10). Apps with Remember me include
-  `rememberMe: { enabled, days }` (MEM-11). Apps where members upload include `uploads: { membersManage }` (UPL-5).
-  Apps with `site.publicUrl` (CFG-5) MAY include it as `publicUrl` when it is set.
+- **CFG-9** The Settings tab MUST show locked keys read-only with the label "Set in the configuration file".
+- **CFG-10** Settings the public UI needs MUST be exposed through `GET /api/settings/public`, which MUST return only
+  non-sensitive values (title, support URL, feature flags, limits). Apps with AGT sign-in include `iam: { signIn }`,
+  plus `url` in apps that link to AGT IAM (IAM-1, IAM-10). Apps with Remember me include `rememberMe: { enabled, days }`
+  (MEM-11). Apps where members upload include `uploads: { membersManage }` (UPL-5). Apps with `site.publicUrl` (CFG-5)
+  MAY include it as `publicUrl` when it is set.
 
 ## 9. Authentication and first run
 
@@ -912,9 +916,9 @@ data directory and in every backup.
   request is HTTPS, which needs `trustProxy` behind a proxy). Only the SHA-256 of the token is stored, with
   an expiry of `session.ttlHours`. Expired sessions are rejected and purged (e.g. whenever a new session is
   created). A backup never contains sessions.
-- **AUTH-9** All `/api/admin/*` routes except `login` require a valid session (`401 unauthorized`
-  otherwise), enforced by one `onRequest` hook in `adminRoutes.ts`, not per route. In apps with members, the same
-  hook authenticates member routes (MEM-5).
+- **AUTH-9** All `/api/admin/*` routes except `login` require a valid session (`401 unauthorized` otherwise), enforced
+  by one `onRequest` hook in `server/authentication.ts`, not per route. In apps with members, the same hook
+  authenticates member routes (MEM-5).
 
 ### 9.4 Member accounts
 
@@ -1357,12 +1361,12 @@ recorded here first.
 ### 10.4 Rate limits
 
 - **SEC-7** Register `@fastify/rate-limit` with `global: false` and apply per-route limits, configurable in
-  `config.yaml`: login and password change (10 / 15 min; member sign-in, AGT sign-in and the member password
-  change each count separately with the same limits, MEM-6), setup (10 / 15 min), admin uploads (120 / 15 min),
-  every anonymous write (default 5 / 60 min, dashboard-editable), captcha challenges (60 / min). Rate-limit
-  responses use the error body with `429 rate_limited`. Limits are counted per client address: keep the plugin's
-  default key, `request.ip`, which honours `server.trustProxy` (SEC-4). Behind a proxy, a missing or wrong
-  `trustProxy` makes every client share the proxy's address and therefore one limit.
+  `config.yaml`: login and password change (10 / 15 min; member sign-in, AGT sign-in and the member password change each
+  count separately with the same limits, MEM-6), setup (10 / 15 min), admin uploads (120 / 15 min), every anonymous
+  write (default 5 / 60 min, dashboard-editable), captcha challenges (60 / min, fixed, not configurable). Rate-limit
+  responses use the error body with `429 rate_limited`. Limits are counted per client address: keep the plugin's default
+  key, `request.ip`, which honours `server.trustProxy` (SEC-4). Behind a proxy, a missing or wrong `trustProxy` makes
+  every client share the proxy's address and therefore one limit.
 
 ### 10.5 Secrets
 
@@ -2660,6 +2664,10 @@ Installation instructions assume Ubuntu 24.04 LTS or Debian 12/13. Both methods 
   # Apps with AGT sign-in only: the API key AGT IAM gave this installation's App ID
   # (README, AGT sign-in). Leave it out while AGT sign-in is off.
   # AGT_<APP>_IAM_API_KEY=
+
+  # Apps with Discord webhooks only: each webhook's URL (README, Discord; DSC-1).
+  # Leave them out while Discord is off.
+  # AGT_<APP>_DISCORD_<NAME>_WEBHOOK_URL=
   ```
 
 - **DEP-5** Upgrades (VER-13): read the CHANGELOG upgrade notes and download a backup, then
