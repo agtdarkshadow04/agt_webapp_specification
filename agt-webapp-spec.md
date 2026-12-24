@@ -1820,7 +1820,7 @@ allows. An app with an embed MUST follow all of this section.
   database; every check of `pg_locks` MUST include `database = (SELECT oid FROM pg_database WHERE datname =
   current_database())`.
 
-  - **Control connection.** Each process MUST open one dedicated `pg.Client` (not from the pool) at startup and keeps it
+  - **Control connection.** Each process MUST open one dedicated `pg.Client` (not from the pool) at startup and keep it
     open for the life of the process. The owner holds the locks it takes on it, so they survive the pool being closed
     and recreated during a restore (BAK-4). A follower MUST reconnect it if it drops.
   - **Control schema.** The `control` schema MUST have its own numbered migrations in
@@ -1895,13 +1895,13 @@ allows. An app with an embed MUST follow all of this section.
     recovery restore.
 
     If the control connection fails, the lease is gone: the process MUST abort every `/api/` request in progress
-    (`503 maintenance`, through an `AbortSignal` that handlers and file streams honour), pauses its jobs, and
-    answers new ones with `503` until it has reconnected and taken a new lease.
+    (`503 maintenance`, through an `AbortSignal` that handlers and file streams honour), pause its jobs, and
+    answer new ones with `503` until it has reconnected and taken a new lease.
   - **Every data write** (BAK-8: requests and background jobs, through `withDataWrite()`) MUST run inside the activity
-    lease, on one client from the pool, in this order: 1. `SET lock_timeout = '30s'`, then
-    `SELECT pg_advisory_lock_shared(0, hashtext('agt_<app_snake>_writes'))`. On a lock timeout (SQLSTATE `55P03`) return
-    `503 maintenance` with `Retry-After: 10` (a job retries later). 2. `BEGIN`, then
-    `SELECT state FROM control.operation WHERE id = 1`, and act on it:
+    lease, on one client from the pool, in this order:
+    1. `SET lock_timeout = '30s'`, then `SELECT pg_advisory_lock_shared(0, hashtext('agt_<app_snake>_writes'))`. On
+       a lock timeout (SQLSTATE `55P03`) return `503 maintenance` with `Retry-After: 10` (a job retries later).
+    2. `BEGIN`, then `SELECT state FROM control.operation WHERE id = 1`, and act on it:
        - `idle`: continue.
        - `backup`: a backup has started but its owner does not hold the write lock yet. Roll back, unlock, wait one
          second and go back to step 1, until the state is `idle` or 30 seconds have passed since the write started;
@@ -1934,8 +1934,8 @@ allows. An app with an embed MUST follow all of this section.
     On a timeout in step 3 or 4, set `state` back to what it was (`idle`, or `restore_failed` for a recovery
     restore) and return `409 conflict` ("The server is busy. Try again."). **Every** exit after step 1, including
     each `409` and every error, MUST release the locks this owner took, in reverse order, in a `finally`.
-  - **Finishing.** The owner MUST set `state` to `idle` and clears `pre_restore_backup` and the three recovery session
-    columns (or sets `state` to `restore_failed` and keeps them, BAK-11), then releases the write lock, the activity
+  - **Finishing.** The owner MUST set `state` to `idle` and clear `pre_restore_backup` and the three recovery session
+    columns (or set `state` to `restore_failed` and keep them, BAK-11), then release the write lock, the activity
     lock if it holds it, and the operation lock. Requests and writes waiting for a lock then read the state: on
     `idle` they proceed; on `restore_failed` they get `503 maintenance`.
   - **Owner connection loss.** The owner MUST listen for `error` and `end` on its control connection. Either one during
@@ -1945,7 +1945,7 @@ allows. An app with an embed MUST follow all of this section.
     `restore_failed` in that process and writes the BAK-11 marker. The owner MUST NOT continue an operation on a new
     connection.
   - **Following.** Every process MUST read `control.operation` at least once a second on its control connection (it MAY
-    also `LISTEN` for a `NOTIFY` from the owner) and sets its local state to match, which decides the `503 maintenance`
+    also `LISTEN` for a `NOTIFY` from the owner) and set its local state to match, which decides the `503 maintenance`
     answers of BAK-8 and the health status (SRV-11). A process MUST read it and set its local state **before** it starts
     listening or running jobs (**Startup**, step 6). After a restore, each process MUST close and recreate its `pg.Pool`
     before it serves `/api/` requests again, so no connection keeps state from the replaced schema. Polling only decides
@@ -1975,8 +1975,8 @@ allows. An app with an embed MUST follow all of this section.
   **Postgres preview.** A Postgres dump can only be checked by restoring it, so the preview MUST do that in the preview
   database `database.previewName` (default `agt_<app_snake>_preview`), which installation creates, owned by the app role
   (DEP-3, DEP-6). Previews MUST run one at a time, in these steps: take
-  `pg_try_advisory_lock(0, hashtext('agt_<app_snake>_preview'))` on a pool client, else `409 conflict`. 1.
-  **Allowlist.** Read the table of contents with `pg_restore --list`. Every entry MUST be one of these, or the
+  `pg_try_advisory_lock(0, hashtext('agt_<app_snake>_preview'))` on a pool client, else `409 conflict`.
+  1. **Allowlist.** Read the table of contents with `pg_restore --list`. Every entry MUST be one of these, or the
      archive is rejected with `422 archive_rejected` naming the first entry that is not:
 
      | Entry type | Allowed when |
@@ -2063,7 +2063,7 @@ allows. An app with an embed MUST follow all of this section.
   --clean --if-exists --single-transaction --no-owner --no-privileges --exit-on-error --use-list=<rollback list>` (BAK-4
   step 3), never with the incoming archive's list; both rename the uploads back. It then MUST run the step 5 health
   check again. If that passes, the restore request MUST return `500 internal` with the message "The restore failed and
-  was rolled back. Nothing was changed.", the lock returns to `idle`, and a server log `error` (source `backup`) MUST
+  was rolled back. Nothing was changed.", the lock MUST return to `idle`, and a server log `error` (source `backup`) MUST
   record the cause. Sessions MUST be ended only by a successful restore.
 - **BAK-11** **Failed rollback.** If the rollback itself fails, or the owner of a restore fails (BAK-12), the app
   MUST NOT serve the data:
@@ -2084,7 +2084,7 @@ allows. An app with an embed MUST follow all of this section.
   - **Recovery restore.** A `POST /api/admin/restore` or `POST /api/admin/snapshots/{name}/restore` from the recovery
     session while the state is `restore_failed` (Postgres: with the marker file present) is the only operation that
     starts from that state (BAK-8). Its preview (`action=preview`) works as usual. With `action=restore` it MUST move
-    `restore_failed` to `restore` (BAK-12 **Starting an operation**, step 2, with the recovery condition) and takes the
+    `restore_failed` to `restore` (BAK-12 **Starting an operation**, step 2, with the recovery condition) and take the
     locks like any restore, so normal traffic never resumes in between, and then MUST run BAK-4 with these differences:
     - Step 3 is skipped: the live data is the half-restored data, and the original pre-restore backup stays named in
       `pre_restore_backup` and the marker file.
