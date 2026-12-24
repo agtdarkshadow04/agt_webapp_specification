@@ -860,42 +860,43 @@ data directory and in every backup.
 
 ### 9.1 The admin account
 
-- **AUTH-1** There is exactly one admin account per instance, in an `admin` table constrained to one row
-  (`id INTEGER PRIMARY KEY CHECK (id = 1)` in SQLite; equivalent check in Postgres). The Admin always signs in with
-  its local password, never through AGT IAM. An app MAY add member accounts as §9.4 defines them; there are no
-  other users, and no self-registration. Public visitors are anonymous.
-- **AUTH-2** Passwords are hashed with Node's built-in scrypt: `N = 2^15, r = 8, p = 1`, 16-byte random salt,
-  64-byte key, input normalized with NFKC, stored as `scrypt$N$r$p$<salt b64>$<hash b64>`. Plaintext passwords
-  are never stored or logged. scrypt needs about `128 · r · (N + p + 2)` bytes, which for these parameters is
-  just over Node's default `maxmem` of 32 MiB, so a call without `maxmem` fails with
-  `ERR_CRYPTO_INVALID_SCRYPT_PARAMS`. Every scrypt call, hashing and verifying, MUST pass the fixed options
-  `{ N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }`; `maxmem` is never computed from a stored hash.
+- **AUTH-1** An instance MUST have exactly one admin account, in an `admin` table constrained to one row (`id INTEGER
+  PRIMARY KEY CHECK (id = 1)` in SQLite; equivalent check in Postgres). The Admin MUST always sign in with its local
+  password, never through AGT IAM. An app MAY add member accounts as §9.4 defines them; it MUST NOT have other users or
+  self-registration. Public visitors are anonymous.
+- **AUTH-2** Passwords MUST be hashed with Node's built-in scrypt: `N = 2^15, r = 8, p = 1`, 16-byte random salt,
+  64-byte key, input normalized with NFKC, stored as `scrypt$N$r$p$<salt b64>$<hash b64>`. Plaintext passwords MUST NOT
+  be stored or logged. scrypt needs about `128 · r · (N + p + 2)` bytes, which for these parameters is just over Node's
+  default `maxmem` of 32 MiB, so a call without `maxmem` fails with `ERR_CRYPTO_INVALID_SCRYPT_PARAMS`. Every scrypt
+  call, hashing and verifying, MUST pass the fixed options `{ N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }`;
+  `maxmem` is never computed from a stored hash.
 
   Verifying MUST first check the stored hash and reject it, **without calling scrypt**, unless all of these hold:
   - it has exactly six `$`-separated fields and the first is `scrypt`;
   - `N`, `r` and `p` are decimal integers without sign or leading zeros, and equal a supported parameter profile.
-    The only profile is `N = 32768, r = 8, p = 1`; list profiles in one constant in `server/passwords.ts`, and add a
-    new one only together with the code that rehashes on the next successful login;
+    The only profile is `N = 32768, r = 8, p = 1`; profiles MUST be listed in one constant in `server/passwords.ts`, and
+    a new one MUST be added only together with the code that rehashes on the next successful login;
   - the salt and the hash are standard base64 that decodes to exactly 16 and 64 bytes.
 
-  A stored hash that fails this check (corrupted, edited in the database, or from a crafted backup) can never
-  verify: login and the current-password check of AUTH-4 return the same `401 invalid_credentials` as a wrong
-  password, and the server log gets an `error` (source `auth`, "The stored admin password hash is malformed or uses
-  unsupported scrypt parameters."; never the hash itself). Recovery is AUTH-7.
-- **AUTH-3** Admin passwords MUST be 12–1024 characters. The admin username is trimmed of surrounding whitespace
+  A stored hash that fails this check (corrupted, edited in the database, or from a crafted backup) can never verify:
+  login and the current-password check of AUTH-4 MUST return the same `401 invalid_credentials` as a wrong password, and
+  the server log MUST get an `error` (source `auth`, "The stored admin password hash is malformed or uses unsupported
+  scrypt parameters."; never the hash itself). Recovery is AUTH-7.
+- **AUTH-3** Admin passwords MUST be 12–1024 characters. The admin username MUST be trimmed of surrounding whitespace
   and MUST then be 1–64 characters (`400 validation_failed` otherwise; lengths here and in AUTH-5 count Unicode code
-  points, as JSON Schema `maxLength` does); it is stored as entered after trimming (no case folding or other
-  normalization), so login compares the trimmed input with it exactly. Compare secrets (setup password,
-  usernames) with a constant-time function that does not return early when the lengths differ: compare the
-  SHA-256 digests of both values with `crypto.timingSafeEqual`, or pad both to the longer length, compare them,
-  and only then also compare the lengths (as the reference implementation's `secretsEqual()` does). On login, verify against a dummy hash when no admin exists, so timing does not
-  reveal whether setup has run. Return the same `401 invalid_credentials` for a wrong username or password.
-- **AUTH-4** Changing the password (`POST /api/admin/password`, requires the current password) ends every
-  session and starts a new one for the caller.
+  points, as JSON Schema `maxLength` does); it MUST be stored as entered after trimming (no case folding or other
+  normalization), so login compares the trimmed input with it exactly. Secrets (setup password, usernames) MUST be
+  compared with a constant-time function that does not return early when the lengths differ: compare the SHA-256 digests
+  of both values with `crypto.timingSafeEqual`, or pad both to the longer length, compare them, and only then also
+  compare the lengths (as the reference implementation's `secretsEqual()` does). On login, the server MUST verify
+  against a dummy hash when no admin exists, so timing does not reveal whether setup has run. It MUST return the same
+  `401 invalid_credentials` for a wrong username or password.
+- **AUTH-4** Changing the Admin's password (`POST /api/admin/password`, which requires the current password) MUST end
+  every Admin session and start a new one for the caller.
 
 ### 9.2 First-run setup
 
-- **AUTH-5** First run is protected by a setup password read from `AGT_<APP>_SETUP_PASSWORD` in `.env`.
+- **AUTH-5** First run MUST be protected by a setup password read from `AGT_<APP>_SETUP_PASSWORD` in `.env`.
   The flow MUST be:
   1. `GET /api/setup/status` → `{ adminExists, setupPasswordConfigured }`.
   2. While no admin exists, `/admin` shows the setup screen: setup password, admin username, new password,
@@ -913,9 +914,9 @@ data directory and in every backup.
   at most 1024 characters, measured as read from the environment, so it can be typed into a request that the schema
   below accepts. A longer value stops the server (SRV-8) with "AGT_<APP>_SETUP_PASSWORD is longer than 1024
   characters. Set a shorter value in .env and restart." An empty value still means "not set" (step 2). Once an admin
-  exists the value is not checked, only warned about (AUTH-6).
+  exists the value MUST NOT be checked, only warned about (AUTH-6).
 
-  Request size: the setup and login body schemas cap `setupPassword` and `password` at 1024 characters
+  Request size: the setup and login body schemas MUST cap `setupPassword` and `password` at 1024 characters
   (`maxLength`, matching AUTH-3) and `username` at 64. Fastify's `bodyLimit` for JSON requests SHOULD be at most
   2 MiB (`2 * 1024 * 1024`); multipart uploads are limited separately (SEC-9, BAK-1).
 - **AUTH-6** After setup the operator MUST be told to remove the variable, in all four places:
@@ -925,39 +926,41 @@ data directory and in every backup.
   - the admin dashboard, as a persistent warning banner while it is still set
     (`GET /api/admin/session` returns `setupPasswordStillSet`);
   - `README.md` and `.env.example`, in the First run section.
-- **AUTH-7** Recovery from a lost admin password is documented in Troubleshooting: restore a backup, or delete
-  the admin row and sessions with the database CLI, set the setup password and restart.
+- **AUTH-7** The README's Troubleshooting section MUST document recovery from a lost admin password: restore a backup,
+  or delete the admin row and sessions with the database CLI, set the setup password and restart.
 
 ### 9.3 Sessions
 
-- **AUTH-8** Sessions are opaque random tokens (32 bytes, base64url) in the cookie `agt_<app_snake>_session`
-  with `HttpOnly`, `SameSite=Strict`, `Path=/` and `Secure` per `session.secureCookie` (`auto` = when the
-  request is HTTPS, which needs `trustProxy` behind a proxy). Only the SHA-256 of the token is stored, with
-  an expiry of `session.ttlHours`. Expired sessions are rejected and purged (e.g. whenever a new session is
-  created). A backup never contains sessions.
-- **AUTH-9** All `/api/admin/*` routes except `login` require a valid session (`401 unauthorized` otherwise), enforced
-  by one `onRequest` hook in `server/authentication.ts`, not per route. In apps with members, the same hook
-  authenticates member routes (MEM-5).
+- **AUTH-8** Sessions MUST be opaque random tokens (32 bytes, base64url) in the cookie `agt_<app_snake>_session` with
+  `HttpOnly`, `SameSite=Strict`, `Path=/` and `Secure` per `session.secureCookie` (`auto` = when the request is HTTPS,
+  which needs `trustProxy` behind a proxy). Only the SHA-256 of the token MUST be stored, with an expiry of
+  `session.ttlHours`. Admin sessions are never remembered or renewed: each ends `session.ttlHours` after sign-in.
+  Expired sessions MUST be rejected and purged (e.g. whenever a new session is created). A backup MUST NOT contain
+  sessions.
+- **AUTH-9** All `/api/admin/*` routes except `login` MUST require a valid session (`401 unauthorized` otherwise),
+  enforced by one `onRequest` hook in `server/authentication.ts`, not per route. In apps with members, the same hook
+  MUST authenticate member routes (MEM-5).
 
 ### 9.4 Member accounts
 
 Member accounts are optional. An app without members skips this section and §9.5. An app with members MUST follow
 all of this section. Members sign in with a **local** account (a username and password the Admin creates), an **AGT**
-account ([§9.5](#95-agt-sign-in)), or either; the app chooses which, and its README says so. The Admin (AUTH-1) is
+account ([§9.5](#95-agt-sign-in)), or either; the app chooses which, and its README MUST say so. The Admin (AUTH-1) is
 never a member, and a member is never the Admin.
 
-- **MEM-1** **Members and roles.** Members live in one table (its name is the app's choice, e.g. `members`) with at
+- **MEM-1** **Members and roles.** Members MUST live in one table (its name is the app's choice, e.g. `members`) with at
   least: `id` (UUIDv4, DATA-6), `auth_source` (`local` or `agt_iam`), `username` (local members only), `password_hash`
   (local members only, AUTH-2), `role`, `is_active`, `created_at` and `updated_at`, plus the AGT columns of IAM-7 when
   the app has AGT sign-in. Roles are the app's own, an ordered list from least to most powerful (e.g. `Editor`,
-  `Moderator`), defined once in `src/lib/api.ts` with `roleAtLeast(role, minimum)`.
-  - The server authorizes every member route with `roleAtLeast()` and answers `403 forbidden` when the role is too
+  `Moderator`), and MUST be defined once in `src/lib/api.ts` with `roleAtLeast(role, minimum)`.
+  - The server MUST authorize every member route with `roleAtLeast()` and answer `403 forbidden` when the role is too
     low. Hiding a control in the UI is never access control.
-  - There is no self-registration: the Admin creates local members (MEM-7), and AGT members are created by their
+  - There MUST be no self-registration: the Admin creates local members (MEM-7), and AGT members are created by their
     first authorized sign-in (IAM-7).
-- **MEM-2** **Security levels** (optional). An app that restricts what members read by AGT security level gives
-  every member a `security_level`, an integer 0–5. A member at level *N* reads content whose level is at most *N*;
-  visitors read at level 0. The levels have these names, translated in every locale (I18N-3):
+- **MEM-2** **Security levels** (optional). An app that restricts what members read by AGT security level MUST give
+  every member a `security_level`, an integer 0–5. A member at level *N* MUST be able to read content whose level is at
+  most *N*, and nothing above it; visitors read at level 0. The levels MUST have these names, translated in every locale
+  (I18N-3):
 
   | Level | Name |
   | --- | --- |
@@ -969,30 +972,31 @@ never a member, and a member is never the Admin.
   | 5 | SCC Restricted |
 
   The Admin sets a local member's level (default 0). An AGT member's level comes from AGT IAM at every sign-in
-  (IAM-7), and the Admin cannot change it. A changed level ends the member's other sessions (MEM-7). Apps without
-  security levels never read or store them.
-- **MEM-3** **Local credentials.** A local username matches `^[a-z0-9_.-]{3,64}$` and is unique (`400
-  validation_failed` with field code `duplicate` otherwise). Sign-in trims the entered username and lowercases it,
-  then compares it with the stored one. An app that stores members' email addresses (unique, compared ignoring
-  case) MAY also accept the email address in the username field. Local members' passwords follow AUTH-2 (hashing and the stored-hash check)
-  and AUTH-3 (12–1024 characters). A wrong username, a wrong password, a deactivated member and an AGT member
-  signing in with the local form all get the same `401 invalid_credentials`, and the server verifies against a dummy
-  hash whenever there is no local hash to check, so timing does not tell them apart (AUTH-3).
-- **MEM-4** **Sessions.** Member sessions follow AUTH-8, with their own cookie `agt_<app_snake>_member_session`
+  (IAM-7), and the Admin MUST NOT be able to change it. A level the Admin changes ends all of the member's sessions
+  (MEM-7); a level AGT IAM changes at sign-in ends the member's other sessions (IAM-7). Apps without security levels
+  MUST NOT read or store them.
+- **MEM-3** **Local credentials.** A local username MUST match `^[a-z0-9_.-]{3,64}$` and be unique (`400
+  validation_failed` with field code `duplicate` otherwise). Sign-in MUST trim the entered username and lowercase it,
+  then compare it with the stored one. An app that stores members' email addresses (unique, compared ignoring case) MAY
+  also accept the email address in the username field. Local members' passwords MUST follow AUTH-2 (hashing and the
+  stored-hash check) and AUTH-3 (12–1024 characters). A wrong username, a wrong password, a deactivated member and an
+  AGT member signing in with the local form MUST all get the same `401 invalid_credentials`, and the server MUST verify
+  against a dummy hash whenever there is no local hash to check, so timing does not tell them apart (AUTH-3).
+- **MEM-4** **Sessions.** Member sessions MUST follow AUTH-8, with their own cookie `agt_<app_snake>_member_session`
   (same attributes as the Admin cookie) and their own table (`member_sessions`), holding only the SHA-256 of each
   token, the member's ID, the expiry (`session.ttlHours`; for AGT members also IAM-7) and, in apps with Remember
-  me, whether the session is remembered (`remembered`, MEM-11). A deactivated member's sessions are refused.
-- **MEM-5** **Separation.** The one `onRequest` hook of AUTH-9 also authenticates members. Each route in the route
-  table declares `auth: 'none' | 'admin' | 'member' | 'viewer'`:
-  - `auth: 'admin'` routes read only the Admin cookie, and `auth: 'member'` routes only the member cookie. One never
-    grants the other, and a request carrying both is judged by the route's mode alone.
+  me, whether the session is remembered (`remembered`, MEM-11). A deactivated member's sessions MUST be refused.
+- **MEM-5** **Separation.** The one `onRequest` hook of AUTH-9 MUST also authenticate members. Each route in the
+  route table MUST declare `auth: 'none' | 'admin' | 'member' | 'viewer'`:
+  - `auth: 'admin'` routes MUST read only the Admin cookie, and `auth: 'member'` routes only the member cookie. One
+    MUST NOT grant the other, and a request carrying both is judged by the route's mode alone.
   - `auth: 'viewer'` is for reads that anyone may make but that show a signed-in member more, such as the route
-    that serves uploads (SEC-9). It reads the member cookie if one is sent and sets `request.member`; without a
-    valid member session it answers as to a visitor, never `401`. It never reads the Admin cookie. Only `GET`
-    routes use it.
-  - A member route without a valid member session answers `401 unauthorized`. No bearer token is accepted anywhere.
-  - Handlers read `request.admin` or `request.member` and never inspect cookies.
-- **MEM-6** **Member routes.** Member routes live under `/api/member/` (API-1):
+    that serves uploads (SEC-9). It MUST read the member cookie if one is sent and set `request.member`; without a
+    valid member session it MUST answer as to a visitor, never `401`. It MUST NOT read the Admin cookie. It MUST be
+    used only on `GET` routes.
+  - A member route without a valid member session MUST answer `401 unauthorized`. Routes MUST NOT accept a bearer token.
+  - Handlers MUST read `request.admin` or `request.member` and never inspect cookies.
+- **MEM-6** **Member routes.** Member routes MUST live under `/api/member/` (API-1):
 
   | Route | Purpose |
   | --- | --- |
@@ -1001,12 +1005,12 @@ never a member, and a member is never the Admin.
   | `GET /api/member/session` | The signed-in member |
   | `POST /api/member/password` | `{ currentPassword, password }`: a local member changes their own password, which ends their other sessions; `200` the member. Required when the app has local members. An AGT member gets `409 managed_by_iam` |
 
-  A member in a response has at least `{ id, username, role, authSource }` (`authSource` is `local` or `agt_iam`;
-  an AGT member's `username` is their Traveller Name), plus `securityLevel` in apps with security levels (MEM-2).
-  Every non-GET member route, sign-in included, needs `x-agt-request: 1` (SEC-5). The sign-in and password routes
-  are rate limited with `rateLimits.login`, each route with its own counter (SEC-7). A sign-in that only creates a
+  A member in a response MUST have at least `{ id, username, role, authSource }` (`authSource` is `local` or `agt_iam`;
+  an AGT member's `username` is their Traveller Name), plus `securityLevel` in apps with security levels (MEM-2). Every
+  non-GET member route, sign-in included, MUST require `x-agt-request: 1` (SEC-5). The sign-in and password routes MUST
+  be rate limited with `rateLimits.login`, each route with its own counter (SEC-7). A sign-in that only creates a
   session is not a data write; one that also changes member data (e.g. a last-sign-in time, or IAM-6) is (BAK-8).
-- **MEM-7** **The Members tab.** The admin dashboard has a **Members** tab (UI-8), backed by:
+- **MEM-7** **The Members tab.** The admin dashboard MUST have a **Members** tab (UI-8), backed by these routes:
 
   | Route | Purpose |
   | --- | --- |
@@ -1016,23 +1020,23 @@ never a member, and a member is never the Admin.
   | `POST /api/admin/members/{id}/password` | `{ password }`: sets a local member's password; `200` the member |
   | `DELETE /api/admin/members/{id}` | Deletes the member and their sessions; `204` |
 
-  Admin responses add `isActive`, `createdAt` and `updatedAt`, and for AGT members `agtTravellerId` and
-  `iamPermission` (IAM-7). An app MAY add fields (e.g. a display name). **Ending access (AUTH-4):** setting a
-  password, deactivating a member, and changing their role or security level delete all of that member's sessions
-  in the same transaction; deleting a member deletes them too. The app decides what happens to content a deleted
-  member created, and its README says so. An app MAY add `POST /api/admin/members/{id}/logout`, which signs a
+  Admin responses MUST add `isActive`, `createdAt` and `updatedAt`, and for AGT members `agtTravellerId` and
+  `iamPermission` (IAM-7). An app MAY add fields (e.g. a display name). **Ending access:** setting a
+  password, deactivating a member, and changing their role or security level MUST delete all of that member's
+  sessions in the same transaction; deleting a member MUST delete them too. The app decides what happens to content a
+  deleted member created, and its README MUST say so. An app MAY add `POST /api/admin/members/{id}/logout`, which signs a
   member out without deactivating them (MEM-11).
-- **MEM-8** **Member UI.** The public UI has a sign-in page (a deep link such as `?page=login`, FE-4) and, while a
+- **MEM-8** **Member UI.** The public UI MUST have a sign-in page (a deep link such as `?page=login`, FE-4) and, while a
   member is signed in, the account button in the header (UI-17) that shows the username and role and offers **Sign
   out**, **Sign out on all devices** in apps with Remember me (MEM-11), **My images** in apps where members upload
-  (UPL-5), and, for local members, **Change password**. Every member string is translated (I18N-3), and every member
-  error code has a string (I18N-6).
-- **MEM-9** **Backups.** The member table is data: it is backed up and restored with the database, password hashes
-  included (the README warns about this, BAK-2). Member sessions are handled exactly like `sessions`: never in a
+  (UPL-5), and, for local members, **Change password**. Every member string MUST be translated (I18N-3), and every member
+  error code MUST have a string (I18N-6).
+- **MEM-9** **Backups.** The member table is data: it MUST be backed up and restored with the database, password hashes
+  included (the README warns about this, BAK-2). Member sessions MUST be handled exactly like `sessions`: never in a
   backup (BAK-2) and emptied by every restore (BAK-4 step 6.1), so a restore signs every member out.
-- **MEM-10** **OpenAPI and logs.** Declare a third security scheme,
+- **MEM-10** **OpenAPI and logs.** The OpenAPI document MUST declare a third security scheme,
   `memberSessionCookie: { type: 'apiKey', in: 'cookie', name: 'agt_<app_snake>_member_session' }`, and use it as
-  API-11's table shows. The audit log records member requests with `actor_type: member` and the username as
+  API-11's table shows. The audit log MUST record member requests with `actor_type: member` and the username as
   `actor` (LOG-10), and member 401 and 403 responses like admin ones (LOG-11).
 - **MEM-11** **Remember me** (optional). An app with members MAY let members choose to stay signed in on a device.
   An app that offers it MUST follow all of this rule.
@@ -1040,13 +1044,14 @@ never a member, and a member is never the Admin.
     dashboard settings (CFG-6) that `config.yaml` may also set (CFG-5, CFG-7). `GET /api/settings/public` returns
     `rememberMe: { enabled, days }` (CFG-10).
   - **Sign-in:** `POST /api/member/login` (MEM-6) and `POST /api/member/iam/login` (IAM-6) accept an optional
-    `rememberMe` (boolean, default `false`). While `session.rememberMe` is off, the server treats it as `false`.
-    The Admin's sign-in has no such field: Admin sessions are never remembered (AUTH-8).
-  - **Sign-in page:** while `session.rememberMe` is on, a checkbox **Keep me signed in on this device** sits below
-    the form, for local and AGT accounts alike (IAM-10). It is unchecked whenever the page opens, its choice is not
-    kept between visits, and its help text says not to use it on a shared device.
-  - **Sessions:** a remembered session's row says so (`remembered`, MEM-4), and its cookie's `Max-Age` matches its
-    expiry (AUTH-8). A session without the box ticked behaves as MEM-4 says.
+    `rememberMe` (boolean, default `false`). While `session.rememberMe` is off, the server MUST treat it as `false`.
+    The Admin's sign-in MUST NOT have such a field: Admin sessions are never remembered (AUTH-8).
+  - **Sign-in page:** while `session.rememberMe` is on, a checkbox **Keep me signed in on this device** MUST sit below
+    the form, for local and AGT accounts alike (IAM-10). It MUST be unchecked whenever the page opens, its choice MUST
+    NOT be kept between visits, and its help text MUST say not to use it on a shared device.
+  - **Sessions:** a remembered session's row MUST say so (`remembered`, MEM-4), and its cookie's `Max-Age` MUST match
+    its expiry (AUTH-8). A session without the box ticked behaves as MEM-4 says. Expiry and renewal MUST follow this
+    table:
 
     | | Local members | AGT members |
     | --- | --- | --- |
@@ -1056,7 +1061,7 @@ never a member, and a member is never the Admin.
 
     So ticking the box never shortens a session, even when `session.ttlHours` is longer than `rememberMeDays`.
     Renewing writes only the session row, so it is not a data write (BAK-8).
-  - **Turning it down:** these apply whenever the **effective** value (CFG-7) changes, whether the Admin saves a
+  - **Turning it down:** these MUST apply whenever the **effective** value (CFG-7) changes, whether the Admin saves a
     value, resets the key with `null` (CFG-8), or `config.yaml` sets it. A dashboard change applies them in the
     same write; at startup the server applies them for the effective values, which covers `config.yaml`. They
     override the never-shorter rule above.
@@ -1068,32 +1073,32 @@ never a member, and a member is never the Admin.
         sign in again.
     - When `session.rememberMeDays` becomes lower, every remembered session's expiry becomes at most the new number
       of days from now.
-  - **Ending sessions:** every change that ends access (MEM-7, AUTH-4) and turning `iam.enabled` off (IAM-8) end
-    remembered sessions like any other. A member's own password change (MEM-6) keeps the current session, still
-    remembered if it was.
-  - **Sign out on all devices** (MUST): `POST /api/member/logout` with the body `{ "allDevices": true }` deletes
-    every session of the member, the current one included, clears the cookie and answers `204`. Without the body
+  - **Ending sessions:** every change that ends access (MEM-7) and turning `iam.enabled` off (IAM-8) MUST end remembered
+    sessions like any other. A member's own password change (MEM-6) MUST keep the current session, still remembered if
+    it was.
+  - **Sign out on all devices** (MUST): `POST /api/member/logout` with the body `{ "allDevices": true }` MUST delete
+    every session of the member, the current one included, clear the cookie and answer `204`. Without the body
     it ends only the current session, as today. It is a member write (API-11) that writes only session rows, so it
-    is not a data write (BAK-8). The account menu (MEM-8) offers **Sign out on all devices** for local and AGT
+    is not a data write (BAK-8). The account menu (MEM-8) MUST offer **Sign out on all devices** for local and AGT
     members alike, behind a confirmation (A11Y-2). It is required because an AGT member has no other way to end
     their sessions: they cannot change their password in the app, and a change in AGT IAM ends no app session. An
     app without Remember me MAY offer it too.
-  - **The Admin** (MAY): `POST /api/admin/members/{id}/logout` deletes every session of the member without
+  - **The Admin** (MAY): `POST /api/admin/members/{id}/logout` MUST delete every session of the member without
     deactivating them; `204`, or `404 not_found` for an unknown member. It is an admin write (API-11) and not a
-    data write (BAK-8). The Members tab (MEM-7) offers it as **Sign out**, behind a confirmation, for AGT members
+    data write (BAK-8). The Members tab (MEM-7) MUST offer it as **Sign out**, behind a confirmation, for AGT members
     too (IAM-8).
-  - **AGT members' trade-off:** the app never calls AGT IAM for an existing session, because IAM-9 leaves it no token
-    or password to do so. A traveller whose access is removed or lowered in AGT IAM therefore keeps the access they
-    had until their remembered session ends, at most the longer of `rememberMeDays` and `session.ttlHours` after their
-    last sign-in. IAM-8 still applies: turning `iam.enabled` off deletes their sessions, and while AGT sign-in is
-    unavailable they are refused.
+  - **AGT members' trade-off:** the app MUST NOT call AGT IAM for an existing session, because IAM-9 leaves it no token
+    or password to do so. A traveller whose access is removed or lowered in AGT IAM therefore keeps the access they had
+    until their remembered session ends, at most the longer of `rememberMeDays` and `session.ttlHours` after their last
+    sign-in. IAM-8 still applies: turning `iam.enabled` off deletes their sessions, and while AGT sign-in is unavailable
+    they are refused.
   - **Logging:** the sign-in's audit `details` MAY add that Remember me was chosen, and a sign-out on all devices
-    says so (LOG-14). Tokens and expiries are never logged.
-  - **README:** the **Members** section (DOC-1) describes Remember me, its two settings, **Sign out on all
+    says so (LOG-14). Tokens and expiries MUST NOT be logged.
+  - **README:** the **Members** section (DOC-1) MUST describe Remember me, its two settings, **Sign out on all
     devices**, and, in apps with AGT sign-in, the trade-off above (IAM-12).
-  - **Translations:** the checkbox, its help text, the sign-out action and its confirmation have strings in every
+  - **Translations:** the checkbox, its help text, the sign-out action and its confirmation MUST have strings in every
     locale (I18N-3).
-  - **Tests:**
+  - **Tests:** the app MUST have these tests.
     - **Server:**
       - with the setting off, `rememberMe: true` gives a normal session;
       - with it on, a remembered session gets the long expiry and the matching cookie;
@@ -1124,35 +1129,35 @@ one AGT IAM endpoint the apps use: AGT IAM's own documentation is not published,
 recorded here first.
 
 - **IAM-1** **Configuration.**
-  - `iam.enabled` is a dashboard setting (CFG-6), default `false`.
-  - `iam.baseUrl`, `iam.appId`, `iam.timeoutSeconds`, `iam.defaultRole` and `iam.roleMap` are set only in
+  - `iam.enabled` MUST be a dashboard setting (CFG-6), default `false`.
+  - `iam.baseUrl`, `iam.appId`, `iam.timeoutSeconds`, `iam.defaultRole` and `iam.roleMap` MUST be set only in
     `config.yaml` (CFG-5), because they decide where credentials go and what they grant.
-  - The App ID's API key is the secret `AGT_<APP>_IAM_API_KEY` in `.env` (CFG-2, SEC-8), never a config key.
+  - The App ID's API key MUST be the secret `AGT_<APP>_IAM_API_KEY` in `.env` (CFG-2, SEC-8), never a config key.
   - The IAM prompts' variable names (`AGT_IAM_API_URL`, `AGT_IAM_APP_ID`, `AGT_IAM_API_KEY`, `AGT_IAM_BASE_URL`,
-    `AGT_APP_ID`, `AGT_APP_API_KEY`, `APP_SESSION_SECRET`) are never used.
+    `AGT_APP_ID`, `AGT_APP_API_KEY`, `APP_SESSION_SECRET`) MUST NOT be used.
 
   AGT sign-in is **available** while `iam.enabled` is on and `iam.baseUrl`, `iam.appId` and the API key are all set.
-  - While it is on but something is missing, the server logs one `warn` at startup (source `config`) naming each
+  - While it is on but something is missing, the server MUST log one `warn` at startup (source `config`) naming each
     missing item (`iam.baseUrl`, `iam.appId`, `AGT_<APP>_IAM_API_KEY`), never a value.
-  - The Admin's API returns AGT sign-in's status, `{ enabled, available, missing }`, where `missing` lists
+  - The Admin's API MUST return AGT sign-in's status, `{ enabled, available, missing }`, where `missing` lists
     `baseUrl`, `appId` or `apiKey`. It goes in one of two places:
     - as an `iam` field of the `GET` and `PUT /api/admin/settings` responses, when those are an object;
     - from `GET /api/admin/iam` (an admin read, API-11), when adding a field to those responses would change their
       shape, for example because they are a plain array (a breaking change, VER-3).
-  - `GET /api/settings/public` returns `iam: { signIn }`, which is true while AGT sign-in is available (CFG-10).
-    An app with local members adds `localSignIn`, which is false only while local sign-in is off (IAM-13).
-    An app that links to AGT IAM (IAM-10) adds `url`, which is `iam.baseUrl` while `signIn` is true and absent
+  - `GET /api/settings/public` MUST return `iam: { signIn }`, which is true while AGT sign-in is available (CFG-10).
+    An app with local members MUST add `localSignIn`, which is false only while local sign-in is off (IAM-13).
+    An app that links to AGT IAM (IAM-10) MUST add `url`, which is `iam.baseUrl` while `signIn` is true and absent
     otherwise. It is the address of a public service, not a secret.
-  - The Settings tab shows the toggle (read-only when `config.yaml` sets it, CFG-9) and what is still missing, by
+  - The Settings tab MUST show the toggle (read-only when `config.yaml` sets it, CFG-9) and what is still missing, by
     the names above.
-- **IAM-2** **The IAM client.** `server/iam.ts` exports `IamClient`, the only code besides the other clients of SEC-14
-  that makes an outbound request, built from the `AppContext` so tests can point it at a fake AGT IAM (IAM-11).
-  - It uses Node's built-in `fetch`, so there is no new dependency (STACK-1).
-  - `iam.baseUrl` MUST be `https://`. `http://` is accepted only for a loopback host (`localhost`, `127.0.0.0/8`,
-    `::1`), for tests. A URL with credentials, a query or a fragment is refused at startup (CFG-3).
-  - Every request uses `redirect: 'error'` and `AbortSignal.timeout(iam.timeoutSeconds * 1000)`, reads at most
-    64 KiB of the answer, and is never retried.
-- **IAM-3** **The request.** One request per sign-in attempt:
+- **IAM-2** **The IAM client.** `server/iam.ts` MUST export `IamClient`, the only code besides the other clients of
+  SEC-14 that makes an outbound request, built from the `AppContext` so tests can point it at a fake AGT IAM (IAM-11).
+  - It MUST use Node's built-in `fetch`, so there is no new dependency (STACK-1).
+  - `iam.baseUrl` MUST be `https://`. `http://` MAY be used only for a loopback host (`localhost`, `127.0.0.0/8`,
+    `::1`), for tests. A URL with credentials, a query or a fragment MUST be refused at startup (CFG-3).
+  - Every request MUST use `redirect: 'error'` and `AbortSignal.timeout(iam.timeoutSeconds * 1000)`, read at most
+    64 KiB of the answer, and never be retried.
+- **IAM-3** **The request.** The app MUST send exactly one request per sign-in attempt:
 
   ```http
   POST <iam.baseUrl>/api/v1/auth/verify
@@ -1163,11 +1168,11 @@ recorded here first.
   { "identifier": "<Traveller Name>", "password": "<password>", "appId": "<iam.appId>" }
   ```
 
-  - The key goes in `x-api-key`, never in `Authorization` (AGT IAM accepts both; the apps use one).
-  - `identifier` and `password` are the traveller's input, unchanged and untrimmed (IAM-6).
-  - `appId` is always `iam.appId`, never a value from the request.
+  - The key MUST go in `x-api-key`, never in `Authorization` (AGT IAM accepts both; the apps use one).
+  - `identifier` and `password` MUST be the traveller's input, unchanged and untrimmed (IAM-6).
+  - `appId` MUST always be `iam.appId`, never a value from the request.
   - AGT IAM compares the Traveller Name ignoring case and refuses email addresses.
-- **IAM-4** **The `200` answer.** The app reads only these fields and ignores everything else:
+- **IAM-4** **The `200` answer.** The app MUST read only these fields and ignore everything else:
 
   | Field | Rule |
   | --- | --- |
@@ -1181,8 +1186,8 @@ recorded here first.
   | `metadata.expiresIn` | Read the leading integer and its unit (`s`, `m`, `h` or `d`; none means seconds), so `"86400s (24h)"` is 86400 seconds. A number is seconds. A value that cannot be read is ignored |
 
   Ignored: `token`, `traveller.agtStatus`, every other `traveller` field, `applicationAuthorization.accessNotes`,
-  the duplicate `metadata.expiresin`, `metadata.issuer`, `metadata.timestamp` and `censusSession`. Register AGT
-  apps in AGT IAM **without** the `census:update` capability, so IAM sends no `censusSession`. If one arrives
+  the duplicate `metadata.expiresin`, `metadata.issuer`, `metadata.timestamp` and `censusSession`. AGT apps MUST be
+  registered in AGT IAM **without** the `census:update` capability, so IAM sends no `censusSession`. If one arrives
   anyway, the app MUST NOT store, log or return it or its `censusToken`. An answer from the AGT IAM sandbox, with
   personal values replaced:
 
@@ -1220,7 +1225,7 @@ recorded here first.
   }
   ```
 
-- **IAM-5** **Error answers.** From any other answer the app reads only the `error` field, and only when it is an
+- **IAM-5** **Error answers.** From any other answer the app MUST read only the `error` field, and only when it is an
   upper-case code (`^[A-Z][A-Z0-9_]{0,63}$`). It MUST NOT log or return `message`, `travellerFound` (which confirms
   that an account exists) or anything else in the body. An answer from the AGT IAM sandbox, with personal values
   replaced:
@@ -1235,7 +1240,7 @@ recorded here first.
   }
   ```
 
-  Each AGT IAM answer maps to one response (API-6):
+  Each AGT IAM answer MUST map to one response (API-6):
 
   | AGT IAM answer | Response |
   | --- | --- |
@@ -1248,14 +1253,15 @@ recorded here first.
   | Any other status, an answer over 64 KiB or not JSON, a `200` missing a required field or with an invalid `securityLevel`, a different `requestedAppId`, or a network error | `502 iam_bad_gateway`, with a server-log `error` (source `auth`) |
   | No answer within `iam.timeoutSeconds` | `504 iam_timeout`, with a server-log `error` (source `auth`) |
 
-  Only IAM decides what counts as an email address: neither the browser nor the server checks before calling IAM.
-- **IAM-6** **The sign-in route.** `POST /api/member/iam/login` with `{ travellerName, password }`: `auth: 'none'`,
-  `x-agt-request: 1` (SEC-5), its own counter on `rateLimits.login` (SEC-7), `writesData: true` (BAK-8).
+  Only IAM decides what counts as an email address: the browser and the server MUST NOT check for one
+  before calling IAM.
+- **IAM-6** **The sign-in route.** The app MUST serve `POST /api/member/iam/login` with `{ travellerName, password }`:
+  `auth: 'none'`, `x-agt-request: 1` (SEC-5), its own counter on `rateLimits.login` (SEC-7), `writesData: true` (BAK-8).
   - **Body:** `{ travellerName, password }`, plus `rememberMe` in apps with Remember me (MEM-11).
-  - **Input:** each value is 1–42 code points. Any character is accepted except control characters (`\p{Cc}`),
-    so CR and LF are refused; quotes, commas, `+` and `\` are accepted. The values are sent to IAM unchanged and
-    are never trimmed. The browser checks the same rules with the shared validator (FE-6).
-  - **Order:**
+  - **Input:** each value MUST be 1–42 code points. Any character MUST be accepted except control characters (`\p{Cc}`),
+    so CR and LF are refused; quotes, commas, `+` and `\` are accepted. The values MUST be sent to IAM unchanged and
+    never trimmed. The browser MUST check the same rules with the shared validator (FE-6).
+  - **Order:** the route MUST take these steps in this order:
     1. `403 iam_disabled` while `iam.enabled` is off; `503 iam_unavailable` while it is on but not available
        (IAM-1).
     2. Call AGT IAM **before the data write and outside the write lock**, so a slow IAM never holds a backup or a
@@ -1263,76 +1269,77 @@ recorded here first.
     3. Inside the data write: find or create the member (IAM-7). Refuse a deactivated member with
        `401 invalid_credentials` and change nothing.
     4. Create the session and answer `200` with the member (MEM-6).
-  - **Audit:** the audit entry's `details` say "AGT sign-in", and MAY add that Remember me was chosen (MEM-11),
+  - **Audit:** the audit entry's `details` MUST say "AGT sign-in", and MAY add that Remember me was chosen (MEM-11),
     and nothing more (LOG-14).
-- **IAM-7** **AGT members.** An AGT member has `auth_source = 'agt_iam'`, no username and no password hash, and
-  these columns: `iam_traveller_id` (unique, `traveller.agtTravellerId`), `iam_traveller_name`, `iam_permission`
-  (the last tier) and `iam_synced_at`.
-  - **Created** by their first authorized sign-in, and found by traveller ID at every later one, which refreshes
+- **IAM-7** **AGT members.** An AGT member MUST have `auth_source = 'agt_iam'`, no username and no password hash, and
+  these columns: `iam_traveller_id` (unique, `traveller.agtTravellerId`), `iam_traveller_name`, `iam_permission` (the
+  last tier) and `iam_synced_at`.
+  - **Created** by their first authorized sign-in, and MUST be found by traveller ID at every later one, which refreshes
     the name. A member the Admin deleted is created again at their next sign-in.
-  - **Role:** set again at every sign-in. `iam.roleMap` maps a tier to one of the app's roles, matched exactly as
-    IAM sends it (after trimming), case included. A tier the map does not list gets `iam.defaultRole`, which
+  - **Role:** MUST be set again at every sign-in. `iam.roleMap` maps a tier to one of the app's roles, matched exactly as
+    IAM sends it (after trimming), case included. A tier the map does not list MUST get `iam.defaultRole`, which
     defaults to the app's least powerful role.
     - The tiers AGT IAM admins can assign are `NOACCESS`, `READ`, `WRITE`, `SUBADMIN1`, `SUBADMIN2` and `ADMIN`.
-    - `config.example.yaml` shows a `roleMap` that uses these tier names, e.g.
+    - `config.example.yaml` MUST show a `roleMap` that uses these tier names, e.g.
       `{ WRITE: Editor, SUBADMIN1: Moderator, SUBADMIN2: Moderator, ADMIN: Moderator }`.
-    - An `ADMIN` tier never makes anyone the installation Admin (AUTH-1).
-  - **Security level:** in apps with security levels, set again at every sign-in from `traveller.securityLevel`
+    - An `ADMIN` tier MUST NOT make anyone the installation Admin (AUTH-1).
+  - **Security level:** in apps with security levels, MUST be set again at every sign-in from `traveller.securityLevel`
     (MEM-2).
-  - A changed role or level deletes the member's other sessions (AUTH-4).
-  - **Session:** it ends at the earlier of `session.ttlHours` and `metadata.expiresIn` (IAM-4). A remembered session
+  - A changed role or level MUST delete the member's other sessions, keeping the one this sign-in creates (as MEM-7 does
+    for the Admin's changes).
+  - **Session:** it MUST end at the earlier of `session.ttlHours` and `metadata.expiresIn` (IAM-4). A remembered session
     instead ends at its MEM-11 expiry, at least `session.rememberMeDays` after the sign-in, and is never renewed
-    (MEM-11). There is no automatic re-sign-in: when a session ends, the traveller signs in again.
-  - **What is stored:** only these columns, the role and the security level. Any other traveller field needs a
-    stated purpose in the app's README and `AGENTS.md` (LOG-23), and no traveller field is ever logged.
+    (MEM-11). There MUST be no automatic re-sign-in: when a session ends, the traveller signs in again.
+  - **What is stored:** only these columns, the role and the security level. Any other traveller field MUST have a
+    stated purpose in the app's README and `AGENTS.md` (LOG-23), and traveller fields MUST NOT be logged.
 - **IAM-8** **The Admin and AGT members.**
-  - IAM owns an AGT member's name, role, security level and password. The Admin can only activate, deactivate or
-    delete them, and sign them out where the app offers it (MEM-11). A change to anything else, or setting a
-    password, answers `409 managed_by_iam`.
-  - Turning `iam.enabled` off in the dashboard deletes every AGT member's sessions in the same write. While AGT
-    sign-in is not available, for whatever reason, AGT members' sessions are refused. Their accounts and content
+  - IAM owns an AGT member's name, role, security level and password. The Admin MUST only be able to activate,
+    deactivate or delete them, and sign them out where the app offers it (MEM-11). A change to anything else, or setting
+    a password, MUST answer `409 managed_by_iam`.
+  - Turning `iam.enabled` off in the dashboard MUST delete every AGT member's sessions in the same write. While AGT
+    sign-in is not available, for whatever reason, AGT members' sessions MUST be refused. Their accounts and content
     stay, and they can sign in again once it is back.
-- **IAM-9** **Secrets.** The traveller's password, AGT IAM's `token`, the API key and any `censusSession` are never
-  stored, cached, logged or returned: not in the database, not in a cookie (encrypted or not), not in
-  `localStorage`, not in the client state. The password goes only to AGT IAM, once per attempt.
+- **IAM-9** **Secrets.** The traveller's password, AGT IAM's `token`, the API key and any `censusSession` MUST NOT
+  be stored, cached, logged or returned: not in the database, not in a cookie (encrypted or not), not in
+  `localStorage`, not in the client state. The password MUST go only to AGT IAM, once per attempt.
 - **IAM-10** **UI.**
   - **Sign-in page:** while AGT sign-in is available and the app also has local members, a labelled radio group
-    (**Local account**, the default, and **AGT account**) sits above one form. For an AGT account the fields are
+    (**Local account**, the default, and **AGT account**) MUST sit above one form. For an AGT account the fields MUST be
     **Traveller Name** and **Password**, each with `maxLength` 42. With only one kind of account there is no choice
-    to show. While local sign-in is off (IAM-13), the page shows only the AGT form, with no radio group and no
-    mention of local accounts. While AGT sign-in is unavailable, the page shows only the local form, or, in an app
+    to show. While local sign-in is off (IAM-13), the page MUST show only the AGT form, with no radio group and no
+    mention of local accounts. While AGT sign-in is unavailable, the page MUST show only the local form, or, in an app
     with only AGT accounts, a translated notice that sign-in is unavailable.
-  - **Remember me:** in apps with Remember me, its checkbox shows below the AGT form too (MEM-11).
-  - **Account:** an AGT member's account menu says that their password is changed with their AGT account, and
-    shows no password form.
+  - **Remember me:** in apps with Remember me, its checkbox MUST show below the AGT form too (MEM-11).
+  - **Account:** an AGT member's account menu MUST say that their password is changed with their AGT account, and MUST
+    NOT show a password form.
   - **Link to AGT IAM** (SHOULD): travellers manage their AGT password on AGT IAM's own site, which has no
     separate reset page. While AGT sign-in is available, the app SHOULD link to `iam.baseUrl`, which the browser
     reads from `GET /api/settings/public` (`iam.url`, IAM-1):
     - on the sign-in page, under the AGT form: **Forgot your AGT password? Reset it at AGT IAM**;
     - in an AGT member's account menu, next to the note above: **Change your password at AGT IAM**.
 
-    Both open in a new tab with `rel="noopener noreferrer"`, and their texts are translated in every locale
+    Both MUST open in a new tab with `rel="noopener noreferrer"`, and their texts MUST be translated in every locale
     (I18N-3). The browser follows the link; the server makes no request to it, so IAM-2 and SEC-14 do not change.
-  - **Members tab:** AGT members are marked, with their traveller ID and tier, and offer only activation,
+  - **Members tab:** AGT members MUST be marked, with their traveller ID and tier, and offer only activation,
     deactivation and deletion, and **Sign out** where the app offers it (MEM-11).
-  - **Translations:** every error of IAM-5 has a string in every locale (I18N-6); `app_access_denied` says that the
-    AGT account is not authorized for this app.
-- **IAM-11** **Tests.** Tests never call a real AGT IAM. They start a **fake AGT IAM**, a small HTTP server on a
+  - **Translations:** every error of IAM-5 MUST have a string in every locale (I18N-6); `app_access_denied` MUST say
+    that the AGT account is not authorized for this app.
+- **IAM-11** **Tests.** Tests MUST NOT call a real AGT IAM. They MUST start a **fake AGT IAM**, a small HTTP server on a
   loopback port that answers like the IAM-4 and IAM-5 examples, and point `iam.baseUrl` at it.
-  - The server tests cover: the request sent (IAM-3); every row of IAM-5's table; the timeout, a redirect and an
+  - The server tests MUST cover: the request sent (IAM-3); every row of IAM-5's table; the timeout, a redirect and an
     oversized answer; the role map with its default; refused tiers; `expiresIn`; that nothing secret or personal
     reaches the logs (IAM-9); and that IAM is called outside the write lock (a backup completes while the fake IAM
     holds its answer).
-  - The server tests also cover IAM-13: with `iam.localSignIn` false and AGT sign-in available, a local sign-in
+  - The server tests MUST also cover IAM-13: with `iam.localSignIn` false and AGT sign-in available, a local sign-in
     gets `403 local_sign_in_disabled` whether or not the password is right; local sessions are deleted by saving
     `iam.localSignIn` as `false`, by saving `iam.enabled` as `true` while it is `false`, by a startup with
     `iam.localSignIn: false` in `config.yaml`, and when presented (a member route answers `401`, a `viewer` route
     as to a visitor), and none works again once AGT sign-in is turned off; with AGT sign-in unavailable, local
     sign-in works again whatever the setting says.
-  - The browser tests (TEST-6) start the fake IAM as a second `webServer`. They cover: the sign-in page with and
+  - The browser tests (TEST-6) MUST start the fake IAM as a second `webServer` and cover: the sign-in page with and
     without AGT sign-in, and with local sign-in off (the AGT form only), an AGT sign-in, a refused tier, the Admin's
     view of an AGT member, and switching `iam.enabled` off.
-- **IAM-12** **README.** An **AGT sign-in** section covers:
+- **IAM-12** **README.** The README MUST have an **AGT sign-in** section that covers:
   - how to set it up: register an App ID in AGT IAM without `census:update`, assign tiers, set the `iam.*` keys and
     `AGT_<APP>_IAM_API_KEY`, then turn it on;
   - the role map;
@@ -1344,21 +1351,21 @@ recorded here first.
   - with Remember me (MEM-11), that changes made in AGT IAM reach a remembered session only at the next sign-in,
     at most the longer of `session.rememberMeDays` and `session.ttlHours` later.
 
-  The self-hosting guarantees (DOC-1) say that the server makes no outbound request, **except** to AGT IAM while
+  The self-hosting guarantees (DOC-1) MUST say that the server makes no outbound request, **except** to AGT IAM while
   AGT sign-in is on.
-- **IAM-13** **Local sign-in off.** An app with AGT sign-in and local members has the setting `iam.localSignIn`, a
-  dashboard setting (CFG-6), default `true`. Local members are mainly for testing; an instance whose members all
-  use AGT accounts turns it off, so nobody confuses the two kinds of account.
-  - **When it applies.** Local sign-in is **off** while `iam.localSignIn` is `false` **and** AGT sign-in is
-    available (IAM-1). In every other case it is on, whatever the setting says: an instance never ends up with no
-    way for members to sign in. The Admin's sign-in (AUTH-3) is never affected.
+- **IAM-13** **Local sign-in off.** An app with AGT sign-in and local members MUST have the setting `iam.localSignIn`, a
+  dashboard setting (CFG-6), default `true`. Local members are mainly for testing; an instance whose members all use AGT
+  accounts turns it off, so nobody confuses the two kinds of account.
+  - **When it applies.** Local sign-in MUST be **off** while `iam.localSignIn` is `false` **and** AGT sign-in is
+    available (IAM-1). In every other case it MUST be on, whatever the setting says: an instance never ends up with no
+    way for members to sign in. The Admin's sign-in (AUTH-3) MUST NOT be affected.
   - **The server enforces it.** While local sign-in is off:
-    - `POST /api/member/login` answers `403 local_sign_in_disabled` after the CSRF and rate-limit checks and before
+    - `POST /api/member/login` MUST answer `403 local_sign_in_disabled` after the CSRF and rate-limit checks and before
       it looks up the member or checks the password, so the answer says nothing about the account;
-    - a local member's session is deleted (below) and treated as no session, like an expired one: a member route
+    - a local member's session MUST be deleted (below) and treated as no session, like an expired one: a member route
       answers `401 unauthorized`, and a `viewer` route answers as to a visitor (MEM-5);
-    - the Admin can still create local members and set their passwords (MEM-7).
-  - **Ending sessions (AUTH-4).** Local members' sessions are deleted, remembered ones included (MEM-11), never
+    - the Admin MUST still be able to create local members and set their passwords (MEM-7).
+  - **Ending sessions.** Local members' sessions MUST be deleted, remembered ones included (MEM-11), never
     just set aside to come back later:
     - by every settings write after which local sign-in is off when it was on before, in the same write: saving
       `iam.localSignIn` as `false` while AGT sign-in is available, or saving `iam.enabled` as `true` while
@@ -1369,10 +1376,10 @@ recorded here first.
 
     So when local sign-in comes back (AGT sign-in unavailable, or the setting `true` again), local members sign in
     again with their passwords.
-  - **UI.** The sign-in page shows only the AGT form (IAM-10), read from `iam.localSignIn` in the public settings
-    (CFG-10). The Settings tab shows the toggle (read-only when `config.yaml` sets it, CFG-9) with a translated
-    note that it applies only while AGT sign-in is available. While local sign-in is off, the Members tab says that
-    local members cannot sign in. `local_sign_in_disabled` has a string in every locale (I18N-6).
+  - **UI.** The sign-in page MUST show only the AGT form (IAM-10), read from `iam.localSignIn` in the public settings
+    (CFG-10). The Settings tab MUST show the toggle (read-only when `config.yaml` sets it, CFG-9) with a translated
+    note that it applies only while AGT sign-in is available. While local sign-in is off, the Members tab MUST say that
+    local members cannot sign in. `local_sign_in_disabled` MUST have a string in every locale (I18N-6).
 
 ## 10. Security baseline
 
