@@ -18,6 +18,11 @@ Adds a **preferences file** (§17.1): anyone can export their language, time zon
 preferences from the Settings dialog, and import the file again in any AGT app, on any browser. A new MUST for every
 app.
 
+Adds **automatic snapshots** (§12.4): every instance keeps recent backups of itself in `backupsDir`, taken on a
+schedule (on by default), before migrations and before a restore, kept per kind and managed in the Backup & restore
+tab. A failed pre-migration snapshot stops startup, so an upgrade never migrates without a way back. A new MUST for
+every app.
+
 Lets apps with AGT sign-in turn **local sign-in off** (IAM-13), a new MUST for apps with AGT sign-in and local members.
 
 It also fixes what the spec audit found (#110) and makes every rule state its strength with MUST, MUST NOT,
@@ -61,6 +66,23 @@ SHOULD or MAY.
     applies `member` only for a signed-in member through the app's own routes, and says what it skipped. At most
     256 KiB; a newer `formatVersion` is refused.
   - **PRF-5:** unit and browser tests.
+- **§12.4 Automatic snapshots** (BAK-13 to BAK-17):
+  - **BAK-13:** a snapshot is a BAK-2 archive named `agt-<app>-backup-<kind>-<timestamp>.zip`, of kind `scheduled`,
+    `pre-migration`, `pre-restore` or `manual`, taken as a backup is (BAK-8, BAK-9), written whole or not at all,
+    with mode `0600` in a `0700` `backupsDir`, and only with enough free space (`backup.auto.minFreeBytes` plus the
+    newest snapshot's size); the app never deletes snapshots to make room.
+  - **BAK-14:** a job takes a `scheduled` snapshot every `backup.auto.intervalHours` (default 24) while
+    `backup.auto.enabled` is on (default `true`); retention keeps the newest `backup.auto.keep*` of each kind (7
+    scheduled, 3 of each other kind), never the newest of a kind or the pre-restore backup BAK-11 names; failures
+    are server log errors (source `backup`).
+  - **BAK-15:** a `pre-migration` snapshot before every startup that migrates an existing database; if it fails, the
+    app refuses to start (SRV-8). No setting skips it.
+  - **BAK-16:** `GET`, `POST /api/admin/snapshots`, `GET`, `DELETE /api/admin/snapshots/{name}` and
+    `POST /api/admin/snapshots/{name}/restore`; the tab lists the snapshots with their total size, **Download**,
+    **Restore**, **Delete**, **Take snapshot now**, and a warning when the schedule is failing.
+  - **BAK-17:** old `pre-restore-backup-<timestamp>.zip` files keep their names and are never deleted by
+    retention.
+- **API-6:** `507 insufficient_space`.
 
 - App registry (§2.1, NAME-1): `screenshot-scanner` (AGT Screenshot Scanner, `agtdarkshadow04/agt_screenshot_scanner`),
   default port 8085, SQLite.
@@ -74,6 +96,17 @@ SHOULD or MAY.
 - **I18N-4:** the Settings dialog offers **Export preferences** and **Import preferences** (PRF-1), and the 39 fixed
   time zone offsets are listed, so every app offers the same ones.
 - **TEST-6, §23:** the browser tests and the checklist cover the preferences file.
+- **BAK-4:** step 3's pre-restore backup is the `pre-restore` snapshot `agt-<app>-backup-pre-restore-<timestamp>.zip`,
+  kept by BAK-14's retention instead of forever; a restore without the free space for it stops with
+  `507 insufficient_space` before changing anything.
+- **BAK-11:** the recovery session may also list, download and restore snapshots (BAK-16), so the pre-restore
+  snapshot can be restored from the tab after a failed rollback.
+- **BAK-12 (Startup step 5):** a `409` from another process's backup makes the starting process wait and retry,
+  not refuse to start.
+- **BAK-1, BAK-2, DATA-4, SRV-8:** point to the snapshots and the pre-migration snapshot.
+- **CFG-5, CFG-6:** the `backup.auto.*` settings.
+- **UPL-7:** a take-down deletes the snapshots that hold the file, from the Backup & restore tab.
+- **DOC-1, TEST-4, §23:** the README, tests and checklist cover the snapshots.
 - **IAM-1, IAM-10, CFG-5, CFG-6, CFG-10, MEM-6:** `iam.localSignIn` and the public settings' `iam.localSignIn`; the
   sign-in page shows only the AGT form while local sign-in is off (IAM-13).
 - **IAM-11, IAM-12, §23:** the tests, README and checklist cover IAM-13.
@@ -171,6 +204,21 @@ Per app:
 - **AGT Screenshot Scanner:** it stores only `locale` and the font scale (`'1x'` to `'2x'`) and has no time zone
   setting, so its export has no `timeZone` and its import ignores one (PRF-2, PRF-4). Convert the font scale, and
   replace its existing export and import as above.
+
+Automatic snapshots (§12.4), every app:
+
+1. Add the `backup.auto.*` settings (CFG-5, CFG-6) and `config.example.yaml` entries.
+2. Write snapshots as BAK-13 says, and name the pre-restore backup as a `pre-restore` snapshot (BAK-4 step 3).
+   Postgres apps also rename its rollback list.
+3. Add the schedule and retention job (BAK-14), the pre-migration snapshot at startup (BAK-15; Postgres apps in
+   BAK-12's Startup step 5), the routes and the tab (BAK-16), and the error code `insufficient_space` with its
+   strings.
+4. Tell operators, in the app's own upgrade notes:
+   - the first scheduled snapshot is taken soon after the upgrade, and each one is a full backup, uploads included:
+     check the free space of `backupsDir` and lower the `keep` settings if needed;
+   - from now on a startup that migrates first takes a pre-migration snapshot, and does not start without one;
+   - old `pre-restore-backup-*.zip` files stay until they delete them (BAK-17).
+5. Update the README (DOC-1).
 
 ## [8.1.0] - 2026-12-08
 
