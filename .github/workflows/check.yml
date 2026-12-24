@@ -14,8 +14,10 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # the release tags, for the comparison with the previous release
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      - name: Check links, requirement IDs, header version and assets
+      - name: Check links, requirement IDs, rule wording, error codes, config keys, header version and assets
         run: python3 scripts/check_spec.py

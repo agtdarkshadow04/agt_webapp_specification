@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""Checks agt-webapp-spec.md: internal links resolve, requirement IDs are unique and every cited ID is defined,
-the version in the header matches the newest CHANGELOG.md release, and every file in assets/ matches the SHA-256
-listed in assets/README.md (and every listed file exists). Exits 1 on any problem.
+"""Checks agt-webapp-spec.md: internal links resolve; requirement IDs are unique, every ID cited in the spec,
+CHANGELOG.md and README.md is defined, and no ID defined at the previous release tag has gone (a removed rule keeps
+its ID, marked *Removed*); every rule states its strength with MUST, SHOULD or MAY and has no lowercase "must" or
+"should" outside code and quotes; every error code a rule names is in the API-6 tables and every config.yaml key in
+CFG-5 or CFG-6; the version in the header matches the newest CHANGELOG.md release; and every file in assets/ matches
+the SHA-256 listed in assets/README.md (and every listed file exists). Exits 1 on any problem.
 
 Usage: python3 scripts/check_spec.py
 """
 import hashlib
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -39,6 +43,73 @@ for prefix, number in sorted(cited):
     if f'{prefix}-{number}' not in defined:
         problems.append(f'cited but never defined: {prefix}-{number}')
 
+for name, text in (('CHANGELOG.md', changelog), ('README.md', (ROOT / 'README.md').read_text(encoding='utf-8'))):
+    for rule_id in sorted(set(re.findall(r'\b((?:' + '|'.join(sorted(prefixes)) + r')-\d+)\b', text))):
+        if rule_id not in defined:
+            problems.append(f'{name} cites a requirement ID the spec does not define: {rule_id}')
+
+# Each rule's text runs from its **ID** to the next rule or heading. A removed rule keeps its ID with the text
+# *Removed …* and is exempt from the wording checks.
+# Rules checked to need only their one SHOULD or MAY.
+ONLY_ONE_KEYWORD = {'STACK-5', 'STACK-6'}
+starts = list(re.finditer(r'^- \*\*([A-Z0-9]+-\d+)(?: \([^)*]*\))?\*\*', spec, re.M))
+for index, start in enumerate(starts):
+    end = starts[index + 1].start() if index + 1 < len(starts) else len(spec)
+    heading = re.search(r'^#{1,6} ', spec[start.end():end], re.M)
+    text = spec[start.end():start.end() + heading.start()] if heading else spec[start.end():end]
+    if text.lstrip().startswith('*Removed'):
+        continue
+    text = re.sub(r'```.*?```', '', text, flags=re.S)
+    text = re.sub(r'`[^`\n]*`', '', text)
+    text = re.sub(r'"[^"\n]*"', '', text)
+    # A keyword used as a noun ("a new or stricter MUST", "its MUSTs", "a new SHOULD/MAY") binds nothing.
+    binding = re.sub(r'\b(?:a|new|stricter)( or stricter)? (?:MUST|SHOULD|MAY)\b|\b(?:MUST|SHOULD|MAY)s\b|SHOULD/MAY',
+                     '', text)
+    keywords = re.findall(r'\b(MUST|SHOULD|MAY)\b', binding)
+    if not keywords:
+        problems.append(f'{start.group(1)} has no MUST, SHOULD or MAY')
+    elif 'MUST' not in keywords and len(keywords) == 1 and start.group(1) not in ONLY_ONE_KEYWORD:
+        problems.append(f'{start.group(1)} has one {keywords[0]} and no MUST: give every binding sentence a keyword, '
+                        f'or add the rule to ONLY_ONE_KEYWORD')
+    for word in sorted(set(re.findall(r'\b(must|should)\b', text))):
+        problems.append(f'{start.group(1)} has a lowercase "{word}": use the keyword, or other words')
+
+# Every `NNN code` the spec names is a row of the API-6 status table, with that status.
+api6 = re.search(r'^- \*\*API-6\*\*.*?(?=^- \*\*API-7\*\*)', spec, re.S | re.M)
+status_codes = set()
+for status, cell in re.findall(r'^\s*\| (\d{3}) \| ([^|]+) \|', api6.group(0) if api6 else '', re.M):
+    status_codes |= {(status, code) for code in re.findall(r'`([a-z_<>]+)`', cell)}
+for status, code in sorted(set(re.findall(r'`(\d{3}) ([a-z_<>]+)`', spec))):
+    if (status, code) not in status_codes:
+        problems.append(f'`{status} {code}` is not in the API-6 status table')
+
+# Every config.yaml key named in backticks (`group.key`, optionally `group.key: value`) whose group is a CFG-5 group
+# is a key of the CFG-5 block or the CFG-6 table. <list> and <webhook> match any name.
+cfg5 = re.search(r'\*\*CFG-5\*\*.*?```yaml\n(.*?)```', spec, re.S)
+config_keys: set[str] = set()
+path: list[str] = []
+for line in (cfg5.group(1) if cfg5 else '').splitlines():
+    key = re.match(r'\s*#( +)([A-Za-z<>][\w<>*]*):', line)
+    if key:
+        path = path[:(len(key.group(1)) - 1) // 2] + [key.group(2)]
+        config_keys.add('.'.join(path))
+cfg6 = re.search(r'^- \*\*CFG-6\*\*.*?(?=^- \*\*CFG-7\*\*)', spec, re.S | re.M)
+config_keys |= set(re.findall(r'^\s*\| `([a-z][\w.]*)`', cfg6.group(0) if cfg6 else '', re.M))
+groups = {key.split('.')[0] for key in config_keys}
+NOT_CONFIG_KEYS = {'iam.url'}  # a field of GET /api/settings/public (IAM-1)
+
+
+def is_config_key(name: str) -> bool:
+    parts = name.split('.')
+    return any(len(c) == len(parts) and all(a == b or a.startswith('<') for a, b in zip(c, parts))
+               for c in (key.split('.') for key in config_keys))
+
+
+for name in sorted(set(re.findall(r'`([a-z][A-Za-z]*(?:\.[a-zA-Z][A-Za-z0-9]*)+)(?::[^`]*)?`', spec))):
+    if (name.split('.')[0] in groups and name not in NOT_CONFIG_KEYS
+            and not re.search(r'\.(html|sqlite|yaml|json|md|ts|tsx|css|mjs)$', name) and not is_config_key(name)):
+        problems.append(f'`{name}` is not a config.yaml key of CFG-5 or CFG-6')
+
 version = re.search(r'\| \*\*Spec version\*\* \| (\d+\.\d+\.\d+) \|', spec)
 newest = re.search(r'^## \[(\d+\.\d+\.\d+)\]', changelog, re.M)
 if not version:
@@ -50,6 +121,29 @@ else:
     for ref in sorted(set(re.findall(r'agt_webapp_specification/(?:blob|tree)/([^/)\s]+)/', spec))):
         if ref != f'v{version.group(1)}':
             problems.append(f'repository link uses {ref!r} instead of the tag v{version.group(1)}')
+
+# No requirement ID defined at the newest release tag before this version has gone: a removed rule keeps its ID.
+if version:
+    try:
+        tags = subprocess.run(['git', '-C', str(ROOT), 'tag', '--list', 'v*'], capture_output=True, text=True,
+                              check=True).stdout.split()
+    except (OSError, subprocess.CalledProcessError):
+        tags = None
+    if tags is None:
+        print('not a git checkout: skipped the comparison with the previous release tag')
+    else:
+        def key(tag: str) -> tuple[int, ...]:
+            return tuple(int(part) for part in tag[1:].split('.'))
+        current = key(f'v{version.group(1)}')
+        older = sorted((t for t in tags if re.fullmatch(r'v\d+\.\d+\.\d+', t) and key(t) < current), key=key)
+        if not older:
+            problems.append('no earlier release tag v*: fetch the tags (git fetch --tags)')
+        else:
+            previous = subprocess.run(['git', '-C', str(ROOT), 'show', f'{older[-1]}:agt-webapp-spec.md'],
+                                      capture_output=True, text=True, check=True).stdout
+            gone = set(re.findall(r'\*\*([A-Z0-9]+-\d+)(?: \([^)*]*\))?\*\*', previous)) - set(defined)
+            for rule_id in sorted(gone):
+                problems.append(f'{rule_id}, defined at {older[-1]}, is gone: keep the ID and mark it *Removed*')
 
 # assets/README.md lists each asset as | `path` | purpose | `sha256` |, paths relative to assets/.
 assets_dir = ROOT / 'assets'

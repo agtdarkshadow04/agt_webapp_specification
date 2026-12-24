@@ -37,15 +37,19 @@ with upgrade notes for major versions.
 ## Changing the spec
 
 Follow SPEC-4: open a PR here that changes only the spec, this README and `CHANGELOG.md`, bumps the version in
-the spec's header, and adds a `CHANGELOG.md` entry. Requirement IDs are stable: never reuse or renumber one.
+the spec's header, and adds a `CHANGELOG.md` entry. Requirement IDs are stable: never reuse or renumber one, and
+a removed rule keeps its ID, marked *Removed*.
 Before opening the PR, run:
 
 ```bash
 python3 scripts/check_spec.py
 ```
 
-It checks that internal links resolve, that requirement IDs are unique and defined, and that the header version
-matches the newest `CHANGELOG.md` entry. CI runs it on every pull request and push to `main`
+It checks that internal links resolve; that requirement IDs are unique, that every ID the spec, `CHANGELOG.md` and
+this README cite is defined, and that no ID of the previous release tag is gone; that every rule states its strength
+with MUST, SHOULD or MAY and has no lowercase "must" or "should"; that every error code and `config.yaml` key a rule
+names is in the API-6 tables and CFG-5 or CFG-6; that the header version matches the newest `CHANGELOG.md` entry;
+and that the assets match their SHA-256. CI runs it on every pull request and push to `main`
 (`.github/workflows/check.yml`).
 
 Releases are annotated tags `vX.Y.Z` on `main`, created when the maintainer asks, plus a GitHub Release with the
