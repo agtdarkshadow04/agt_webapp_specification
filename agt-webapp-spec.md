@@ -2063,8 +2063,8 @@ allows. An app with an embed MUST follow all of this section.
   --clean --if-exists --single-transaction --no-owner --no-privileges --exit-on-error --use-list=<rollback list>` (BAK-4
   step 3), never with the incoming archive's list; both rename the uploads back. It then MUST run the step 5 health
   check again. If that passes, the restore request MUST return `500 internal` with the message "The restore failed and
-  was rolled back. Nothing was changed.", the lock MUST return to `idle`, and a server log `error` (source `backup`) MUST
-  record the cause. Sessions MUST be ended only by a successful restore.
+  was rolled back. Nothing was changed.", the lock MUST return to `idle`, and a server log `error` (source `backup`)
+  MUST record the cause. Sessions MUST be ended only by a successful restore.
 - **BAK-11** **Failed rollback.** If the rollback itself fails, or the owner of a restore fails (BAK-12), the app
   MUST NOT serve the data:
   - It MUST move to the `restore_failed` state (BAK-8; every `/api/` request gets `503 maintenance` as in `restore`),
