@@ -2392,16 +2392,16 @@ All AGT apps MUST look like one family.
   - **Markup and classes.** Every header button, the app's own included, has the class `header-button` and one
     icon with the class `header-button-icon`; the standard buttons add their own class:
 
-    | Button | Element and class | Icon | Accessible name (`aria-label` and `title`, translated, I18N-3) | Action |
+    | Button | Element and class | Content | Accessible name and `title` (translated, I18N-3) | Action |
     | --- | --- | --- | --- | --- |
-    | Account, signed out | `<a class="header-button account-button">` to the sign-in page, or a `<button>` with that class that opens a sign-in dialog | `UserIcon` | "Sign in" | Opens the sign-in page (MEM-8) |
-    | Account, signed in | `<button type="button" class="header-button account-button">` | `UserIcon`, then `<span class="account-button-text">` with `<span class="account-button-name">` (the display name or username) and `<span class="account-button-role">` (the translated role) | "Account: {name}, {role}" | Opens the account dialog or menu (MEM-8) |
-    | Bug report | `<a class="header-button bug-link" href="{site.supportUrl}" target="_blank" rel="noopener noreferrer">` | `BugIcon` | "Report a bug or get support" | Opens `site.supportUrl` in a new tab (SEC-13); always shown, since the setting has a default |
-    | Settings | `<button type="button" class="header-button settings-button">` | `SettingsIcon` | "Settings" | Opens the user settings dialog (I18N-4) |
+    | Account, signed out | `<a class="header-button account-button">` to the sign-in page, or a `<button>` with that class that opens a sign-in dialog | `UserIcon` | `aria-label` and `title` "Sign in" | Opens the sign-in page (MEM-8) |
+    | Account, signed in | `<button type="button" class="header-button account-button">` | `UserIcon`, then `<span class="account-button-text">` with `<span class="account-button-name">` (the display name or username) and `<span class="account-button-role">` (the translated role), then `<span class="sr-only">` "Account" | **No `aria-label`:** the name comes from the content, "{name} {role} Account", so it starts with the visible text (WCAG 2.5.3, A11Y-1). `title` "Account: {name}, {role}" | Opens the account dialog or menu (MEM-8) |
+    | Bug report | `<a class="header-button bug-link" href="{site.supportUrl}" target="_blank" rel="noopener noreferrer">` | `BugIcon` | `aria-label` and `title` "Report a bug or get support" | Opens `site.supportUrl` in a new tab (SEC-13); always shown, since the setting has a default |
+    | Settings | `<button type="button" class="header-button settings-button">` | `SettingsIcon` | `aria-label` and `title` "Settings" | Opens the user settings dialog (I18N-4) |
 
     A button that opens a dialog has `aria-haspopup="dialog"`, `aria-expanded` and `aria-controls` naming the
     dialog. Icons have no visible text label except the account button's name and role. An app's own header
-    buttons are icon-only `header-button`s with their own accessible name.
+    buttons are icon-only `header-button`s with an `aria-label` and a `title`.
   - **Icons.** Inline SVG components in `src/components/Icons.tsx` (FE-7): `<svg class="icon header-button-icon"
     viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
     stroke-linejoin="round" aria-hidden="true" focusable="false">` with exactly these children:
@@ -2413,23 +2413,25 @@ All AGT apps MUST look like one family.
       `<path d="M9 7.13V6a3 3 0 1 1 6 0v1.13" />`
     - `SettingsIcon`: `<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.09a2 2 0 0 1 1 1.74v.5a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />`,
       `<circle cx="12" cy="12" r="3" />`
-  - **Appearance and behaviour.** The base stylesheet (UI-16) defines them; apps MUST NOT restyle `.header-actions`,
-    `.header-button`, `.header-button-icon`, `.account-button`, `.account-button-text`, `.account-button-name`,
-    `.account-button-role`, `.bug-link` or `.settings-button`, nor give the header buttons another look:
+  - **Appearance and behaviour.** The base stylesheet (UI-16) defines them, every rule scoped under
+    `.header-actions` so it outranks an app's generic rules (an `.icon` size, a `.site-header a` colour). Apps MUST NOT
+    restyle `.header-actions`, `.header-button`, `.header-button-icon`, `.account-button`, `.account-button-text`,
+    `.account-button-name`, `.account-button-role`, `.bug-link` or `.settings-button`, nor give the header buttons
+    another look:
     - no border and no background; icons in `--agt-red`, 1.25 rem square (1.2 rem at 760 px and below); 1.2 rem
       between buttons (0.8 rem at 760 px and below, where the row may wrap);
     - the account button's name in white, 0.72 rem bold, cut with an ellipsis at 11 rem; its role below it in
-      `--muted`, 0.6 rem uppercase; at 760 px and below the name and role are visually hidden but stay in the
-      accessible name;
+      `--muted`, 0.6 rem uppercase; at 760 px and below the name and role are visually hidden (as `.sr-only`) but
+      stay in the accessible name;
     - **hover and press:** every header button's icon turns a full circle and grows to 1.15× on hover
       (`rotate(360deg) scale(1.15)`) and turns again and shrinks to 0.9× while pressed (`rotate(720deg) scale(0.9)`),
       over 0.45 s with `cubic-bezier(0.34, 1.56, 0.64, 1)`; the **account** icon only grows to 1.15×, without
-      turning; the **settings** icon turns half a circle on hover (`rotate(180deg) scale(1.15)`) and back a quarter
-      while pressed (`rotate(-90deg) scale(0.9)`), over 0.3 s `ease`;
+      turning; the **settings** icon turns half a circle on hover (`rotate(180deg) scale(1.15)`) and, while pressed,
+      turns back to a quarter turn anticlockwise of rest (`rotate(-90deg) scale(0.9)`), over 0.3 s `ease`;
     - focus is the UI-10 outline; under `prefers-reduced-motion: reduce` the base stylesheet's override (UI-11)
       stops the motion.
-  - **Tests.** The browser tests (TEST-6) check the order of the standard buttons and that each has its accessible
-    name, at every UI-12 width.
+  - **Tests.** The browser tests (TEST-6) check the order of the standard buttons, that each has its accessible
+    name, and that the header icons are 1.25 rem (1.2 rem at 760 px and below), at every UI-12 width.
 - **UI-12** Responsive breakpoints: `1180px`, `760px`, `520px` (public) and `640px` (forms/admin). Layouts
   MUST work from 300 px wide without horizontal page scrolling; wide tables scroll inside their container.
 - **UI-13** Media and sound never auto-play with sound. Any ambient audio (like the AGT anthem) is off until
