@@ -25,17 +25,19 @@ every app.
   - **Order:** an app's own header buttons come first. The standard buttons always come last, in this order: Account
     (apps with members), Bug report (`site.supportUrl`, new tab), Settings.
   - **Markup:** each button's element, classes, icon, translated accessible name and action. Dialog buttons get
-    `aria-haspopup`, `aria-expanded` and `aria-controls`.
+    `aria-haspopup`, `aria-expanded` and `aria-controls`. The signed-in account button has no `aria-label`: its
+    name is its visible name and role followed by a visually hidden "Account" (WCAG 2.5.3).
   - **Icons:** the exact SVG of `UserIcon`, `BugIcon` and `SettingsIcon`.
   - **Look and motion:** `--agt-red` icons, no border or background, 1.25 rem icons. The account button shows the
     name and role, hidden at 760 px and below.
     - Every icon turns a full circle and grows on hover, and turns again and shrinks while pressed.
     - The account icon only grows.
-    - The settings icon turns half a circle on hover and back a quarter while pressed.
-  - **Tests:** the browser tests check the order and the accessible names at every width.
+    - The settings icon turns half a circle on hover and, while pressed, to a quarter turn anticlockwise of rest.
+  - **Tests:** the browser tests check the order, the accessible names and the icon size at every width.
 - **Base stylesheet (UI-16):** `.header-actions`, `.header-button`, `.header-button-icon`, `.account-button`,
   `.account-button-text`, `.account-button-name`, `.account-button-role`, `.bug-link` and `.settings-button`, taken
-  from the AGT Event Calendar and AGT Dispatch. Its SHA-256 in `assets/README.md` changes.
+  from the AGT Event Calendar and AGT Dispatch, each scoped under `.header-actions` so an app's generic `.icon` or
+  `.site-header a` rules cannot change them. Its SHA-256 in `assets/README.md` changes.
 
 - **§12.4 Automatic snapshots** (BAK-13 to BAK-17):
   - **BAK-13:** a snapshot is a BAK-2 archive named `agt-<app>-backup-<kind>-<timestamp>.zip`, of kind `scheduled`,
@@ -92,11 +94,13 @@ Per app:
   - The order is already right.
   - Rename its classes: `account-button-icon`, `bug-link-icon` and `settings-button-icon` become
     `header-button-icon`; its own buttons (National holidays, Bookmarks, Add event) get `header-button`.
-  - Show the member's name and role in the account button, and drop its copies of the rules.
+  - Show the member's name and role in the account button, without the `aria-label` it has today, and drop its
+    copies of the rules.
 - **AGT Dispatch and HTF Operations Log:**
   - Move **Bug report** after **Account**.
   - Replace `.icon-link` with `.header-button`, which also changes the settings icon's motion to a half turn.
-  - Remove their account-button text rules, which are now in the base stylesheet.
+  - Remove their account-button text rules, which are now in the base stylesheet, and the signed-in account
+    button's `aria-label`.
 - **AGT Knowledge Base and AGT Galactic Trivia:**
   - Add the **Bug report** button. The footer's support link may stay.
   - Replace the round `.button-icon` header buttons and the Knowledge Base's identity badge with `header-button`s.
