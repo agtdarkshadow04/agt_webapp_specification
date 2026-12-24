@@ -384,6 +384,7 @@ agt_<app_snake>/
   | 403 | `member_images_closed` | Members' own images are switched off (UPL-5) |
   | 403 | `forbidden` | A member's role is too low (MEM-1) |
   | 403 | `iam_disabled`, `app_access_denied` | AGT sign-in is off; AGT IAM does not authorize the traveller for this app (IAM-5) |
+  | 403 | `local_sign_in_disabled` | Local sign-in is off while AGT sign-in is available (IAM-13) |
   | 404 | `not_found` | Unknown route, unknown or invisible resource |
   | 409 | `defined_in_config`, `conflict` | Setting locked by `config.yaml`; state conflict |
   | 409 | `image_in_use` | A member deletes their own upload that content they cannot change still uses (UPL-5) |
@@ -755,6 +756,7 @@ data directory and in every backup.
   #   challengeTtlSeconds: 600
   # iam:                         # apps with AGT sign-in (§9.5); the API key is AGT_<APP>_IAM_API_KEY in .env
   #   enabled: false             # also editable in the dashboard (IAM-1)
+  #   localSignIn: true          # false: AGT accounts only, while AGT sign-in is available; also editable (IAM-13)
   #   baseUrl:                   # https://…; http:// only to a loopback host (IAM-2)
   #   appId:                     # the App ID AGT IAM registered for this installation
   #   timeoutSeconds: 10         # 1-30
@@ -773,7 +775,7 @@ data directory and in every backup.
   #   allowedOrigins: []         # origins that may frame /embed, e.g. [https://*.example.org]; * = any (EMB-2)
   #
   # Keys that can also be set in the dashboard, except site.publicUrl (config file only); also iam.enabled,
-  # session.rememberMe*, discord.*.enabled and <list>.syncIntervalHours above
+  # iam.localSignIn, session.rememberMe*, discord.*.enabled and <list>.syncIntervalHours above
   # site:
   #   title: <App Name>
   #   supportUrl: https://www.nms-agt.com/support
@@ -819,6 +821,7 @@ data directory and in every backup.
   | `site.supportUrl` | `https://www.nms-agt.com/support` | An absolute `http:` or `https:` URL |
   | `<feature>.enabled` | `true` | Boolean (ALT-5) |
   | `iam.enabled` | `false` | Boolean; apps with AGT sign-in (IAM-1) |
+  | `iam.localSignIn` | `true` | Boolean; apps with AGT sign-in and local members (IAM-13) |
   | `discord.<webhook>.enabled`, or `discord.enabled` with one webhook | `false` | Boolean; apps with Discord webhooks (DSC-1) |
   | `<list>.syncIntervalHours` | `0` | Integer 0–168; apps that fetch a public list (FET-1) |
   | `session.rememberMe` | `false` | Boolean; apps with Remember me (MEM-11) |
@@ -849,9 +852,9 @@ data directory and in every backup.
 - **CFG-9** The Settings tab MUST show locked keys read-only with the label "Set in the configuration file".
 - **CFG-10** Settings the public UI needs MUST be exposed through `GET /api/settings/public`, which MUST return only
   non-sensitive values (title, support URL, feature flags, limits). Apps with AGT sign-in include `iam: { signIn }`,
-  plus `url` in apps that link to AGT IAM (IAM-1, IAM-10). Apps with Remember me include `rememberMe: { enabled, days }`
-  (MEM-11). Apps where members upload include `uploads: { membersManage }` (UPL-5). Apps with `site.publicUrl` (CFG-5)
-  MAY include it as `publicUrl` when it is set.
+  plus `localSignIn` in apps with local members (IAM-13) and `url` in apps that link to AGT IAM (IAM-1, IAM-10). Apps
+  with Remember me include `rememberMe: { enabled, days }` (MEM-11). Apps where members upload include
+  `uploads: { membersManage }` (UPL-5). Apps with `site.publicUrl` (CFG-5) MAY include it as `publicUrl` when it is set.
 
 ## 9. Authentication and first run
 
@@ -993,7 +996,7 @@ never a member, and a member is never the Admin.
 
   | Route | Purpose |
   | --- | --- |
-  | `POST /api/member/login` | `{ username, password }` (plus `rememberMe`, MEM-11): signs a local member in; `200` the member, sets the cookie |
+  | `POST /api/member/login` | `{ username, password }` (plus `rememberMe`, MEM-11): signs a local member in; `200` the member, sets the cookie. `403 local_sign_in_disabled` while local sign-in is off (IAM-13) |
   | `POST /api/member/logout` | Ends the session; `204`. With `{ allDevices: true }`, ends all of the member's sessions (MEM-11) |
   | `GET /api/member/session` | The signed-in member |
   | `POST /api/member/password` | `{ currentPassword, password }`: a local member changes their own password, which ends their other sessions; `200` the member. Required when the app has local members. An AGT member gets `409 managed_by_iam` |
@@ -1137,6 +1140,7 @@ recorded here first.
     - from `GET /api/admin/iam` (an admin read, API-11), when adding a field to those responses would change their
       shape, for example because they are a plain array (a breaking change, VER-3).
   - `GET /api/settings/public` returns `iam: { signIn }`, which is true while AGT sign-in is available (CFG-10).
+    An app with local members adds `localSignIn`, which is false only while local sign-in is off (IAM-13).
     An app that links to AGT IAM (IAM-10) adds `url`, which is `iam.baseUrl` while `signIn` is true and absent
     otherwise. It is the address of a public service, not a secret.
   - The Settings tab shows the toggle (read-only when `config.yaml` sets it, CFG-9) and what is still missing, by
@@ -1295,8 +1299,9 @@ recorded here first.
   - **Sign-in page:** while AGT sign-in is available and the app also has local members, a labelled radio group
     (**Local account**, the default, and **AGT account**) sits above one form. For an AGT account the fields are
     **Traveller Name** and **Password**, each with `maxLength` 42. With only one kind of account there is no choice
-    to show. While AGT sign-in is unavailable, the page shows only the local form, or, in an app with only AGT
-    accounts, a translated notice that sign-in is unavailable.
+    to show. While local sign-in is off (IAM-13), the page shows only the AGT form, with no radio group and no
+    mention of local accounts. While AGT sign-in is unavailable, the page shows only the local form, or, in an app
+    with only AGT accounts, a translated notice that sign-in is unavailable.
   - **Remember me:** in apps with Remember me, its checkbox shows below the AGT form too (MEM-11).
   - **Account:** an AGT member's account menu says that their password is changed with their AGT account, and
     shows no password form.
@@ -1318,20 +1323,56 @@ recorded here first.
     oversized answer; the role map with its default; refused tiers; `expiresIn`; that nothing secret or personal
     reaches the logs (IAM-9); and that IAM is called outside the write lock (a backup completes while the fake IAM
     holds its answer).
+  - The server tests also cover IAM-13: with `iam.localSignIn` false and AGT sign-in available, a local sign-in
+    gets `403 local_sign_in_disabled` whether or not the password is right; local sessions are deleted by saving
+    `iam.localSignIn` as `false`, by saving `iam.enabled` as `true` while it is `false`, by a startup with
+    `iam.localSignIn: false` in `config.yaml`, and when presented (a member route answers `401`, a `viewer` route
+    as to a visitor), and none works again once AGT sign-in is turned off; with AGT sign-in unavailable, local
+    sign-in works again whatever the setting says.
   - The browser tests (TEST-6) start the fake IAM as a second `webServer`. They cover: the sign-in page with and
-    without AGT sign-in, an AGT sign-in, a refused tier, the Admin's view of an AGT member, and switching
-    `iam.enabled` off.
+    without AGT sign-in, and with local sign-in off (the AGT form only), an AGT sign-in, a refused tier, the Admin's
+    view of an AGT member, and switching `iam.enabled` off.
 - **IAM-12** **README.** An **AGT sign-in** section covers:
   - how to set it up: register an App ID in AGT IAM without `census:update`, assign tiers, set the `iam.*` keys and
     `AGT_<APP>_IAM_API_KEY`, then turn it on;
   - the role map;
   - what is sent to AGT IAM and when, and what is stored;
   - what turning it off does;
+  - `iam.localSignIn` (IAM-13): that turning it off leaves only AGT accounts on the sign-in page, signs local
+    members out, and that local accounts work again whenever AGT sign-in is unavailable, so test instances keep it
+    on;
   - with Remember me (MEM-11), that changes made in AGT IAM reach a remembered session only at the next sign-in,
     at most the longer of `session.rememberMeDays` and `session.ttlHours` later.
 
   The self-hosting guarantees (DOC-1) say that the server makes no outbound request, **except** to AGT IAM while
   AGT sign-in is on.
+- **IAM-13** **Local sign-in off.** An app with AGT sign-in and local members has the setting `iam.localSignIn`, a
+  dashboard setting (CFG-6), default `true`. Local members are mainly for testing; an instance whose members all
+  use AGT accounts turns it off, so nobody confuses the two kinds of account.
+  - **When it applies.** Local sign-in is **off** while `iam.localSignIn` is `false` **and** AGT sign-in is
+    available (IAM-1). In every other case it is on, whatever the setting says: an instance never ends up with no
+    way for members to sign in. The Admin's sign-in (AUTH-3) is never affected.
+  - **The server enforces it.** While local sign-in is off:
+    - `POST /api/member/login` answers `403 local_sign_in_disabled` after the CSRF and rate-limit checks and before
+      it looks up the member or checks the password, so the answer says nothing about the account;
+    - a local member's session is deleted (below) and treated as no session, like an expired one: a member route
+      answers `401 unauthorized`, and a `viewer` route answers as to a visitor (MEM-5);
+    - the Admin can still create local members and set their passwords (MEM-7).
+  - **Ending sessions (AUTH-4).** Local members' sessions are deleted, remembered ones included (MEM-11), never
+    just set aside to come back later:
+    - by every settings write after which local sign-in is off when it was on before, in the same write: saving
+      `iam.localSignIn` as `false` while AGT sign-in is available, or saving `iam.enabled` as `true` while
+      `iam.localSignIn` is `false` and the rest of AGT sign-in is configured;
+    - at startup, before the server listens, while local sign-in is off (a `config.yaml` or `.env` change takes
+      effect only at a restart);
+    - when one is presented while local sign-in is off, on a member or a `viewer` route (above).
+
+    So when local sign-in comes back (AGT sign-in unavailable, or the setting `true` again), local members sign in
+    again with their passwords.
+  - **UI.** The sign-in page shows only the AGT form (IAM-10), read from `iam.localSignIn` in the public settings
+    (CFG-10). The Settings tab shows the toggle (read-only when `config.yaml` sets it, CFG-9) with a translated
+    note that it applies only while AGT sign-in is available. While local sign-in is off, the Members tab says that
+    local members cannot sign in. `local_sign_in_disabled` has a string in every locale (I18N-6).
 
 ## 10. Security baseline
 
@@ -3424,7 +3465,7 @@ Use this list to review a new app or a large change. Every item must be true or 
       server; local usernames and passwords per MEM-3; Members tab; sessions ended on every loss of access; never
       in backups; Remember me (if offered) per MEM-11, with **Sign out on all devices** (§9.4).
 - [ ] AGT sign-in (if any): off by default; one `IamClient`; the IAM-3 request and IAM-5 mapping; password, token
-      and API key never stored or logged; tested against a fake AGT IAM (§9.5).
+      and API key never stored or logged; `iam.localSignIn` (IAM-13); tested against a fake AGT IAM (§9.5).
 - [ ] Discord webhooks (if any): off by default; URLs only in `.env`, checked at startup; one `DiscordClient`;
       public fields only and no mentions; outbox outside the data write with bounded retries; tested against a fake
       Discord (§10.9).
