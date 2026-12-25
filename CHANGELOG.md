@@ -33,10 +33,18 @@ Standardizes the **footer** (UI-18, #118): every public UI ends with the same co
 tab at the bottom of the window that opens on the ten standard AGT links, then the app's own links and the copyright
 line. Its styles are in the base stylesheet. A new MUST for every app.
 
+Makes **deviations data** (DOC-3, #123): every app lists the rules it does not meet in `docs/agt-deviations.json`,
+checked by a test, in place of the prose table in `AGENTS.md`.
+
 It also fixes what the spec audit found (#110) and makes every rule state its strength with MUST, MUST NOT,
 SHOULD or MAY.
 
 ### Added
+
+- **DOC-3 Deviations file:** `docs/agt-deviations.json` is an app's only list of deviations: `specVersion` and
+  `deviations`, each with `rules`, `status` (`permanent` or `to-fix`), `fixIn` (with `to-fix` only, and then
+  required), an optional `issue`, `differs`, `reason` and optional `limits`. The PR that changes a deviation updates
+  it, a test checks it, and an agent looks a rule up in it before changing its code (#123).
 
 - **UI-17 Header buttons:**
   - **Order:** an app's own header buttons come first. The standard buttons always come last, in this order: Account
@@ -138,6 +146,10 @@ SHOULD or MAY.
   default port 8085, SQLite.
 
 ### Changed
+
+- **DOC-2, SPEC-2, SPEC-3, §0, §23:** the Deviations section of `AGENTS.md` is one link to the deviations file
+  (DOC-3); unmet SHOULDs and the reference implementation's gaps go there too, and the upgrade PR lists unimplemented
+  rules as `to-fix` entries and updates the file's `specVersion`.
 
 - **UI-7:** the header's right side is UI-17's header buttons, which replace the "row of round icon buttons", and
   the brand lockup links to the app's home view.
@@ -249,6 +261,18 @@ From the 9.0.0 audit (#110):
 - **UI-3:** the fallback font stack MUST render Thai, Chinese, Hindi and Japanese; it said "must".
 
 ### Upgrade notes
+
+Deviations file (DOC-3), every app:
+
+1. Move each row of the **Deviations from the AGT web app spec** table in `AGENTS.md` to `docs/agt-deviations.json`:
+   the rule IDs into `rules`; "to fix" rows as `to-fix` with the release that removes them in `fixIn`, the others as
+   `permanent`; the "What differs" column into `differs` and the "Why" column into `reason`, with any limits and
+   tests in `limits`. A row that names a principle or a section instead of rule IDs names that section's rules, or
+   goes when 9.0.0 covers it (the HTF Operations Log's Discord row: §10.9).
+2. Replace the table with one line linking the file, and add any unmet SHOULD that `AGENTS.md` mentions elsewhere.
+3. Add a test that checks the file (DOC-3: keys and types, `fixIn`, `specVersion`, rule IDs).
+
+The AGT Screenshot Scanner has no deviations: its file is `{ "specVersion": "9.0.0", "deviations": [] }`.
 
 Every app:
 
