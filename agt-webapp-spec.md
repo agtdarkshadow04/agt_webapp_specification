@@ -2505,6 +2505,8 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
     --error-text: light-dark(#b3261e, #ff8b86);      /* error notes */
     --success-text: light-dark(#1d6b43, #7bdba8);    /* success notes */
     --notice-text: light-dark(#7a5200, #ffcc66);     /* admin notices */
+    --footer-bg: #ffb451;                            /* the footer bar, in both themes (UI-18) */
+    --footer-text: #050505;                          /* text on --footer-bg: 11.55:1 */
     --line: light-dark(rgba(209, 4, 0, 0.25), rgba(255, 5, 0, 0.22));        /* default borders */
     --line-strong: light-dark(rgba(209, 4, 0, 0.65), rgba(255, 5, 0, 0.55)); /* emphasized and button borders */
     --radius-sm: 0.55rem;       /* buttons, inputs */
@@ -2619,7 +2621,7 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
   stylesheet (UI-16).
 - **UI-7** The public layout MUST be a `site-header` with the brand lockup (logo, "Alliance of Galactic Travellers"
   brand name, product name) on the left and the header buttons of UI-17 on the right, then
-  `<main id="main-content">`, then a `site-footer`. The brand lockup MUST link to the app's home view.
+  `<main id="main-content">`, then the `site-footer` of UI-18. The brand lockup MUST link to the app's home view.
 - **UI-8** The admin layout MUST be `admin-shell` → `admin-header` (title, signed-in username, "View site" link, Sign
   out) → `admin-main` (max width 80 rem) → `admin-tabs` (a `role="tablist"` row of `.button`s;
   `aria-selected="true"` gets `--agt-red` border and a translucent red background; counts in `.admin-badge`)
@@ -2655,8 +2657,8 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
 - **UI-16** **Base stylesheet.** The normative CSS is the file `assets/css/agt-base.css` in the spec's source
   repository, at the tag of the spec version the app follows. It contains the UI-1 tokens with both themes' values, the
   UI-2 `data-theme` rules, the UI-3 and UI-14 `@font-face` rules, the UI-6 page background, the UI-9 components, the
-  UI-10 focus, selection and scrollbar styles, the UI-11 reduced-motion override, the UI-17 header buttons and the
-  `.portal-glyphs` class. Apps MUST:
+  UI-10 focus, selection and scrollbar styles, the UI-11 reduced-motion override, the UI-17 header buttons, the UI-18
+  footer and the `.portal-glyphs` class. Apps MUST:
   - copy it unmodified to `src/agt-base.css` (its SHA-256 is listed in `assets/README.md`, UI-15);
   - import it first, with `@import './agt-base.css';` as the first rule of `src/styles.css`;
   - put app-specific rules after it, never edit it, never redefine its tokens, and never override its rules for
@@ -2705,7 +2707,7 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
     another look:
     - no border and no background; icons in `--agt-red`, 1.25 rem square (1.2 rem at 760 px and below); 1.2 rem
       between buttons (0.8 rem at 760 px and below, where the row may wrap);
-    - the account button's name in white, 0.72 rem bold, cut with an ellipsis at 11 rem; its role below it in
+    - the account button's name in `--heading`, 0.72 rem bold, cut with an ellipsis at 11 rem; its role below it in
       `--muted`, 0.6 rem uppercase; at 760 px and below the name and role are visually hidden (as `.sr-only`) but
       stay in the accessible name;
     - **hover and press:** every header button's icon turns a full circle and grows to 1.15× on hover
@@ -2717,6 +2719,80 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
       stops the motion.
   - **Tests.** The browser tests (TEST-6) MUST check the order of the standard buttons, that each has its accessible
     name, and that the header icons are 1.25 rem (1.2 rem at 760 px and below), at every UI-12 width.
+- **UI-18** **Footer.** Every public UI MUST end with exactly this footer, so it looks and behaves the same in every
+  AGT app. The admin dashboard (UI-8) and the embed (EMB-1) MUST NOT have one.
+  - **The standard links.** The footer MUST start with these ten links, in this order, each opening in a new tab
+    (`target="_blank"`, `rel="noopener noreferrer"`, SEC-13), with its label translated in every locale (I18N-3)
+    except **AGT NAVI**, a name that stays as it is (`COMMON_TRANSLATIONS`):
+
+    | # | Label | Address |
+    | --- | --- | --- |
+    | 1 | Home | `https://www.nms-agt.com/` |
+    | 2 | About | `https://www.nms-agt.com/about-the-agt` |
+    | 3 | Team | `https://www.nms-agt.com/team` |
+    | 4 | Contribute | `https://www.nms-agt.com/contribute` |
+    | 5 | Galactic Archives | `https://www.nms-agt.com/agt-galactic-archives` |
+    | 6 | Engage | `https://www.nms-agt.com/engage` |
+    | 7 | AGT NAVI | `https://www.nms-agt.com/agt-navi` |
+    | 8 | Terms | `https://www.nms-agt.com/terms` |
+    | 9 | Support | `site.supportUrl` (CFG-5), as the header's Bug report button (UI-17) |
+    | 10 | Copyright | `https://www.nms-agt.com/terms/copyright` |
+
+  - **The app's own links** (MAY) come after the tenth, in the same row with the same separators: links (an app's
+    own page or feed MAY open in the same tab) or `<button type="button" class="footer-link-button">`s, which look
+    like the links; a button that opens a dialog follows A11Y-2. Nothing goes before the standard links.
+  - **The app's own text** (MAY): at most one `<p class="footer-note">` between the links and the copyright line,
+    e.g. a licence notice with its source code link, or a line naming the app's group.
+  - **The copyright line** MUST come last: `© {year} Alliance of Galactic Travellers`, one translated string with a
+    `{{year}}` placeholder, filled with the browser's current year.
+  - **Markup.** Exactly this structure, with every string translated (I18N-3):
+
+    ```html
+    <footer class="site-footer">
+      <div class="footer-panel">                     <!-- "footer-panel is-open" while open -->
+        <button type="button" class="footer-toggle" aria-expanded="false" aria-controls="site-footer-body"
+          title="Show the AGT links"><span>AGT Links</span><ChevronUpIcon /></button>
+        <div class="footer-body" id="site-footer-body" inert>   <!-- no inert while open -->
+          <nav class="footer-links" aria-label="Footer links">
+            <a href="https://www.nms-agt.com/" target="_blank" rel="noopener noreferrer">Home</a>
+            <span class="footer-separator" aria-hidden="true">|</span>
+            <!-- … the other nine standard links, then the app's own, each after a separator -->
+          </nav>
+          <p class="footer-note">…</p>               <!-- optional -->
+          <p class="footer-copyright">© 2026 Alliance of Galactic Travellers</p>
+        </div>
+      </div>
+    </footer>
+    ```
+
+  - **Collapsed and open.** The footer MUST start collapsed on every page view, and the state MUST NOT be stored.
+    - **Collapsed:** only the tab shows, centred on the bottom edge of the window; the body is below it, and has
+      `inert`, so its links are out of the tab order and screen readers skip them. The tab reads **AGT Links** with
+      `ChevronUpIcon`, `title` **Show the AGT links**, `aria-expanded="false"`.
+    - **Open:** opening MUST add `is-open` to `.footer-panel` and remove `inert`, and the body slides up. The tab
+      reads **Close** with `ChevronDownIcon`, `title` **Hide the AGT links**, `aria-expanded="true"`.
+    - **Escape** MUST close the open footer and move focus to the tab. The label is visible text, so the tab MUST
+      NOT have an `aria-label`.
+  - **Icons.** `ChevronUpIcon` and `ChevronDownIcon` in `src/components/Icons.tsx` (FE-7): `<svg class="icon
+    footer-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">` with exactly
+    `<path d="m18 15-6-6-6 6" />` (up) or `<path d="m6 9 6 6 6-6" />` (down).
+  - **Appearance and behaviour.** The base stylesheet (UI-16) defines them, every rule scoped under `.site-footer`.
+    Apps MUST NOT restyle `.site-footer`, `.footer-panel`, `.footer-toggle`, `.footer-toggle-icon`, `.footer-body`,
+    `.footer-links`, `.footer-link-button`, `.footer-separator`, `.footer-note` or `.footer-copyright`, nor give the
+    footer another look:
+    - `.footer-panel` is fixed to the bottom of the window across its width, below dialogs (`z-index` 100, under
+      `.modal-backdrop`), and slides between `translateY(100%)` and none over 0.3 s `ease-in-out` (no motion under
+      `prefers-reduced-motion: reduce`, UI-11);
+    - the in-flow `.site-footer` keeps a 2.5 rem space at the end of the page, so the tab never covers the last
+      content, at every width and font scale; it MUST stay the last element of the page's layout (UI-7);
+    - `--footer-text` on `--footer-bg` (bright orange in both themes, 11.55:1, A11Y-1), `--line-strong` top
+      borders; bold uppercase links with `0.12em` spacing, underlined on hover, at least 1.5 rem tall (WCAG 2.5.8);
+    - focus is the UI-10 outline in `--footer-text`, inside the tab.
+  - **Tests.** The browser tests (TEST-6) MUST check the order and addresses of the ten standard links, the tab's
+    `aria-expanded`, `title` and label in both states, that no footer link is focusable while collapsed, that Escape
+    closes the footer and focuses the tab, and that the last element of `<main>` can be scrolled clear of the tab, at
+    every UI-12 width and at 300 px with the 2× font scale.
 - **UI-12** Responsive breakpoints: `1180px`, `760px`, `520px` (public) and `640px` (forms/admin). Layouts
   MUST work from 300 px wide without horizontal page scrolling; wide tables scroll inside their container.
 - **UI-13** Media MUST NOT auto-play with sound. Any ambient audio (like the AGT anthem) MUST be off until
@@ -2741,8 +2817,9 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
   | `--notice-text` | 13.28 / 6.26 | 12.66 / 6.81 | 12.13 / 5.74 | 11.67 / 5.33 |
   | `--agt-red` | 4.97 / 5.10 | 4.74 / 5.54 | 4.54 / 4.67 | 4.37 / 4.34: **not for text** |
 
-  White text on `--agt-red-orange` (`.button-primary`) is 4.56:1 in both themes. `--agt-red` text MUST NOT be put on
-  `--surface-soft` (hover and nested surfaces); use `--text` with a red border or icon there instead.
+  White text on `--agt-red-orange` (`.button-primary`) is 4.56:1 in both themes, and `--footer-text` on `--footer-bg`
+  (UI-18) is 11.55:1. `--agt-red` text MUST NOT be put on `--surface-soft` (hover and nested surfaces); use `--text`
+  with a red border or icon there instead.
 - **A11Y-2** Dialogs MUST use the shared `useDialog(dialogRef, initialFocusRef, onClose)` hook: Escape closes,
   Tab is trapped, initial focus is set, focus returns to the opener, page scroll is locked. Dialogs MUST have
   `role="dialog"`, `aria-modal="true"` and `aria-labelledby`. Openers MUST set `aria-haspopup="dialog"` and
@@ -3383,7 +3460,8 @@ records the results (VER-12).
   - status messages appear in a `role="status"` or `aria-live` region (A11Y-4);
   - in apps with uploads, the Images tab (UPL-4) and, where members upload, the **My images** page (UPL-5): deleting
     an image and removing unused images, each after its confirmation;
-  - exporting and importing preferences (PRF-5).
+  - exporting and importing preferences (PRF-5);
+  - the footer (UI-18).
 - **TEST-7** **Manual accessibility check.** Before every release, a person MUST check what automated tests
   miss, and tick this list in the release PR:
   - every public and admin flow works with the keyboard alone, with a visible focus indicator;
@@ -3639,6 +3717,9 @@ Use this list to review a new app or a large change. Every item must be true or 
 - [ ] Two Vite entries (three with an embed); `apiRequest()`; no client caching of server data.
 - [ ] Design tokens verbatim; AGT fonts and logo bundled, with their licence files and a README Credits section (UI-15); portal codes shown in NMS Glyphs Mono with hex
       text (UI-14); reference component classes; responsive to 300 px.
+- [ ] The UI-18 footer on every public page: the ten standard links in order, the app's own links after them,
+      the copyright line; collapsed on every page view, `inert` while collapsed, Escape closes it; none in the admin
+      dashboard or the embed.
 - [ ] WCAG 2.2 AA in both themes: dialogs via `useDialog`, labelled icon buttons, live regions, font scale.
 - [ ] Automatic, Dark and Light themes in the Settings dialog, stored as `theme`, applied by the unmodified
       `/theme.js` before the first paint; no colour outside the tokens, `color-mix()` and `light-dark()` (UI-2).

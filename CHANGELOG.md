@@ -29,6 +29,10 @@ Adds **light and automatic themes** (UI-2, #117): every app offers Automatic (th
 Dark and Light in the Settings dialog. The base stylesheet carries both palettes, and a small same-origin
 `/theme.js` applies a stored choice before the first paint. A new MUST for every app, replacing UI-2's "dark only".
 
+Standardizes the **footer** (UI-18, #118): every public UI ends with the same collapsible bar, a small **AGT Links**
+tab at the bottom of the window that opens on the ten standard AGT links, then the app's own links and the copyright
+line. Its styles are in the base stylesheet. A new MUST for every app.
+
 It also fixes what the spec audit found (#110) and makes every rule state its strength with MUST, MUST NOT,
 SHOULD or MAY.
 
@@ -66,6 +70,20 @@ SHOULD or MAY.
 - **Base stylesheet (UI-16):** the dark values are unchanged; its hard-coded colours become tokens, `color-mix()`
   tints of tokens or `light-dark()` pairs, and it adds the `data-theme` rules. Its SHA-256 in `assets/README.md`
   changes.
+- **UI-18 Footer:**
+  - **Content:** the ten standard links (Home, About, Team, Contribute, Galactic Archives, Engage, AGT NAVI, Terms,
+    Support on `site.supportUrl`, Copyright) in that order, in new tabs; then, optionally, the app's own links or
+    link-styled buttons and one line of its own text (`.footer-note`); then `© {year} Alliance of Galactic
+    Travellers`. Nothing before the standard links. None in the admin dashboard or the embed.
+  - **Collapsible:** fixed to the bottom of the window, collapsed on every page view (never stored) to a centred
+    **AGT Links** tab; opening slides the body up and the tab reads **Close**. The body is `inert` while collapsed,
+    and Escape closes it and focuses the tab. An in-flow 2.5 rem space keeps the tab off the end of the page.
+  - **Markup, icons and tests:** the exact structure and classes, `ChevronUpIcon` and `ChevronDownIcon`, and the
+    browser tests.
+- **Base stylesheet (UI-16):** the footer classes (`.site-footer`, `.footer-panel`, `.footer-toggle`,
+  `.footer-toggle-icon`, `.footer-body`, `.footer-links`, `.footer-link-button`, `.footer-separator`, `.footer-note`,
+  `.footer-copyright`), scoped under `.site-footer`, and the tokens `--footer-bg` (`#ffb451` in both themes) and
+  `--footer-text` (`#050505`, 11.55:1).
 - **IAM-13 Local sign-in off:** apps with AGT sign-in and local members add `iam.localSignIn` (default `true`,
   dashboard-editable). While it is `false` and AGT sign-in is available, the sign-in page shows only the AGT form,
   `POST /api/member/login` answers `403 local_sign_in_disabled` before checking anything, and local sessions are
@@ -130,6 +148,9 @@ SHOULD or MAY.
   CSS writes a tint of a token with `color-mix()` and any other colour as a `light-dark()` pair, so every colour follows
   the theme. `#fff` stays only for text on `--agt-red-orange`. A colour that comes from data is never a text colour,
   only a swatch, border or tint of at most 15% beside `--text`.
+- **UI-7, UI-16, A11Y-1, TEST-6, §23:** the layout ends with the UI-18 footer; the base stylesheet holds it; the
+  footer's colour pair is measured; the browser tests and the checklist cover it.
+- **UI-17:** the account button's name is in `--heading` (white in the dark theme), following UI-4.
 - **UI-10:** the selection colour is white on `--agt-orange` in the light theme (near-black stays in the dark).
 - **UI-15, UI-16:** the theme loader is an asset; the base stylesheet holds both themes.
 - **A11Y-1:** WCAG 2.2 AA in both themes; the contrast table gives both themes' values and the new text tokens.
@@ -338,6 +359,33 @@ Per app:
 - **HTF Operations Log:** its theme deviation redefines the accent tokens with single values. Give each a
   `light-dark()` pair with light teal values measured against the light surfaces, keep `--htf-danger` and
   `--htf-magenta` readable in both, and update the deviation row.
+
+Footer (UI-18), every app:
+
+1. Copy the new `assets/css/agt-base.css` (it holds the footer's styles) and remove the app's own footer rules.
+2. Build the footer with UI-18's markup, the ten standard links, the copyright line and the app's own links or line,
+   and add `ChevronUpIcon` and `ChevronDownIcon` to `src/components/Icons.tsx`.
+3. Add the open and closed state, `inert`, and Escape; never store the state.
+4. Add the strings in every locale (Footer links, AGT Links, Close, Show the AGT links, Hide the AGT links, the nine
+   translated labels and the copyright line), with **AGT NAVI** in `COMMON_TRANSLATIONS`.
+5. Remove any footer from the admin dashboard and the embed, and add the browser tests (TEST-6).
+
+A visible UI change with no API or configuration change: a minor release for an app (VER-4).
+
+Per app:
+
+- **AGT Event Calendar:** it has the ten links and the copyright line. Point Support at `site.supportUrl`, and add
+  the tab and the markup.
+- **AGT Dispatch:** it has the ten links. Its Atom feed link stays as its own link (same tab), and **Embed
+  headlines** becomes a `footer-link-button`; drop `.footer-content`, `.footer-link`, `.footer-button` and its
+  footer rules.
+- **AGT Knowledge Base and AGT Galactic Trivia:** add the missing links (Team, Engage, AGT NAVI, Terms, Copyright,
+  and Galactic Archives in Trivia), in the standard order, and the copyright line.
+- **HTF Operations Log:** add the ten standard links before its own. Its "A subgroup of the Alliance of Galactic
+  Travellers" and "Maintained by" go in the one `.footer-note`. Its theme deviation MAY redefine `--footer-bg` and
+  `--footer-text` with the HTF colours, at 4.5:1 or more.
+- **AGT Screenshot Scanner:** add the ten standard links. Its licence notice and **Source code** link (AGPL-3.0
+  §13) go in the `.footer-note`.
 
 ## [8.1.0] - 2026-12-08
 
