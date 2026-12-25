@@ -72,11 +72,13 @@ change an existing one.
   an ID, and a removed rule MUST keep its ID, followed by `*Removed in X.Y.Z: <reason>.*` in place of its text, instead
   of being deleted. New design tokens, locales and registry entries MUST be added here first, then in apps. As with apps
   (VER-12), agents MUST create release tags only when the maintainer asks.
-- **SPEC-7** **Upgrade window.** Within 90 days of each major release (its tag `vX.0.0`, not a release candidate),
-  every app MUST open its upgrade PR (SPEC-3) to that version or a later one. An app MUST NOT follow a spec version
-  more than one major behind the newest released one, except during those 90 days. Minor and patch releases have no
-  deadline: an app MAY take them with its next upgrade. The upgrade PR MAY list new rules as deviations "to fix"
-  (SPEC-3); the window is about following the new version, not about meeting every rule at once.
+- **SPEC-7** **Upgrade window.** Within 90 days of each major release (its tag `vX.0.0`, not a release candidate), every
+  app MUST open its upgrade PR (SPEC-3) to that version or a later one. When a major release puts an app more than one
+  major behind the newest released version, the app MUST merge an upgrade that brings it within one major within 90 days
+  of that release, and MUST NOT follow a version more than one major behind after that day. A later major release does
+  not move that deadline: an app that is already overdue stays overdue. Minor and patch releases have no deadline: an
+  app MAY take them with its next upgrade. The upgrade PR MAY list new rules as deviations "to fix" (SPEC-3); the window
+  is about following the new version, not about meeting every rule at once.
 
 ### 0.2 Optional features and the rule index
 

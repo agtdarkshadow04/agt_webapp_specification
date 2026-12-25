@@ -50,9 +50,9 @@ Each app keeps a pinned copy of the spec version it follows (SPEC-2):
 
 To move an app to a newer spec version, follow SPEC-3: one PR that replaces the copy and the rule index, updates
 `AGENTS.md`, updates the profile's `specVersion` and checks its `features` against the new §0.2 table, and implements
-the new rules or lists them as deviations "to fix". Open that PR within 90 days of each major release: no app may stay
-more than one major behind (SPEC-7). `CHANGELOG.md` lists what changed in each version, with upgrade notes for major
-versions.
+the new rules or lists them as deviations "to fix". Open that PR within 90 days of each major release, and merge it
+within those 90 days when the release leaves the app more than one major behind (SPEC-7). `CHANGELOG.md` lists what
+changed in each version, with upgrade notes for major versions.
 
 ## Changing the spec
 
