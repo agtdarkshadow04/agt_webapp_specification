@@ -104,13 +104,10 @@ if not tag_rules:
 index_rules = []
 for start in starts:
     line = spec.count('\n', 0, start.start()) + 1
-    lines = spec[start.start():].split('\n')
-    last = 0
-    for offset, text_line in enumerate(lines[1:], 1):
-        if text_line and not text_line.startswith(' '):
-            break
-        if text_line.strip():
-            last = offset
+    # A rule runs to the next rule or heading (its tables, trees and closing paragraphs included), less trailing blanks.
+    following = [m.start() for m in re.finditer(r'^(?:- \*\*[A-Z0-9]+-\d+|#{1,6} )', spec[start.end():], re.M)]
+    lines = spec[start.start():start.end() + following[0] if following else len(spec)].rstrip().split('\n')
+    last = len(lines) - 1
     number, title = next((n, t) for pos, n, t in reversed(section_of) if pos < start.start())
     tags = sorted(tag for tag, (sections, ids) in tag_rules.items()
                   if start.group(1) in ids or any(number == s or number.startswith(s + '.') for s in sections))
