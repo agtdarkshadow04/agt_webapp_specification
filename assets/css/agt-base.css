@@ -1,33 +1,50 @@
 /*
  * AGT base stylesheet (AGT Web Application Specification, UI-16).
  * Copy this file unmodified to src/agt-base.css and import it first from src/styles.css.
- * It holds the UI-1 tokens, the UI-3 fonts, the UI-6 page background, the UI-9/UI-10/UI-11
- * shared components and the UI-17 header buttons. App styles add to it; they never edit it or redefine its tokens.
+ * It holds the UI-1 tokens with both themes' values, the UI-2 theme rules, the UI-3 fonts, the UI-6 page background,
+ * the UI-9/UI-10/UI-11 shared components and the UI-17 header buttons.
+ * App styles add to it; they never edit it or redefine its tokens.
  * Source: agtdarkshadow04/agt_webapp_specification, assets/css/agt-base.css.
  */
 
 :root {
-  color-scheme: dark;
+  color-scheme: light dark;
   font-family: 'NMS Futura', Inter, ui-sans-serif, system-ui, sans-serif;
-  color: #ffb451;
-  background: #0a0a0a;
+  color: var(--agt-orange);
+  background: var(--bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --agt-orange: #ffb451;      /* primary text accent, links, focus ring */
-  --agt-red-orange: #cb4c2b;  /* primary buttons, scrollbar; white text on it is 4.56:1 */
-  --agt-red: #ff0500;         /* borders of primary/selected elements, danger */
-  --bg: #0a0a0a;              /* page background */
-  --surface: #111111;         /* panels, cards */
-  --surface-raised: #161616;  /* headers, buttons, inputs */
-  --surface-soft: #1a1a1a;    /* hover / nested surfaces */
-  --text: #f7f3ee;            /* body text */
-  --muted: #a39c93;           /* secondary text, help text */
-  --line: rgba(255, 5, 0, 0.22);        /* default borders */
-  --line-strong: rgba(255, 5, 0, 0.55); /* emphasized borders, button borders */
+  /* Every colour that differs is light-dark(<light theme>, <dark theme>); color-scheme picks one (UI-2). */
+  --agt-orange: light-dark(#9c4500, #ffb451);      /* primary text accent, links, focus ring */
+  --agt-red-orange: #cb4c2b;                       /* primary buttons, scrollbar; white text on it is 4.56:1 */
+  --agt-red: light-dark(#d10400, #ff0500);         /* borders of primary/selected elements, danger */
+  --bg: light-dark(#f7f3ee, #0a0a0a);              /* page background */
+  --surface: light-dark(#fffdf9, #111111);         /* panels, cards */
+  --surface-raised: light-dark(#efe9e1, #161616);  /* headers, buttons, inputs */
+  --surface-soft: light-dark(#e8e1d7, #1a1a1a);    /* hover / nested surfaces */
+  --heading: light-dark(#0c0a09, #fff);            /* headings, field values, emphasized text (UI-4) */
+  --text: light-dark(#1c1917, #f7f3ee);            /* body text */
+  --muted: light-dark(#5f574e, #a39c93);           /* secondary text, help text */
+  --label: light-dark(#8a3d00, rgba(255, 180, 81, 0.72)); /* field labels */
+  --danger-text: light-dark(#b3261e, #ff6b5e);     /* field errors, danger notices */
+  --error-text: light-dark(#b3261e, #ff8b86);      /* error notes */
+  --success-text: light-dark(#1d6b43, #7bdba8);    /* success notes */
+  --notice-text: light-dark(#7a5200, #ffcc66);     /* admin notices */
+  --line: light-dark(rgba(209, 4, 0, 0.25), rgba(255, 5, 0, 0.22));        /* default borders */
+  --line-strong: light-dark(rgba(209, 4, 0, 0.65), rgba(255, 5, 0, 0.55)); /* emphasized and button borders */
   --radius-sm: 0.55rem;       /* buttons, inputs */
   --radius: 0.85rem;          /* panels, cards */
   --radius-lg: 1.15rem;       /* modals */
-  --shadow: 0 24px 70px rgba(0, 0, 0, 0.42);
+  --shadow: 0 24px 70px light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.42));
+}
+
+/* Themes (UI-2): no data-theme or data-theme='auto' follows the system; /theme.js sets the stored choice. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
 }
 
 
@@ -60,7 +77,7 @@
 html {
   min-width: 300px;
   background: var(--bg);
-  scrollbar-color: var(--agt-red-orange) rgba(0, 0, 0, 0.85);
+  scrollbar-color: var(--agt-red-orange) light-dark(rgba(232, 225, 215, 0.85), rgba(0, 0, 0, 0.85));
   scrollbar-width: thin;
 }
 
@@ -69,8 +86,12 @@ body {
   min-width: 300px;
   min-height: 100vh;
   background:
-    radial-gradient(circle at 8% 12%, rgba(226, 85, 48, 0.1), transparent 24rem),
-    radial-gradient(circle at 91% 32%, rgba(255, 180, 81, 0.045), transparent 28rem),
+    radial-gradient(circle at 8% 12%, light-dark(rgba(203, 76, 43, 0.08), rgba(226, 85, 48, 0.1)), transparent 24rem),
+    radial-gradient(
+      circle at 91% 32%,
+      light-dark(rgba(156, 69, 0, 0.05), rgba(255, 180, 81, 0.045)),
+      transparent 28rem
+    ),
     var(--bg);
 }
 
@@ -79,8 +100,8 @@ body::before {
   inset: 0;
   z-index: -1;
   background-image:
-    linear-gradient(rgba(255, 180, 81, 0.018) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 180, 81, 0.018) 1px, transparent 1px);
+    linear-gradient(light-dark(rgba(156, 69, 0, 0.04), rgba(255, 180, 81, 0.018)) 1px, transparent 1px),
+    linear-gradient(90deg, light-dark(rgba(156, 69, 0, 0.04), rgba(255, 180, 81, 0.018)) 1px, transparent 1px);
   background-size: 40px 40px;
   content: '';
   mask-image: linear-gradient(to bottom, black, transparent 80%);
@@ -96,7 +117,7 @@ summary:focus-visible {
 }
 
 ::selection {
-  color: #050505;
+  color: light-dark(#fff, #050505);
   background: var(--agt-orange);
 }
 
@@ -106,11 +127,11 @@ summary:focus-visible {
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(0, 0, 0, 0.85);
+  background: light-dark(rgba(232, 225, 215, 0.85), rgba(0, 0, 0, 0.85));
 }
 
 ::-webkit-scrollbar-thumb {
-  border: 2px solid rgba(0, 0, 0, 0.85);
+  border: 2px solid light-dark(rgba(232, 225, 215, 0.85), rgba(0, 0, 0, 0.85));
   border-radius: 999px;
   background: var(--agt-red-orange);
 }
@@ -148,10 +169,10 @@ summary:focus-visible {
 }
 
 .button:hover:not(:disabled) {
-  color: #fff;
+  color: var(--heading);
   border-color: var(--agt-red);
-  background: rgba(255, 5, 0, 0.12);
-  box-shadow: 0 0 16px rgba(255, 5, 0, 0.1);
+  background: color-mix(in srgb, var(--agt-red) 12%, transparent);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--agt-red) 10%, transparent);
 }
 
 .button:active:not(:disabled) {
@@ -170,7 +191,7 @@ summary:focus-visible {
 }
 
 .button-secondary {
-  background: rgba(22, 22, 22, 0.92);
+  background: color-mix(in srgb, var(--surface-raised) 92%, transparent);
 }
 
 .button-icon {
@@ -193,7 +214,7 @@ summary:focus-visible {
 }
 
 .field > span {
-  color: rgba(255, 180, 81, 0.72);
+  color: var(--label);
   font-size: 0.58rem;
   font-weight: 900;
   letter-spacing: 0.14em;
@@ -204,10 +225,10 @@ summary:focus-visible {
 .field select {
   width: 100%;
   min-height: 2.75rem;
-  border: 1px solid rgba(255, 5, 0, 0.3);
+  border: 1px solid light-dark(rgba(209, 4, 0, 0.65), rgba(255, 5, 0, 0.3));
   border-radius: var(--radius-sm);
-  color: #fff;
-  background: rgba(0, 0, 0, 0.42);
+  color: var(--heading);
+  background: light-dark(#fffdf9, rgba(0, 0, 0, 0.42));
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.72rem;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
@@ -219,19 +240,19 @@ summary:focus-visible {
 }
 
 .field input::placeholder {
-  color: #6f6963;
+  color: light-dark(#7a7168, #6f6963);
 }
 
 .field input:focus,
 .field select:focus {
   border-color: var(--agt-red);
   outline: none;
-  box-shadow: 0 0 15px rgba(255, 5, 0, 0.16);
+  box-shadow: 0 0 15px color-mix(in srgb, var(--agt-red) 16%, transparent);
 }
 
 .field select option {
-  color: #fff;
-  background: #111;
+  color: var(--heading);
+  background: var(--surface);
 }
 
 .modal-backdrop {
@@ -241,7 +262,7 @@ summary:focus-visible {
   padding: clamp(0.5rem, 3vw, 1.5rem);
   display: grid;
   place-items: center;
-  background: rgba(0, 0, 0, 0.86);
+  background: light-dark(rgba(28, 25, 23, 0.55), rgba(0, 0, 0, 0.86));
   backdrop-filter: blur(9px);
   animation: fade-in 0.15s ease-out;
 }
@@ -258,7 +279,7 @@ summary:focus-visible {
 
 .modal-header h2 {
   margin: 0.34rem 0;
-  color: #fff;
+  color: var(--heading);
   font-size: clamp(1.2rem, 4vw, 2rem);
   line-height: 1.1;
   text-transform: uppercase;
@@ -272,12 +293,12 @@ summary:focus-visible {
   max-width: calc(100% - 2.5rem);
   padding: 0.6rem 0.8rem;
   visibility: hidden;
-  color: #fff;
+  color: var(--heading);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   opacity: 0;
-  background: rgba(17, 17, 17, 0.96);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  box-shadow: 0 8px 24px light-dark(rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.45));
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.64rem;
   pointer-events: none;
@@ -382,7 +403,7 @@ summary:focus-visible {
 .header-actions .account-button-name {
   max-width: 11rem;
   overflow: hidden;
-  color: #fff;
+  color: var(--heading);
   font-size: 0.72rem;
   font-weight: 700;
   text-overflow: ellipsis;
@@ -447,7 +468,7 @@ summary:focus-visible {
 }
 
 .error-note {
-  color: #ff8b86;
+  color: var(--error-text);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -464,10 +485,10 @@ summary:focus-visible {
 .field textarea {
   width: 100%;
   padding: 0.7rem 0.8rem;
-  border: 1px solid rgba(255, 5, 0, 0.3);
+  border: 1px solid light-dark(rgba(209, 4, 0, 0.65), rgba(255, 5, 0, 0.3));
   border-radius: var(--radius-sm);
-  color: #fff;
-  background: rgba(0, 0, 0, 0.42);
+  color: var(--heading);
+  background: light-dark(#fffdf9, rgba(0, 0, 0, 0.42));
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.72rem;
   line-height: 1.55;
@@ -477,7 +498,7 @@ summary:focus-visible {
 .field textarea:focus {
   border-color: var(--agt-red);
   outline: none;
-  box-shadow: 0 0 15px rgba(255, 5, 0, 0.16);
+  box-shadow: 0 0 15px color-mix(in srgb, var(--agt-red) 16%, transparent);
 }
 
 .field input[type='file'] {
@@ -497,14 +518,14 @@ summary:focus-visible {
 }
 
 .field-error {
-  color: #ff6b5e;
+  color: var(--danger-text);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.62rem;
   line-height: 1.5;
 }
 
 .success-note {
-  color: #7bdba8;
+  color: var(--success-text);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.75rem;
   line-height: 1.6;
@@ -512,16 +533,16 @@ summary:focus-visible {
 
 .admin-notice {
   padding: 0.85rem 1rem;
-  border: 1px solid rgba(255, 204, 102, 0.55);
+  border: 1px solid color-mix(in srgb, var(--notice-text) 55%, transparent);
   border-radius: var(--radius-sm);
-  color: #ffcc66;
-  background: rgba(255, 204, 102, 0.08);
+  color: var(--notice-text);
+  background: color-mix(in srgb, var(--notice-text) 8%, transparent);
   font-size: 0.75rem;
   line-height: 1.6;
 }
 
 .admin-notice.danger {
   border-color: var(--line-strong);
-  color: #ff6b5e;
-  background: rgba(255, 5, 0, 0.08);
+  color: var(--danger-text);
+  background: color-mix(in srgb, var(--agt-red) 8%, transparent);
 }

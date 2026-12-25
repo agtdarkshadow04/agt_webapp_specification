@@ -40,7 +40,9 @@ Each app keeps a pinned copy of the spec version it follows (SPEC-2):
    Application Specification v4.0.0 (`agt_webapp_specification@v4.0.0`)", and, from `v9.0.0`, link the rule index
    and the profile and say to use them to find the rules that apply (DOC-2).
 4. Copy the logo and fonts from `assets/` at the same tag into `public/`, unmodified, with the licence files
-   (UI-15), and `assets/css/agt-base.css` to `src/agt-base.css`, imported first by `src/styles.css` (UI-16). [`assets/README.md`](assets/README.md) lists each file's SHA-256, source and licence.
+   (UI-15), `assets/css/agt-base.css` to `src/agt-base.css`, imported first by `src/styles.css` (UI-16), and
+   `assets/js/theme.js` to `public/theme.js`, loaded first in `index.html`, `admin.html` and `embed.html` (UI-2).
+   [`assets/README.md`](assets/README.md) lists each file's SHA-256, source and licence.
 5. Write `docs/agt-app-profile.json` (SPEC-6): the app's slug, the spec version, and the tags of §0.2 for the
    optional features it has, with its database engine. SPEC-6 shows the format and a `jq` command that lists the
    rules that apply.

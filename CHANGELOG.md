@@ -25,6 +25,10 @@ every app.
 
 Lets apps with AGT sign-in turn **local sign-in off** (IAM-13), a new MUST for apps with AGT sign-in and local members.
 
+Adds **light and automatic themes** (UI-2, #117): every app offers Automatic (the default, following the system),
+Dark and Light in the Settings dialog. The base stylesheet carries both palettes, and a small same-origin
+`/theme.js` applies a stored choice before the first paint. A new MUST for every app, replacing UI-2's "dark only".
+
 It also fixes what the spec audit found (#110) and makes every rule state its strength with MUST, MUST NOT,
 SHOULD or MAY.
 
@@ -47,6 +51,21 @@ SHOULD or MAY.
   `.account-button-text`, `.account-button-name`, `.account-button-role`, `.bug-link` and `.settings-button`, taken
   from the AGT Event Calendar and AGT Dispatch, each scoped under `.header-actions` so an app's generic `.icon` or
   `.site-header a` rules cannot change them. Its SHA-256 in `assets/README.md` changes.
+- **UI-2 Themes:**
+  - **Choices:** Automatic (`auto`, the default: `prefers-color-scheme`), Dark (`dark`, today's theme) and Light
+    (`light`), stored as `theme` in the app's settings object and shared by the public UI and the admin dashboard.
+  - **How:** every themed colour is a `light-dark()` pair, `:root` has `color-scheme: light dark`, and
+    `data-theme="dark"` or `"light"` on `<html>` fixes the theme. Apps switch themes only through `data-theme`.
+  - **No flash:** the new asset `assets/js/theme.js`, copied unmodified to `public/theme.js` and loaded first in the
+    `<head>` of `index.html` and `admin.html` with `data-settings-key`, sets `data-theme` from storage before the
+    first paint. No inline script (SEC-1). In `embed.html` it reads the `theme` query option instead
+    (`data-query-option`), never storage, with `data-theme-map` for an app's own values.
+- **UI-1 tokens:** both themes' values, and the new tokens `--heading`, `--label`, `--danger-text`, `--error-text`,
+  `--success-text` and `--notice-text`. The light palette is off-white (`--bg` `#f7f3ee`) with `--agt-orange`
+  `#9c4500`, `--agt-red` `#d10400` and `--text` `#1c1917`; every text pair is measured in A11Y-1.
+- **Base stylesheet (UI-16):** the dark values are unchanged; its hard-coded colours become tokens, `color-mix()`
+  tints of tokens or `light-dark()` pairs, and it adds the `data-theme` rules. Its SHA-256 in `assets/README.md`
+  changes.
 - **IAM-13 Local sign-in off:** apps with AGT sign-in and local members add `iam.localSignIn` (default `true`,
   dashboard-editable). While it is `false` and AGT sign-in is available, the sign-in page shows only the AGT form,
   `POST /api/member/login` answers `403 local_sign_in_disabled` before checking anything, and local sessions are
@@ -107,6 +126,22 @@ SHOULD or MAY.
 - **I18N-4:** the Settings dialog offers **Export preferences** and **Import preferences** (PRF-1), and the 39 fixed
   time zone offsets are listed, so every app offers the same ones.
 - **TEST-6, §23:** the browser tests and the checklist cover the preferences file.
+- **§15, UI-1, UI-4:** the AGT look has a dark and a light theme. Headings use `--heading` instead of `#fff`; component
+  CSS writes a tint of a token with `color-mix()` and any other colour as a `light-dark()` pair, so every colour follows
+  the theme. `#fff` stays only for text on `--agt-red-orange`. A colour that comes from data is never a text colour,
+  only a swatch, border or tint of at most 15% beside `--text`.
+- **UI-10:** the selection colour is white on `--agt-orange` in the light theme (near-black stays in the dark).
+- **UI-15, UI-16:** the theme loader is an asset; the base stylesheet holds both themes.
+- **A11Y-1:** WCAG 2.2 AA in both themes; the contrast table gives both themes' values and the new text tokens.
+- **I18N-4:** the Settings dialog offers the theme, and an admin preferences dialog offers the same choice.
+- **PRF-2, PRF-3, PRF-4:** `theme` is a fourth shared key of the preferences file, applied at once on import.
+- **EMB-1:** the embed's `theme` option takes `auto` (the default), `dark` and `light`, set as `data-theme` before
+  the first paint by `/theme.js`, loaded first in `embed.html` with `data-query-option="theme"`. Apps may add values
+  of their own, which `data-theme-map` maps to one of the three, keeping the extra value in their own attribute.
+- **FE-1:** two `theme-color` metas, light and dark, and `/theme.js` first in `index.html`, `admin.html` and
+  `embed.html`.
+- **TEST-6, §23:** axe runs on every page and dialog in both themes, and the browser tests check the theme choice
+  and that `/theme.js` applies it without the app's bundle.
 - **BAK-4:** step 3's pre-restore backup is the `pre-restore` snapshot `agt-<app>-backup-pre-restore-<timestamp>.zip`,
   kept by BAK-14's retention instead of forever; a restore without the free space for it stops with
   `507 insufficient_space` before changing anything.
@@ -271,6 +306,38 @@ Automatic snapshots (§12.4), every app:
    - from now on a startup that migrates first takes a pre-migration snapshot, and does not start without one;
    - old `pre-restore-backup-*.zip` files stay until they delete them (BAK-17).
 5. Update the README (DOC-1).
+
+Themes (UI-2), every app:
+
+1. Copy the new `assets/css/agt-base.css` to `src/agt-base.css` and `assets/js/theme.js` to `public/theme.js`, and
+   check both in the assets test (UI-15).
+2. Load `/theme.js` first in the `<head>` of `index.html` and `admin.html`, with the app's settings key, and in
+   `embed.html` with `data-query-option="theme"` (EMB-1), and replace the single `theme-color` meta with the light
+   and dark pair (FE-1).
+3. Add `theme` (`auto` by default) to the settings object, the theme choice to the Settings dialog (and any admin
+   preferences dialog) with its strings in every locale, and set `data-theme` on `<html>` when it changes (I18N-4).
+4. Add `theme` to the preferences file's export, import and conversion tests (PRF-2 to PRF-5).
+5. Replace `#fff` headings with `var(--heading)` and every raw colour in the app's CSS and inline styles with a
+   token, a `color-mix()` tint of one or a `light-dark()` pair, and show colours that come from data only as a
+   swatch, border or light tint beside `--text` (UI-1). Search for `#`, `rgb(` and `rgba(` in `src/**/*.css`,
+   `src/**/*.ts` and `src/**/*.tsx`.
+6. Run axe in both themes and add the theme browser tests (TEST-6).
+
+The dark theme looks as before, so for an app this is a minor release (VER-4).
+
+Per app:
+
+- **AGT Dispatch:** its embed's `theme` takes `auto`, `dark` and `light`, defaulting to `auto` instead of `dark`, and
+  keeps `transparent`. `embed.html` loads `/theme.js` first with
+  `data-query-option="theme" data-theme-map="transparent=dark"`, so `transparent` gets `data-theme="dark"` and the dark
+  theme's colours before the first paint; `main.tsx` keeps setting `data-embed-theme`. Embed codes made before keep
+  working, but ones without `theme` now follow the viewer's system.
+- **AGT Knowledge Base:** `TagChip.tsx` uses a tag's stored colour as the text and border colour through an inline
+  style. The default `#FFB451` is 1.74:1 on the light `--surface`. Show the tag's name in `--text`, with its colour
+  as a swatch, border or tint of at most 15% (UI-1).
+- **HTF Operations Log:** its theme deviation redefines the accent tokens with single values. Give each a
+  `light-dark()` pair with light teal values measured against the light surfaces, keep `--htf-danger` and
+  `--htf-magenta` readable in both, and update the deviation row.
 
 ## [8.1.0] - 2026-12-08
 
