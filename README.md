@@ -33,8 +33,12 @@ Each app keeps a pinned copy of the spec version it follows (SPEC-2):
    introduction of every section whose rules it reads and of the section that contains it (§18 for §18.1), because
    those can bind too.
 
+   The rule index and the profile (step 5) exist from `v9.0.0`: for an earlier tag, skip the second download and
+   step 5.
+
 3. In the app's `AGENTS.md`, link to the copy and name the version and tag, for example "follows the AGT Web
-   Application Specification v4.0.0 (`agt_webapp_specification@v4.0.0`)" (DOC-2).
+   Application Specification v4.0.0 (`agt_webapp_specification@v4.0.0`)", and, from `v9.0.0`, link the rule index
+   and the profile and say to use them to find the rules that apply (DOC-2).
 4. Copy the logo and fonts from `assets/` at the same tag into `public/`, unmodified, with the licence files
    (UI-15), and `assets/css/agt-base.css` to `src/agt-base.css`, imported first by `src/styles.css` (UI-16). [`assets/README.md`](assets/README.md) lists each file's SHA-256, source and licence.
 5. Write `docs/agt-app-profile.json` (SPEC-6): the app's slug, the spec version, and the tags of §0.2 for the
@@ -43,8 +47,9 @@ Each app keeps a pinned copy of the spec version it follows (SPEC-2):
 6. List every rule the app doesn't meet in the deviations table of its `AGENTS.md`, never by editing the copy.
 
 To move an app to a newer spec version, follow SPEC-3: one PR that replaces the copy and the rule index, updates
-`AGENTS.md` and the profile's `specVersion`, and implements the new rules or lists them as deviations "to fix".
-`CHANGELOG.md` lists what changed in each version, with upgrade notes for major versions.
+`AGENTS.md`, updates the profile's `specVersion` and checks its `features` against the new §0.2 table, and implements
+the new rules or lists them as deviations "to fix". `CHANGELOG.md` lists what changed in each version, with upgrade
+notes for major versions.
 
 ## Changing the spec
 

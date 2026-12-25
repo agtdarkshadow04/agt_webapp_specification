@@ -57,8 +57,9 @@ change an existing one.
   and changes to the rules go to the spec repository as a PR. Agents read the pinned copy, not the spec repository's
   `main`, so they follow the rules the app has actually adopted.
 - **SPEC-3** Moving an app to a newer spec version MUST be a PR of its own in the app's repository. It MUST replace the
-  copy and `docs/agt-webapp-rules.json` with the files from the new tag, and update the version and tag in `AGENTS.md`
-  and `specVersion` in `docs/agt-app-profile.json` (SPEC-6). It MUST then either implement the new rules or list each
+  copy and `docs/agt-webapp-rules.json` with the files from the new tag, update the version and tag in `AGENTS.md`, and
+  update `docs/agt-app-profile.json` (SPEC-6): `specVersion`, and `features` checked against the new version's §0.2
+  table, which can add a tag for a feature the app already has. It MUST then either implement the new rules or list each
   unimplemented one as a deviation marked "to fix". An app MAY lag behind the newest spec, but its `AGENTS.md` MUST
   always state which version it follows.
 - **SPEC-4** **Changing this spec.** A change MUST be a PR in the spec repository that changes only the spec and the
@@ -106,7 +107,8 @@ Every other rule applies to every app, though it can still have clauses for one 
   that the app has, sorted, with exactly one of `sqlite` and `postgres` (DATA-2). The list MUST name every feature the
   app has and no other. A rule or section intro applies to the app when its `appliesTo` in
   `docs/agt-webapp-rules.json` is `["all"]` or names a tag in `features`. The PR that adds or removes a feature MUST
-  update `features`, and the PR that moves the app to a new spec version (SPEC-3) MUST update `specVersion`. For
+  update `features`, and the PR that moves the app to a new spec version (SPEC-3) MUST update `specVersion` and check
+  `features` against the new version's §0.2 table. For
   example:
 
   ```json
@@ -3380,10 +3382,11 @@ Backups under concurrent writes and failures during a restore are covered by ser
 
 - **DOC-2** `AGENTS.md` MUST be the agent entry point, and `CLAUDE.md` MUST contain only `@AGENTS.md`. It MUST contain,
   in order: a two-paragraph overview (stack, database engine and why, deployment), a link to the pinned spec copy
-  `docs/agt-webapp-spec.md` with the spec version and source tag it follows (SPEC-2), **Branches**, **Commands**
-  (including how to run a single test file), **Where things live** (path → purpose table), **Conventions and gotchas**,
-  and **Deviations from the AGT web app spec** (rule ID, what differs, why; "None" if empty). It SHOULD be short, and
-  MUST be kept current: update it in the same PR as the code it describes.
+  `docs/agt-webapp-spec.md` with the spec version and source tag it follows (SPEC-2), and links to
+  `docs/agt-webapp-rules.json` and `docs/agt-app-profile.json` saying to use them to find the rules that apply (SPEC-5,
+  SPEC-6), **Branches**, **Commands** (including how to run a single test file), **Where things live** (path → purpose
+  table), **Conventions and gotchas**, and **Deviations from the AGT web app spec** (rule ID, what differs, why; "None"
+  if empty). It SHOULD be short, and MUST be kept current: update it in the same PR as the code it describes.
 
 ## 21. Versioning and releases
 

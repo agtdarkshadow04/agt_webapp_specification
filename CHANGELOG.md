@@ -137,8 +137,10 @@ SHOULD or MAY.
   changes. Reworded: FE-1 to FE-8, UI-1 to UI-11, UI-13 to UI-15, UI-17, A11Y-1 to A11Y-6, I18N-1 to I18N-6, PRF-1 to
   PRF-5, DEP-1 to DEP-10, TEST-1, TEST-3 to TEST-5, TEST-8, DOC-1, DOC-2, VER-1 to VER-13 and WF-1 to WF-5. UI-12,
   UI-16, TEST-2, TEST-6, TEST-7 and TEST-9 already stated their strength.
-- **SPEC-3, REPO-1:** a spec upgrade also replaces `docs/agt-webapp-rules.json` and updates `specVersion` in
-  `docs/agt-app-profile.json`; the layout shows both files under `docs/`.
+- **SPEC-3, REPO-1:** a spec upgrade also replaces `docs/agt-webapp-rules.json`, updates `specVersion` in
+  `docs/agt-app-profile.json` and checks its `features` against the new §0.2 table; the layout shows both files under
+  `docs/`.
+- **DOC-2:** `AGENTS.md` also links the rule index and the profile and says to use them to find the rules that apply.
 - **SPEC-4:** states its strength the same way, names the files a spec PR may change with the spec (`rules.json`,
   `README.md`, `CHANGELOG.md`, `AGENTS.md`, `assets/`, `scripts/`, `.github/`), and says how a removed rule is
   marked: it keeps its ID, followed by `*Removed in X.Y.Z: <reason>.*` in place of its text.
