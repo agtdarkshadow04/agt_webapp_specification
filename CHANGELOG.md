@@ -278,7 +278,9 @@ AGENTS.md shape (DOC-2), every app:
 2. Add the `## Spec` part: move the spec version, the pinned copy and the links to the rule index, the profile and
    the deviations file out of the overview.
 3. Cut the overview to two paragraphs, and every convention that restates a spec rule to its rule ID.
-4. Add a test that `AGENTS.md` has DOC-2's headings in order and is at most 12,288 bytes.
+4. Use exactly DOC-2's headings, in its order: rename any that differ (for example `## Branches (read first)` to
+   `## Branches`), and move the content of any other section into the part it belongs to.
+5. Add a test that `AGENTS.md` has DOC-2's headings in order and is at most 12,288 bytes.
 
 Today's files are 18 KB (AGT Event Calendar), 27 KB (AGT Screenshot Scanner), 33 KB (HTF Operations Log), 37 KB (AGT
 Knowledge Base), 43 KB (AGT Galactic Trivia) and 47 KB (AGT Dispatch); their file maps alone are most of it.
