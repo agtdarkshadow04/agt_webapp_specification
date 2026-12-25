@@ -6,7 +6,7 @@
 | **Status** | Normative. 6.0.0 is the first production-ready version; earlier versions were development releases, and apps that follow one should move to 6.0.0 (SPEC-3) |
 | **Audience** | AI coding agents that design, build, review or maintain AGT web applications |
 | **Source** | [`agtdarkshadow04/agt_webapp_specification`](https://github.com/agtdarkshadow04/agt_webapp_specification), released as tags `vX.Y.Z` (SPEC-1) |
-| **Reference implementation** | [`agtdarkshadow04/agt_event_calendar`](https://github.com/agtdarkshadow04/agt_event_calendar) (AGT Event Calendar); its deviations are listed in its `docs/agt-deviations.json` (DOC-3) |
+| **Reference implementation** | [`agtdarkshadow04/agt_event_calendar`](https://github.com/agtdarkshadow04/agt_event_calendar) (AGT Event Calendar); its deviations are listed in its `docs/agt-deviations.json` (DOC-3), or, at a Reference version that predates DOC-3, in the deviations table of its `AGENTS.md` |
 | **Reference version** | AGT Event Calendar [3.1.0](https://github.com/agtdarkshadow04/agt_event_calendar/releases/tag/v3.1.0) (tag `v3.1.0`), which follows spec 7.0.0, member accounts (§9.4) and AGT sign-in (§9.5) included. Rules added since 7.0.0 have no reference implementation yet |
 | **Assets** | [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v9.0.0/assets/README.md) in the source repository: the AGT logo and fonts, with SHA-256, sources and licences (UI-15) |
 | **Owner** | Alliance of Galactic Travellers; maintained by [`agtdarkshadow04`](https://github.com/agtdarkshadow04) |
@@ -37,10 +37,11 @@ change an existing one.
   app's `docs/agt-deviations.json` lists the rule, giving the rule ID and the reason (DOC-3). A deviation that is not
   documented is a bug.
 - **When the spec is silent,** do what the reference implementation does at the **Reference version** in the header (not
-  its latest commit, which may already follow a newer spec), except where its deviations file (DOC-3) lists a deviation
-  for that topic: then follow the spec, not the reference. The calendar's app-specific features (Migrate from Amplify,
-  legacy 4-hex event IDs, bookmarks, national holidays and the change-log content type, the anthem audio, the portal
-  glyph tool link) are examples, not templates.
+  its latest commit, which may already follow a newer spec), except where its deviations file (DOC-3), or at a Reference
+  version that predates DOC-3 the deviations table of its `AGENTS.md`, lists a deviation for that topic: then follow the
+  spec, not the reference. The calendar's app-specific features (Migrate from Amplify, legacy 4-hex event IDs,
+  bookmarks, national holidays and the change-log content type, the anthem audio, the portal glyph tool link) are
+  examples, not templates.
 
 ### 0.1 Where the spec lives
 
@@ -3561,9 +3562,9 @@ Backups under concurrent writes and failures during a restore are covered by ser
 
   | Key | Value |
   | --- | --- |
-  | `rules` | A non-empty array of the rule IDs it concerns, each listed in `docs/agt-webapp-rules.json` |
+  | `rules` | A non-empty array of the rules it breaks: rule IDs listed in `docs/agt-webapp-rules.json`, only those the app does not meet, never every rule of a section. For binding text without an ID (a principle, a section's introduction), its section as `"§N"` or `"§N.M"`, listed in the index's `sections` |
   | `status` | `permanent` (kept on purpose, agreed with the maintainer) or `to-fix` |
-  | `fixIn` | With `to-fix` only, and then required: the app version (§21) whose release removes it, e.g. `"4.0.0"` |
+  | `fixIn` | With `to-fix` only, and then required: the one app version (§21) whose release removes it, e.g. `"4.0.0"`. A deviation removed over several releases is one entry per release, each with its own `differs` |
   | `issue` | Optional: the app repository's issue that agreed or tracks it, e.g. `"#66"` |
   | `differs` | What the app does instead, in plain text |
   | `reason` | Why |
@@ -3571,8 +3572,8 @@ Backups under concurrent writes and failures during a restore are covered by ser
 
   - **Kept current.** The PR that adds, narrows or removes a deviation MUST update the file in the same PR, and the PR
     that removes the last part of one MUST delete its entry. A deviation that is not in the file is a bug (§0).
-  - **Checked.** The app's tests (TEST-1) MUST check the file: the exact keys and types above, `fixIn` exactly when
-    the status is `to-fix`, `specVersion` equal to the profile's (SPEC-6), and every rule ID present in
+  - **Checked.** The app's tests (TEST-1) MUST check the file: the exact keys and types above, `fixIn` exactly when the
+    status is `to-fix`, `specVersion` equal to the profile's (SPEC-6), and every rule ID and section present in
     `docs/agt-webapp-rules.json`.
   - **Read.** Before changing code a rule covers, an agent MUST look the rule up in the file, for example:
 

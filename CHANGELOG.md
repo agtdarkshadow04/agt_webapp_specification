@@ -267,10 +267,13 @@ Deviations file (DOC-3), every app:
 1. Move each row of the **Deviations from the AGT web app spec** table in `AGENTS.md` to `docs/agt-deviations.json`:
    the rule IDs into `rules`; "to fix" rows as `to-fix` with the release that removes them in `fixIn`, the others as
    `permanent`; the "What differs" column into `differs` and the "Why" column into `reason`, with any limits and
-   tests in `limits`. A row that names a principle or a section instead of rule IDs names that section's rules, or
-   goes when 9.0.0 covers it (the HTF Operations Log's Discord row: §10.9).
+   tests in `limits`. List only the rules the row breaks, never every rule of a section it names; for text without
+   an ID (a principle, a section's introduction) use the section, as `"§1"`, and drop references to §23, which only
+   restates rules. A row that 9.0.0 covers goes (the HTF Operations Log's Discord row: §10.9). A row fixed over
+   several releases (the AGT Knowledge Base's MEM-6 row, "To fix (3.1.0 and 4.0.0)") becomes one entry per release,
+   each with its own `differs` and `fixIn`.
 2. Replace the table with one line linking the file, and add any unmet SHOULD that `AGENTS.md` mentions elsewhere.
-3. Add a test that checks the file (DOC-3: keys and types, `fixIn`, `specVersion`, rule IDs).
+3. Add a test that checks the file (DOC-3: keys and types, `fixIn`, `specVersion`, rule IDs and sections).
 
 The AGT Screenshot Scanner has no deviations: its file is `{ "specVersion": "9.0.0", "deviations": [] }`.
 
