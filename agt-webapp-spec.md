@@ -60,8 +60,8 @@ change an existing one.
   copy and `docs/agt-webapp-rules.json` with the files from the new tag, update the version and tag in `AGENTS.md`, and
   update `docs/agt-app-profile.json` (SPEC-6): `specVersion`, and `features` checked against the new version's §0.2
   table, which can add a tag for a feature the app already has. It MUST then either implement the new rules or list each
-  unimplemented one as a deviation marked "to fix". An app MAY lag behind the newest spec, but its `AGENTS.md` MUST
-  always state which version it follows.
+  unimplemented one as a deviation marked "to fix". An app MAY lag behind the newest spec within SPEC-7's window, but
+  its `AGENTS.md` MUST always state which version it follows.
 - **SPEC-4** **Changing this spec.** A change MUST be a PR in the spec repository that changes only the spec and the
   files that go with it: `rules.json` (SPEC-5), `README.md`, `CHANGELOG.md`, `AGENTS.md`, `assets/`, `scripts/` and
   `.github/`. The PR MUST bump the spec version (separate from the apps' versions, which follow
@@ -72,7 +72,11 @@ change an existing one.
   an ID, and a removed rule MUST keep its ID, followed by `*Removed in X.Y.Z: <reason>.*` in place of its text, instead
   of being deleted. New design tokens, locales and registry entries MUST be added here first, then in apps. As with apps
   (VER-12), agents MUST create release tags only when the maintainer asks.
-
+- **SPEC-7** **Upgrade window.** Within 90 days of each major release (its tag `vX.0.0`, not a release candidate),
+  every app MUST open its upgrade PR (SPEC-3) to that version or a later one. An app MUST NOT follow a spec version
+  more than one major behind the newest released one, except during those 90 days. Minor and patch releases have no
+  deadline: an app MAY take them with its next upgrade. The upgrade PR MAY list new rules as deviations "to fix"
+  (SPEC-3); the window is about following the new version, not about meeting every rule at once.
 
 ### 0.2 Optional features and the rule index
 

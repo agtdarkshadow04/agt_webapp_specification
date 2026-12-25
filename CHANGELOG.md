@@ -33,10 +33,17 @@ Standardizes the **footer** (UI-18, #118): every public UI ends with the same co
 tab at the bottom of the window that opens on the ten standard AGT links, then the app's own links and the copyright
 line. Its styles are in the base stylesheet. A new MUST for every app.
 
+Sets an **upgrade window** (SPEC-7, #121): within 90 days of each major release every app opens its upgrade PR, so
+no app stays more than one major behind.
+
 It also fixes what the spec audit found (#110) and makes every rule state its strength with MUST, MUST NOT,
 SHOULD or MAY.
 
 ### Added
+
+- **SPEC-7 Upgrade window:** within 90 days of each major release every app opens its upgrade PR (SPEC-3) to that
+  version or a later one, and no app follows a version more than one major behind the newest one outside those 90
+  days. Minor and patch releases have no deadline (#121).
 
 - **UI-17 Header buttons:**
   - **Order:** an app's own header buttons come first. The standard buttons always come last, in this order: Account
@@ -249,6 +256,10 @@ From the 9.0.0 audit (#110):
 - **UI-3:** the fallback font stack MUST render Thai, Chinese, Hindi and Japanese; it said "must".
 
 ### Upgrade notes
+
+Upgrade window (SPEC-7): every app opens its upgrade PR to 9.0.0 within 90 days of 9.0.0's release. Today
+AGT Event Calendar and AGT Galactic Trivia follow 7.0.0, HTF Operations Log 7.0.1 and AGT Knowledge Base 7.1.0, two
+majors behind 9.0.0; AGT Dispatch and AGT Screenshot Scanner follow 8.1.0.
 
 Every app:
 
