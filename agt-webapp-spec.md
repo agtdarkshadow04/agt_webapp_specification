@@ -3575,11 +3575,11 @@ Backups under concurrent writes and failures during a restore are covered by ser
   - **Checked.** The app's tests (TEST-1) MUST check the file: the exact keys and types above, `fixIn` exactly when the
     status is `to-fix`, `specVersion` equal to the profile's (SPEC-6), and every rule ID and section present in
     `docs/agt-webapp-rules.json`.
-  - **Read.** Before changing code a rule covers, an agent MUST look the rule up in the file, for example:
+  - **Read.** Before changing code a rule covers, an agent MUST look the rule up in the file and read each matching
+    entry whole, `limits` included, for example:
 
     ```bash
-    jq -r --arg id STACK-3 '.deviations[] | select(.rules | index($id)) | "\(.status): \(.differs)"' \
-      docs/agt-deviations.json
+    jq --arg id STACK-3 '.deviations[] | select(.rules | index($id))' docs/agt-deviations.json
     ```
 
   For example:
