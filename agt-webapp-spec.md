@@ -334,7 +334,7 @@ agt_<app_snake>/
   | Field | Holds |
   | --- | --- |
   | `config` | The resolved, immutable configuration (CFG-3) |
-  | `configFile` | `{ path, text }`: the config file as read at startup, `text` `null` without one; backups copy `text` (BAK-5) |
+  | `configFile` | `{ path, text }`: the config file's path and its text as read at startup, `text` `null` without one. Backups read the file's current bytes from `path` when they run, never `text` (BAK-2) |
   | `db` | The main database handle. A restore swaps what it points at (SQLite) or closes and reopens its pool (Postgres), never the field |
   | `logs` | The log store (§13); a restore never swaps it |
   | `operations` | The operation lock (BAK-8; the BAK-12 implementation in Postgres apps) |
