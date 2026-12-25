@@ -33,10 +33,19 @@ Standardizes the **footer** (UI-18, #118): every public UI ends with the same co
 tab at the bottom of the window that opens on the ten standard AGT links, then the app's own links and the copyright
 line. Its styles are in the base stylesheet. A new MUST for every app.
 
+**Converges the server's shape** (SRV-3, SRV-4, SRV-12, #127): every app declares its routes in one table, with the
+same `AppContext`, repository folder, `apiRequest()` and `useI18n()`, so an agent who knows one AGT app knows them all.
+
 It also fixes what the spec audit found (#110) and makes every rule state its strength with MUST, MUST NOT,
 SHOULD or MAY.
 
 ### Added
+
+- **SRV-12 Route table:** every `/api/` route is one entry of `apiRoutes` in `server/routes.ts`, which joins the core
+  routes and each area's table (`server/<area>Routes.ts`). An entry has `method`, `url`, `auth`, `csrf`,
+  `writesData`, `audit`, `rateLimit`, `operationId`, `tag`, `summary`, `schema`, `multipart`, `prepare` and
+  `handler`; `buildApp()` registers every entry and derives security, the error response, rate limits,
+  authentication, CSRF, the data-write barrier and the audit from it (#127).
 
 - **UI-17 Header buttons:**
   - **Order:** an app's own header buttons come first. The standard buttons always come last, in this order: Account
@@ -138,6 +147,18 @@ SHOULD or MAY.
   default port 8085, SQLite.
 
 ### Changed
+
+- **SRV-3 AppContext:** exactly `config`, `configFile`, `db`, `logs`, `operations`, `setupPassword`, `version` and
+  `secrets` (the app's other secrets, `AGT_<APP>_IAM_API_KEY` as `secrets.iamApiKey`), all `readonly`, plus the app's
+  own services (#127).
+- **SRV-4 Repository:** all SQL in `server/repository/*.ts`, one module per area, from the start; no single
+  `repository.ts` (#127).
+- **BAK-8, LOG-11, TEST-4:** `writesData` and `audit` are route table fields (SRV-12), not `config: { … }` route
+  options (#127).
+- **FE-2:** `apiRequest(path, { method, json, formData, signal })` and `apiFetch()` for downloads; `ApiError` has
+  `status`, `error`, `message`, `fields` and `params` (#127).
+- **I18N-2:** components read strings through `useI18n()` (`src/components/I18n.tsx`), admin components through
+  `useAdminI18n()` (`src/admin/context.ts`) (#127).
 
 - **UI-7:** the header's right side is UI-17's header buttons, which replace the "row of round icon buttons", and
   the brand lockup links to the app's home view.
@@ -249,6 +270,30 @@ From the 9.0.0 audit (#110):
 - **UI-3:** the fallback font stack MUST render Thai, Chinese, Hindi and Japanese; it said "must".
 
 ### Upgrade notes
+
+Server shape (SRV-3, SRV-4, SRV-12, FE-2, I18N-2), every app:
+
+1. Build `apiRoutes` in `server/routes.ts`: move each route registered with `app.get()`, `app.post()` … into its
+   area's `<area>Routes` table, with `writesData` and `audit` as fields instead of `config: { … }`, and register the
+   table in `buildApp()`. Search for `config: { writesData` and `app.route(`.
+2. Rename `AppContext`'s fields to SRV-3's (`operation` → `operations`) and move the secrets into `secrets`
+   (`iamApiKey`, Discord webhook URLs).
+3. Split `server/repository.ts` into `server/repository/<area>.ts`, and move the log store's SQL into
+   `server/repository/logs.ts`.
+4. Give `apiRequest()` FE-2's options (`json`, `formData`) and `ApiError` its named fields, and add `apiFetch()`.
+5. Read strings through `useI18n()` and `useAdminI18n()` instead of `getTranslations()` in components.
+
+No API, configuration or UI change: a patch release for an app (VER-5).
+
+Per app:
+
+- **AGT Event Calendar, AGT Dispatch, AGT Screenshot Scanner, HTF Operations Log:** steps 1–5. Their routes are
+  registered in `app.ts`, `adminRoutes.ts`, `logRoutes.ts`, `memberRoutes.ts` and the other `*Routes.ts` files.
+- **AGT Galactic Trivia:** already has the table and `server/repository/`. Replace `auth: 'csrf'` with `auth: 'none'`
+  and `csrf: true`, rename `iamApiKey` into `secrets`, and check `apiRequest()`'s options (`body` → `json`).
+- **AGT Knowledge Base:** its table in `server/routes.ts` has no handlers: move each `switch` case of
+  `memberRoutes.ts`, `adminRoutes.ts` and `createRequestHandler()` in `app.ts` into its entry's `handler`, and fold
+  `server/repository.ts` (the interfaces) into `server/repository/`. Its repository stays `async` (SRV-4).
 
 Every app:
 
