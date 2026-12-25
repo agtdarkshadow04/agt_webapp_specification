@@ -30,7 +30,9 @@ Each app keeps a pinned copy of the spec version it follows (SPEC-2):
    (UI-15), and `assets/css/agt-base.css` to `src/agt-base.css`, imported first by `src/styles.css` (UI-16). [`assets/README.md`](assets/README.md) lists each file's SHA-256, source and licence.
 5. Optionally, copy `rules.json` from the same tag to `docs/agt-webapp-rules.json`, unmodified (SPEC-5). It is
    an index of every rule: its section, level, the optional features it applies to (§0.2), a one-line summary, and
-   the lines it spans in the spec, so an agent can read only the rules that apply to the app.
+   the lines it spans in the spec, so an agent can read only the rules that apply to the app. It also gives each
+   section's introduction lines: an agent that reads only some lines also reads §0 and the introduction of every
+   section whose rules it reads, because those can bind too.
 6. List every rule the app doesn't meet in the deviations table of its `AGENTS.md`, never by editing the copy.
 
 To move an app to a newer spec version, follow SPEC-3: one PR that replaces the copy, updates `AGENTS.md`, and

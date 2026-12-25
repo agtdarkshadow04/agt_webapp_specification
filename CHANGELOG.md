@@ -89,8 +89,9 @@ SHOULD or MAY.
   `anonymous-writes`) and the sections or rules it covers.
 - **SPEC-5 Rule index:** `rules.json`, generated from the spec by `scripts/check_spec.py --write` and checked by CI,
   lists every rule with its section, level, the tags it applies to (or `all`), the lines it spans and a one-line
-  summary. An app MAY keep it from its pinned tag at `docs/agt-webapp-rules.json`, so agents read only the rules
-  that apply. The spec stays normative.
+  summary, and every section with the lines of its introduction. An app MAY keep it from its pinned tag at
+  `docs/agt-webapp-rules.json`, so agents read only the rules that apply, plus §0 and the introductions of their
+  sections. The spec stays normative.
 - App registry (§2.1, NAME-1): `screenshot-scanner` (AGT Screenshot Scanner, `agtdarkshadow04/agt_screenshot_scanner`),
   default port 8085, SQLite.
 

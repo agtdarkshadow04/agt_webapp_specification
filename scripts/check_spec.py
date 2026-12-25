@@ -124,8 +124,22 @@ for start in starts:
     index_rules.append({'id': start.group(1), 'section': number, 'sectionTitle': title, 'level': levels[start.group(1)],
                         'appliesTo': tags or ['all'], 'lines': [line, line + last],
                         'summary': summary if len(summary) <= 160 else summary[:159].rstrip() + '…'})
+# Each section's introduction: the text between its heading and its first rule or subheading, which can bind too.
+index_sections = []
+for pos, number, title in section_of:
+    heading_line = spec.count('\n', 0, pos) + 1
+    body_start = spec.index('\n', pos) + 1
+    following = re.search(r'^(?:- \*\*[A-Z0-9]+-\d+|#{1,6} )', spec[body_start:], re.M)
+    intro = spec[body_start:body_start + following.start() if following else len(spec)]
+    first = heading_line + 1 + len(intro) - len(intro.lstrip('\n'))  # skip the blank lines after the heading
+    tags = sorted(tag for tag, (sections, _) in tag_rules.items()
+                  if any(number == s or number.startswith(s + '.') for s in sections))
+    index_sections.append({'section': number, 'title': title, 'appliesTo': tags or ['all'], 'heading': heading_line,
+                           'intro': [first, first + intro.strip('\n').count('\n')] if intro.strip() else None})
 # One rule per line, so a change to a rule is a one-line diff.
-rules_json = ('{\n  "specVersion": ' + json.dumps(version.group(1) if version else None) + ',\n  "rules": [\n'
+rules_json = ('{\n  "specVersion": ' + json.dumps(version.group(1) if version else None) + ',\n  "sections": [\n'
+              + ',\n'.join('    ' + json.dumps(section, ensure_ascii=False) for section in index_sections)
+              + '\n  ],\n  "rules": [\n'
               + ',\n'.join('    ' + json.dumps(rule, ensure_ascii=False) for rule in index_rules) + '\n  ]\n}\n')
 rules_file = ROOT / 'rules.json'
 if '--write' in sys.argv[1:]:
