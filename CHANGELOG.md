@@ -75,11 +75,11 @@ SHOULD or MAY.
     Support on `site.supportUrl`, Copyright) in that order, in new tabs; then, optionally, the app's own links or
     link-styled buttons and one line of its own text (`.footer-note`); then `© {year} Alliance of Galactic
     Travellers`. Nothing before the standard links. None in the admin dashboard or the embed.
-  - **Collapsible:** fixed to the bottom of the window, collapsed on every page view (never stored) to a centred **AGT
-    Links** tab; opening slides the body up and the tab reads **Close**. The body is `inert` while collapsed, and Escape
-    closes it and focuses the tab (while a dialog is open, Escape closes only the dialog). It closes, without moving
-    focus, when focus lands in the page outside it, however it was opened, so it never hides the focused element (WCAG
-    2.4.11); opening it never closes it. An in-flow 2.5 rem space keeps the tab off the end of the page.
+  - **Collapsible:** fixed to the bottom of the window, collapsed on every page view (never stored) to a centred
+    **AGT Links** tab; opening slides the body up and the tab reads **Close**. The body is `inert` while collapsed, and
+    Escape closes it and focuses the tab (while a dialog is open, Escape closes only the dialog). It closes, without
+    moving focus, when focus lands in the page outside it, however it was opened, so it never hides the focused element
+    (WCAG 2.4.11); opening it never closes it. An in-flow 2.5 rem space keeps the tab off the end of the page.
   - **Markup, icons and tests:** the exact structure and classes, `ChevronUpIcon` and `ChevronDownIcon`, and the
     browser tests.
 - **Base stylesheet (UI-16):** the footer classes (`.site-footer`, `.footer-panel`, `.footer-toggle`,
