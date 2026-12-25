@@ -1683,7 +1683,10 @@ allows. An app with an embed MUST follow all of this section.
     `localStorage`.
   - Every link in it MUST open the app in a new tab (`target="_blank"`, `rel="noopener noreferrer"`).
   - Its `theme` option MUST take `auto` (the default), `dark` and `light`, and `src/embed/main.tsx` MUST set it as
-    `data-theme` on `<html>` (UI-2); an app MAY add values of its own (e.g. AGT Dispatch's `transparent`).
+    `data-theme` on `<html>` (UI-2). An app MAY add values of its own (e.g. AGT Dispatch's `transparent`), but
+    `data-theme` MUST only ever be `auto`, `dark` or `light`: an added value MUST also fix its palette by setting one
+    of these (e.g. `data-theme="dark"`) and carry the extra value in an attribute of the app's own (e.g.
+    `data-embed-theme="transparent"`).
   - Its query options (for example `count`, `category`, `theme`) are read in the browser: an invalid value MUST fall
     back to its default rather than breaking the page, and the API reads it calls check their query as any route
     does (API-10). `lang` picks a locale (I18N-1); otherwise the
@@ -2437,6 +2440,9 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
   - a translucent tint of a token MUST be `color-mix(in srgb, var(--token) N%, transparent)`;
   - a colour no token gives (a shadow, an overlay, a gradient) MUST be a `light-dark(<light>, <dark>)` pair, or one
     value that suits both themes; a text or border colour among them MUST meet A11Y-1 in both themes;
+  - a colour that comes from data (e.g. a tag colour a Moderator picks) MUST NOT be a text colour. It MAY be a swatch,
+    a border or a background tint of at most 15% (`color-mix(in srgb, <colour> 15%, transparent)`) beside or behind
+    text in `--text`, and MUST NOT be the only way to convey a meaning (WCAG 1.4.1);
   - new tokens MUST be added to this spec first.
 
   ```css
@@ -2602,8 +2608,9 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
   | `.sr-only` | Visually hidden text |
 
 - **UI-10** Focus MUST be `outline: 2px solid var(--agt-orange); outline-offset: 3px` on `:focus-visible` for all
-  interactive elements. Outlines MUST NOT be removed without this replacement. Selection colour: black on
-  `--agt-orange`. Scrollbars: thin, `--agt-red-orange` thumb.
+  interactive elements. Outlines MUST NOT be removed without this replacement. Selection colour: near-black
+  (`#050505`) in the dark theme and white in the light theme, on `--agt-orange`. Scrollbars: thin,
+  `--agt-red-orange` thumb.
 - **UI-11** Transitions MUST be 0.15 s ease on colour, background, border, transform and shadow, except the header
   button icons, whose transitions UI-17 sets. The base stylesheet
   (UI-16) disables all animation and transitions under `@media (prefers-reduced-motion: reduce)`; app CSS MUST keep

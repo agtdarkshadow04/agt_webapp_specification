@@ -122,15 +122,18 @@ SHOULD or MAY.
 - **I18N-4:** the Settings dialog offers **Export preferences** and **Import preferences** (PRF-1), and the 39 fixed
   time zone offsets are listed, so every app offers the same ones.
 - **TEST-6, §23:** the browser tests and the checklist cover the preferences file.
-- **§15, UI-1, UI-4:** the AGT look has a dark and a light theme. Headings use `--heading` instead of `#fff`;
-  component CSS writes a tint of a token with `color-mix()` and any other colour as a `light-dark()` pair, so every
-  colour follows the theme. `#fff` stays only for text on `--agt-red-orange`.
+- **§15, UI-1, UI-4:** the AGT look has a dark and a light theme. Headings use `--heading` instead of `#fff`; component
+  CSS writes a tint of a token with `color-mix()` and any other colour as a `light-dark()` pair, so every colour follows
+  the theme. `#fff` stays only for text on `--agt-red-orange`. A colour that comes from data is never a text colour,
+  only a swatch, border or tint of at most 15% beside `--text`.
+- **UI-10:** the selection colour is white on `--agt-orange` in the light theme (near-black stays in the dark).
 - **UI-15, UI-16:** the theme loader is an asset; the base stylesheet holds both themes.
 - **A11Y-1:** WCAG 2.2 AA in both themes; the contrast table gives both themes' values and the new text tokens.
 - **I18N-4:** the Settings dialog offers the theme, and an admin preferences dialog offers the same choice.
 - **PRF-2, PRF-3, PRF-4:** `theme` is a fourth shared key of the preferences file, applied at once on import.
 - **EMB-1:** the embed's `theme` option takes `auto` (the default), `dark` and `light`, set as `data-theme`; apps
-  may add values of their own.
+  may add values of their own, which set one of the three as `data-theme` and keep the extra value in their own
+  attribute.
 - **FE-1:** two `theme-color` metas, light and dark, and `/theme.js` first in `index.html` and `admin.html`.
 - **TEST-6, §23:** axe runs on every page and dialog in both themes, and the browser tests check the theme choice
   and that `/theme.js` applies it without the app's bundle.
@@ -304,8 +307,10 @@ Themes (UI-2), every app:
 3. Add `theme` (`auto` by default) to the settings object, the theme choice to the Settings dialog (and any admin
    preferences dialog) with its strings in every locale, and set `data-theme` on `<html>` when it changes (I18N-4).
 4. Add `theme` to the preferences file's export, import and conversion tests (PRF-2 to PRF-5).
-5. Replace `#fff` headings with `var(--heading)` and every raw colour in the app's CSS with a token, a `color-mix()`
-   tint of one or a `light-dark()` pair (UI-1). Search for `#`, `rgb(` and `rgba(` in `src/**/*.css`.
+5. Replace `#fff` headings with `var(--heading)` and every raw colour in the app's CSS and inline styles with a
+   token, a `color-mix()` tint of one or a `light-dark()` pair, and show colours that come from data only as a
+   swatch, border or light tint beside `--text` (UI-1). Search for `#`, `rgb(` and `rgba(` in `src/**/*.css`,
+   `src/**/*.ts` and `src/**/*.tsx`.
 6. Run axe in both themes and add the theme browser tests (TEST-6).
 
 The dark theme looks as before, so for an app this is a minor release (VER-4).
@@ -313,8 +318,12 @@ The dark theme looks as before, so for an app this is a minor release (VER-4).
 Per app:
 
 - **AGT Dispatch:** its embed's `theme` takes `auto`, `dark` and `light`, defaulting to `auto` instead of `dark`,
-  and keeps `transparent`; `transparent` keeps the dark theme's colours. Embed codes made before keep working, but
-  ones without `theme` now follow the viewer's system.
+  and keeps `transparent`. `data-theme` takes only the three UI-2 values, so `transparent` sets `data-theme="dark"`
+  and keeps its own `data-embed-theme`, and keeps the dark theme's colours. Embed codes made before keep working,
+  but ones without `theme` now follow the viewer's system.
+- **AGT Knowledge Base:** `TagChip.tsx` uses a tag's stored colour as the text and border colour through an inline
+  style. The default `#FFB451` is 1.74:1 on the light `--surface`. Show the tag's name in `--text`, with its colour
+  as a swatch, border or tint of at most 15% (UI-1).
 - **HTF Operations Log:** its theme deviation redefines the accent tokens with single values. Give each a
   `light-dark()` pair with light teal values measured against the light surfaces, keep `--htf-danger` and
   `--htf-magenta` readable in both, and update the deviation row.
