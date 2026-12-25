@@ -2774,10 +2774,10 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
       reads **Close** with `ChevronDownIcon`, `title` **Hide the AGT links**, `aria-expanded="true"`.
     - **Escape** MUST close the open footer and move focus to the tab, except while a dialog is open: then Escape
       MUST close only the dialog, the footer stays open, and focus returns to the dialog's opener (A11Y-2).
-    - **Focus leaving it:** when focus lands on an element outside the footer and outside any open dialog, the
-      footer MUST close without moving focus, so an open footer never hides the focused element (WCAG 2.4.11). This
-      also applies when the footer is opened with a pointer while focus is in the page, and to focus moved by
-      script. A dialog opened from the footer (a `footer-link-button`) leaves it open, so its opener never becomes
+    - **Focus leaving it:** when focus lands on an element outside the footer and outside any open dialog, the footer
+      MUST close without moving focus, so an open footer never hides the focused element (WCAG 2.4.11). This applies
+      however the footer was opened (keyboard or pointer), and to focus moved by script. Opening the footer never closes
+      it by itself. A dialog opened from the footer (a `footer-link-button`) leaves it open, so its opener never becomes
       `inert`.
     - The tab's label is visible text, so the tab MUST NOT have an `aria-label`.
   - **Icons.** `ChevronUpIcon` and `ChevronDownIcon` in `src/components/Icons.tsx` (FE-7): `<svg class="icon
@@ -2801,10 +2801,10 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
     - the slide is 0.3 s `ease-in-out`, the exception to UI-11's 0.15 s.
   - **Tests.** The browser tests (TEST-6) MUST check the order and addresses of the ten standard links, the tab's
     `aria-expanded`, `title` and label in both states, that no footer link is focusable while collapsed, that Escape
-    closes the footer and focuses the tab, that moving focus to the page (Tab past the footer, or focus in the page
-    while it is opened with a pointer) closes it without moving focus, that a dialog opened from a `footer-link-button`
-    closes on Escape with the footer still open and focus on the button, and that the last element of `<main>` can be
-    scrolled clear of the tab, at every UI-12 width and at 300 px with the 2× font scale.
+    closes the footer and focuses the tab, that, however the footer was opened, moving focus to the page (e.g. Shift+Tab
+    from the tab, or a script's `focus()`) closes it and leaves focus on that element, that a dialog opened from a
+    `footer-link-button` closes on Escape with the footer still open and focus on the button, and that the last element
+    of `<main>` can be scrolled clear of the tab, at every UI-12 width and at 300 px with the 2× font scale.
 - **UI-12** Responsive breakpoints: `1180px`, `760px`, `520px` (public) and `640px` (forms/admin). Layouts
   MUST work from 300 px wide without horizontal page scrolling; wide tables scroll inside their container.
 - **UI-13** Media MUST NOT auto-play with sound. Any ambient audio (like the AGT anthem) MUST be off until
