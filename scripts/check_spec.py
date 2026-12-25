@@ -10,6 +10,7 @@ assets/README.md (and every listed file exists). Exits 1 on any problem.
 Usage: python3 scripts/check_spec.py
 """
 import hashlib
+import json
 import re
 import subprocess
 import sys
@@ -54,10 +55,12 @@ for name, text in (('CHANGELOG.md', changelog), ('README.md', (ROOT / 'README.md
 # Rules checked to need only their one SHOULD or MAY.
 ONLY_ONE_KEYWORD = {'STACK-5', 'STACK-6'}
 starts = list(re.finditer(r'^- \*\*([A-Z0-9]+-\d+)(?: \([^)*]*\))?\*\*', spec, re.M))
+levels: dict[str, str | None] = {}
 for index, start in enumerate(starts):
     end = starts[index + 1].start() if index + 1 < len(starts) else len(spec)
     heading = re.search(r'^#{1,6} ', spec[start.end():end], re.M)
     text = spec[start.end():start.end() + heading.start()] if heading else spec[start.end():end]
+    levels[start.group(1)] = None
     if text.lstrip().startswith('*Removed'):
         continue
     text = re.sub(r'```.*?```', '', text, flags=re.S)
@@ -68,6 +71,7 @@ for index, start in enumerate(starts):
     binding = re.sub(r'\b(?:a|new|stricter)( or stricter)? (?:MUST|SHOULD|MAY)\b|\b(?:MUST|SHOULD|MAY)s\b|SHOULD/MAY',
                      '', text)
     keywords = re.findall(r'\b(MUST|SHOULD|MAY)\b', binding)
+    levels[start.group(1)] = next((k for k in ('MUST', 'SHOULD', 'MAY') if k in keywords), None)
     if not keywords:
         problems.append(f'{start.group(1)} has no MUST, SHOULD or MAY')
     elif 'MUST' not in keywords and len(keywords) == 1 and start.group(1) not in ONLY_ONE_KEYWORD:
@@ -75,6 +79,73 @@ for index, start in enumerate(starts):
                         f'or add the rule to ONLY_ONE_KEYWORD')
     for word in sorted(set(re.findall(r'\b(must|should)\b', text))):
         problems.append(f'{start.group(1)} has a lowercase "{word}": use the keyword, or other words')
+
+version = re.search(r'\| \*\*Spec version\*\* \| (\d+\.\d+\.\d+) \|', spec)
+
+# The rule index (SPEC-5): rules.json, built from the rules and the tag table of §0.2. `--write` rewrites it; without
+# it, a rules.json that differs from what this file builds is a problem.
+def plain(markdown: str) -> str:
+    """Markdown to one line of text: links to their text, no emphasis or code marks."""
+    text = re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', markdown)
+    return ' '.join(text.replace('**', '').replace('`', '').split())
+
+
+section_of: list[tuple[int, str, str]] = [(m.start(), m.group(1), m.group(2)) for m in
+                                          re.finditer(r'^#{2,3} (\d+(?:\.\d+)?)\.? (.+)$', spec, re.M)]
+tag_rules: dict[str, tuple[set[str], set[str]]] = {}
+tag_table = re.search(r'^\| Tag \|.*?\n((?:\|.*\n)+)', spec, re.M)
+for row in re.findall(r'^\| `([a-z-]+)` \| [^|]+ \| ([^|]+) \|$', tag_table.group(1) if tag_table else '', re.M):
+    tag_rules[row[0]] = (set(re.findall(r'\[§(\d+(?:\.\d+)?)\]', row[1])),
+                         set(re.findall(r'\b[A-Z0-9]+-\d+\b', row[1])))
+    for rule_id in tag_rules[row[0]][1] - set(defined):
+        problems.append(f'the tag table of §0.2 names an undefined rule: {rule_id}')
+if not tag_rules:
+    problems.append('no tag table in §0.2')
+index_rules = []
+for start in starts:
+    line = spec.count('\n', 0, start.start()) + 1
+    # A rule runs to the next rule or heading (its tables, trees and closing paragraphs included), less trailing blanks.
+    following = [m.start() for m in re.finditer(r'^(?:- \*\*[A-Z0-9]+-\d+|#{1,6} )', spec[start.end():], re.M)]
+    lines = spec[start.start():start.end() + following[0] if following else len(spec)].rstrip().split('\n')
+    last = len(lines) - 1
+    number, title = next((n, t) for pos, n, t in reversed(section_of) if pos < start.start())
+    tags = sorted(tag for tag, (sections, ids) in tag_rules.items()
+                  if start.group(1) in ids or any(number == s or number.startswith(s + '.') for s in sections))
+    body = plain('\n'.join(lines[:last + 1])[start.end() - start.start():])
+    label = re.match(r'\*\*([^*]+)\*\*', spec[start.end():].lstrip())
+    rest = re.sub(r'^\s*\([^)]*\)[.:]?', '', body[len(plain(label.group(1))):]) if label else body
+    # The first sentence, joined with the next part when it is only a label ("Errors:", "Server:").
+    pieces = re.split(r'(?<!e\.g)(?<!i\.e)(?<!etc)([.;]|:(?= -|\s*$| [A-Z]))(?:\s+|$)', rest.strip())
+    sentence = re.sub(r'^-\s+', '', pieces[0].strip())
+    while len(pieces) > 2 and (len(sentence.split()) < 4 or sentence.count('(') > sentence.count(')')):
+        sentence += pieces[1] + ' ' + re.sub(r'^-\s+', '', pieces[2].strip())
+        pieces = pieces[2:]
+    summary = (plain(label.group(1)).rstrip('.') + ': ' if label else '') + sentence
+    index_rules.append({'id': start.group(1), 'section': number, 'sectionTitle': title, 'level': levels[start.group(1)],
+                        'appliesTo': tags or ['all'], 'lines': [line, line + last],
+                        'summary': summary if len(summary) <= 160 else summary[:159].rstrip() + '…'})
+# Each section's introduction: the text between its heading and its first rule or subheading, which can bind too.
+index_sections = []
+for pos, number, title in section_of:
+    heading_line = spec.count('\n', 0, pos) + 1
+    body_start = spec.index('\n', pos) + 1
+    following = re.search(r'^(?:- \*\*[A-Z0-9]+-\d+|#{1,6} )', spec[body_start:], re.M)
+    intro = spec[body_start:body_start + following.start() if following else len(spec)]
+    first = heading_line + 1 + len(intro) - len(intro.lstrip('\n'))  # skip the blank lines after the heading
+    tags = sorted(tag for tag, (sections, _) in tag_rules.items()
+                  if any(number == s or number.startswith(s + '.') for s in sections))
+    index_sections.append({'section': number, 'title': title, 'appliesTo': tags or ['all'], 'heading': heading_line,
+                           'intro': [first, first + intro.strip('\n').count('\n')] if intro.strip() else None})
+# One rule per line, so a change to a rule is a one-line diff.
+rules_json = ('{\n  "specVersion": ' + json.dumps(version.group(1) if version else None) + ',\n  "sections": [\n'
+              + ',\n'.join('    ' + json.dumps(section, ensure_ascii=False) for section in index_sections)
+              + '\n  ],\n  "rules": [\n'
+              + ',\n'.join('    ' + json.dumps(rule, ensure_ascii=False) for rule in index_rules) + '\n  ]\n}\n')
+rules_file = ROOT / 'rules.json'
+if '--write' in sys.argv[1:]:
+    rules_file.write_text(rules_json, encoding='utf-8')
+elif not rules_file.is_file() or rules_file.read_text(encoding='utf-8') != rules_json:
+    problems.append('rules.json is out of date: run python3 scripts/check_spec.py --write')
 
 # Every `NNN code` the spec names is a row of the API-6 status table, with that status.
 api6 = re.search(r'^- \*\*API-6\*\*.*?(?=^- \*\*API-7\*\*)', spec, re.S | re.M)
@@ -112,7 +183,6 @@ for name in sorted(set(re.findall(r'`([a-z][A-Za-z]*(?:\.[a-zA-Z][A-Za-z0-9]*)+)
             and not re.search(r'\.(html|sqlite|yaml|json|md|ts|tsx|css|mjs)$', name) and not is_config_key(name)):
         problems.append(f'`{name}` is not a config.yaml key of CFG-5 or CFG-6')
 
-version = re.search(r'\| \*\*Spec version\*\* \| (\d+\.\d+\.\d+) \|', spec)
 newest = re.search(r'^## \[(\d+\.\d+\.\d+)\]', changelog, re.M)
 if not version:
     problems.append('no "Spec version" row in the header')

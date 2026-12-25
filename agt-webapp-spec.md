@@ -61,16 +61,45 @@ change an existing one.
   implement the new rules or list each unimplemented one as a deviation marked "to fix". An app MAY lag behind the
   newest spec, but its `AGENTS.md` MUST always state which version it follows.
 - **SPEC-4** **Changing this spec.** A change MUST be a PR in the spec repository that changes only the spec and the
-  files that go with it: `README.md`, `CHANGELOG.md`, `AGENTS.md`, `assets/`, `scripts/` and `.github/`. The PR MUST
-  bump the spec version (separate from the apps' versions, which follow [§21](#21-versioning-and-releases)): major for a
-  new or stricter MUST, minor for a new SHOULD/MAY or a new section, patch for clarifications. A MUST inside an optional
-  feature (one an app MAY offer, such as MEM-11) binds only apps that offer it: adding the feature with its MUSTs is
-  minor, while a new or stricter MUST in a feature that apps already offer is major. The PR MUST add a `CHANGELOG.md`
-  entry and keep requirement IDs stable: it MUST NOT reuse or renumber an ID, and a removed rule MUST keep its ID,
-  followed by `*Removed in X.Y.Z: <reason>.*` in place of its text, instead of being deleted. New design tokens, locales
-  and registry entries MUST be added here first, then in apps. As with apps (VER-12), agents MUST create release tags
-  only when the maintainer asks.
+  files that go with it: `rules.json` (SPEC-5), `README.md`, `CHANGELOG.md`, `AGENTS.md`, `assets/`, `scripts/` and
+  `.github/`. The PR MUST bump the spec version (separate from the apps' versions, which follow
+  [§21](#21-versioning-and-releases)): major for a new or stricter MUST, minor for a new SHOULD/MAY or a new section,
+  patch for clarifications. A MUST inside an optional feature (one an app MAY offer, such as MEM-11) binds only apps
+  that offer it: adding the feature with its MUSTs is minor, while a new or stricter MUST in a feature that apps already
+  offer is major. The PR MUST add a `CHANGELOG.md` entry and keep requirement IDs stable: it MUST NOT reuse or renumber
+  an ID, and a removed rule MUST keep its ID, followed by `*Removed in X.Y.Z: <reason>.*` in place of its text, instead
+  of being deleted. New design tokens, locales and registry entries MUST be added here first, then in apps. As with apps
+  (VER-12), agents MUST create release tags only when the maintainer asks.
 
+
+### 0.2 Optional features and the rule index
+
+Some rules apply only to apps that have an optional feature or use one database engine. Each such feature has a tag:
+
+| Tag | An app has it if it … | Rules |
+| --- | --- | --- |
+| `sqlite` | stores its data in SQLite (DATA-2) | DATA-5 |
+| `postgres` | stores its data in PostgreSQL (DATA-2) | DATA-11, BAK-6, BAK-12, DEP-3 |
+| `uploads` | stores uploaded files (DATA-9) | [§7.4](#74-uploaded-files) |
+| `members` | has member accounts | [§9.4](#94-member-accounts) |
+| `iam` | offers AGT sign-in | [§9.5](#95-agt-sign-in) |
+| `discord` | posts to Discord webhooks | [§10.9](#109-discord-webhooks) |
+| `fetch` | fetches a public list | [§10.10](#1010-fetching-a-public-list) |
+| `embed` | has an embed page | [§10.11](#1011-embeds) |
+| `anonymous-writes` | accepts writes from anonymous visitors | [§11](#11-anonymous-input-and-altcha) |
+
+Every other rule applies to every app, though it can still have clauses for one feature (e.g. "Postgres apps …").
+
+- **SPEC-5** **Rule index.** The spec repository's `rules.json`, generated from this file by `scripts/check_spec.py`,
+  MUST list every rule: its `id`, `section` and `sectionTitle`, `level` (the strongest keyword it uses: `MUST`, `SHOULD`
+  or `MAY`), `appliesTo` (the tags above, or `["all"]`), the `lines` it spans in this file and a one-line `summary`. It
+  MUST also list every section: its `section`, `title`, `appliesTo`, the line of its `heading` and the lines of its
+  `intro` (the text before its first rule or subsection, or `null`), because an introduction can bind too. Its
+  `specVersion` is the version of this file. An app MAY keep the file from the tag it pins (SPEC-2) at
+  `docs/agt-webapp-rules.json`, unmodified, so agents can find the rules that apply to it and read only those lines of
+  the pinned copy. An agent that reads only some lines MUST also read §0 and the `intro` of every section whose rules it
+  reads and of the section that contains it (§18 for §18.1). The index MUST NOT be read as the rules: the text of this
+  file is normative.
 
 ## 1. Principles
 
