@@ -276,7 +276,8 @@ Server shape (SRV-3, SRV-4, SRV-12, FE-2, I18N-2), every app:
 
 1. Build `apiRoutes` in `server/routes.ts`: move each route registered with `app.get()`, `app.post()` … into its
    area's `<area>Routes` table, with `writesData` and `audit` as fields instead of `config: { … }`, put the image route
-   and other non-API paths in `pageRoutes`, register both tables in `buildApp()`, and add SRV-12's `onRoute` test. Search for `config: { writesData` and `app.route(`.
+   and other non-API paths in `pageRoutes`, register both tables in `buildApp()`, and add SRV-12's `onRoute` test.
+   Search for `config: { writesData` and `app.route(`.
 2. Rename `AppContext`'s fields to SRV-3's (`operation` → `operations`) and move the secrets into `secrets`
    (`iamApiKey`, Discord webhook URLs).
 3. Split `server/repository.ts` into `server/repository/<area>.ts`, and move the log store's SQL into
