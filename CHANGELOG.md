@@ -58,7 +58,8 @@ SHOULD or MAY.
     `data-theme="dark"` or `"light"` on `<html>` fixes the theme. Apps switch themes only through `data-theme`.
   - **No flash:** the new asset `assets/js/theme.js`, copied unmodified to `public/theme.js` and loaded first in the
     `<head>` of `index.html` and `admin.html` with `data-settings-key`, sets `data-theme` from storage before the
-    first paint. No inline script (SEC-1).
+    first paint. No inline script (SEC-1). In `embed.html` it reads the `theme` query option instead
+    (`data-query-option`), never storage, with `data-theme-map` for an app's own values.
 - **UI-1 tokens:** both themes' values, and the new tokens `--heading`, `--label`, `--danger-text`, `--error-text`,
   `--success-text` and `--notice-text`. The light palette is off-white (`--bg` `#f7f3ee`) with `--agt-orange`
   `#9c4500`, `--agt-red` `#d10400` and `--text` `#1c1917`; every text pair is measured in A11Y-1.
@@ -131,10 +132,11 @@ SHOULD or MAY.
 - **A11Y-1:** WCAG 2.2 AA in both themes; the contrast table gives both themes' values and the new text tokens.
 - **I18N-4:** the Settings dialog offers the theme, and an admin preferences dialog offers the same choice.
 - **PRF-2, PRF-3, PRF-4:** `theme` is a fourth shared key of the preferences file, applied at once on import.
-- **EMB-1:** the embed's `theme` option takes `auto` (the default), `dark` and `light`, set as `data-theme`; apps
-  may add values of their own, which set one of the three as `data-theme` and keep the extra value in their own
-  attribute.
-- **FE-1:** two `theme-color` metas, light and dark, and `/theme.js` first in `index.html` and `admin.html`.
+- **EMB-1:** the embed's `theme` option takes `auto` (the default), `dark` and `light`, set as `data-theme` before
+  the first paint by `/theme.js`, loaded first in `embed.html` with `data-query-option="theme"`. Apps may add values
+  of their own, which `data-theme-map` maps to one of the three, keeping the extra value in their own attribute.
+- **FE-1:** two `theme-color` metas, light and dark, and `/theme.js` first in `index.html`, `admin.html` and
+  `embed.html`.
 - **TEST-6, §23:** axe runs on every page and dialog in both themes, and the browser tests check the theme choice
   and that `/theme.js` applies it without the app's bundle.
 - **BAK-4:** step 3's pre-restore backup is the `pre-restore` snapshot `agt-<app>-backup-pre-restore-<timestamp>.zip`,
@@ -302,8 +304,9 @@ Themes (UI-2), every app:
 
 1. Copy the new `assets/css/agt-base.css` to `src/agt-base.css` and `assets/js/theme.js` to `public/theme.js`, and
    check both in the assets test (UI-15).
-2. Load `/theme.js` first in the `<head>` of `index.html` and `admin.html`, with the app's settings key, and replace
-   the single `theme-color` meta with the light and dark pair (FE-1).
+2. Load `/theme.js` first in the `<head>` of `index.html` and `admin.html`, with the app's settings key, and in
+   `embed.html` with `data-query-option="theme"` (EMB-1), and replace the single `theme-color` meta with the light
+   and dark pair (FE-1).
 3. Add `theme` (`auto` by default) to the settings object, the theme choice to the Settings dialog (and any admin
    preferences dialog) with its strings in every locale, and set `data-theme` on `<html>` when it changes (I18N-4).
 4. Add `theme` to the preferences file's export, import and conversion tests (PRF-2 to PRF-5).
@@ -317,10 +320,11 @@ The dark theme looks as before, so for an app this is a minor release (VER-4).
 
 Per app:
 
-- **AGT Dispatch:** its embed's `theme` takes `auto`, `dark` and `light`, defaulting to `auto` instead of `dark`,
-  and keeps `transparent`. `data-theme` takes only the three UI-2 values, so `transparent` sets `data-theme="dark"`
-  and keeps its own `data-embed-theme`, and keeps the dark theme's colours. Embed codes made before keep working,
-  but ones without `theme` now follow the viewer's system.
+- **AGT Dispatch:** its embed's `theme` takes `auto`, `dark` and `light`, defaulting to `auto` instead of `dark`, and
+  keeps `transparent`. `embed.html` loads `/theme.js` first with
+  `data-query-option="theme" data-theme-map="transparent=dark"`, so `transparent` gets `data-theme="dark"` and the dark
+  theme's colours before the first paint; `main.tsx` keeps setting `data-embed-theme`. Embed codes made before keep
+  working, but ones without `theme` now follow the viewer's system.
 - **AGT Knowledge Base:** `TagChip.tsx` uses a tag's stored colour as the text and border colour through an inline
   style. The default `#FFB451` is 1.74:1 on the light `--surface`. Show the tag's name in `--text`, with its colour
   as a swatch, border or tint of at most 15% (UI-1).

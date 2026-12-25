@@ -1682,11 +1682,18 @@ allows. An app with an embed MUST follow all of this section.
     cookie. It MUST NOT have sign-in, forms, settings or controls that change anything, and MUST NOT use
     `localStorage`.
   - Every link in it MUST open the app in a new tab (`target="_blank"`, `rel="noopener noreferrer"`).
-  - Its `theme` option MUST take `auto` (the default), `dark` and `light`, and `src/embed/main.tsx` MUST set it as
-    `data-theme` on `<html>` (UI-2). An app MAY add values of its own (e.g. AGT Dispatch's `transparent`), but
-    `data-theme` MUST only ever be `auto`, `dark` or `light`: an added value MUST also fix its palette by setting one
-    of these (e.g. `data-theme="dark"`) and carry the extra value in an attribute of the app's own (e.g.
-    `data-embed-theme="transparent"`).
+  - Its `theme` option MUST take `auto` (the default), `dark` and `light`, set as `data-theme` on `<html>` before the
+    first paint by `/theme.js` (UI-2), loaded first in the `<head>` of `embed.html` with `data-query-option="theme"`
+    instead of a settings key, so it reads only the query and never storage:
+
+    ```html
+    <script src="/theme.js" data-query-option="theme" data-theme-map="transparent=dark"></script>
+    ```
+
+    An app MAY add values of its own (e.g. AGT Dispatch's `transparent`), but `data-theme` MUST only ever be
+    `auto`, `dark` or `light`: each added value MUST be mapped to one of these in `data-theme-map` (e.g.
+    `transparent=dark`), and `src/embed/main.tsx` MUST carry the extra value in an attribute of the app's own (e.g.
+    `data-embed-theme="transparent"`). An app without values of its own leaves `data-theme-map` out.
   - Its query options (for example `count`, `category`, `theme`) are read in the browser: an invalid value MUST fall
     back to its default rather than breaking the page, and the API reads it calls check their query as any route
     does (API-10). `lang` picks a locale (I18N-1); otherwise the
@@ -2400,11 +2407,12 @@ records the outcome, the server log entry records the error. The two share the r
 ## 14. Frontend architecture
 
 - **FE-1** Apps MUST have two Vite entries: `index.html` (public UI, `src/main.tsx`) and `admin.html` (admin dashboard,
-  `src/admin/main.tsx`, `<meta name="robots" content="noindex">`), plus `embed.html` in an app with an embed
-  (EMB-1). All MUST set `lang`, the viewport meta, the AGT logo favicon and two theme colours,
+  `src/admin/main.tsx`, `<meta name="robots" content="noindex">`), plus `embed.html` in an app with an embed (EMB-1).
+  All MUST set `lang`, the viewport meta, the AGT logo favicon and two theme colours,
   `<meta name="theme-color" content="#f7f3ee" media="(prefers-color-scheme: light)">` and
-  `<meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">`. `index.html` and `admin.html`
-  MUST load `/theme.js` first (UI-2). The admin bundle MUST NOT be imported by the public or the embed entry.
+  `<meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">`. `index.html` and `admin.html` MUST
+  load `/theme.js` first (UI-2), and so MUST `embed.html` (EMB-1). The admin bundle MUST NOT be imported by the public
+  or the embed entry.
 - **FE-2** All API calls MUST go through `apiRequest()` in `src/lib/client.ts`, which MUST be same-origin, use
   `cache: 'no-store'`, `credentials: 'same-origin'` and JSON in and out, add the CSRF header for non-GET requests and
   `x-agt-client: web` to every request (LOG-13), and throw `ApiError(status, message, code, fields)` built from the
@@ -2504,7 +2512,8 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
     It sets `data-theme` from the stored choice before the first paint. Apps MUST NOT inline it (SEC-1).
   - **Changing it.** When the user picks a theme (I18N-4) or imports one (PRF-4), the app MUST set `data-theme` on
     `<html>` at once, without a reload.
-  - **Embeds** take the theme from their `theme` option, never from storage (EMB-1).
+  - **Embeds** take the theme from their `theme` option, never from storage: `embed.html` loads `/theme.js` first
+    too, with `data-query-option` instead of `data-settings-key` (EMB-1).
 
 ### 15.2 Typography and assets
 
@@ -3338,7 +3347,9 @@ records the results (VER-12).
   - the theme (UI-2): each choice in the Settings dialog changes `data-theme` at once; with **Automatic**, the page
     follows the browser's `colorScheme`; with **Light** stored, `colorScheme` set to `dark` and the app's bundle
     blocked (`page.route` aborting its `/assets/*.js`), both entries still load with `data-theme="light"` and the
-    light `--bg`, so `/theme.js` alone applies the choice (and the same with **Dark** and `light`);
+    light `--bg`, so `/theme.js` alone applies the choice (and the same with **Dark** and `light`); in an app with an
+    embed, `/embed?theme=dark` with `colorScheme` `light` and the bundle blocked loads dark, and so does each value
+    in its `data-theme-map` that maps to `dark`;
   - no horizontal page scroll (`scrollWidth <= innerWidth`) at 300, 520, 640, 760 and 1180 px wide, and at 300 px
     with the 2× font scale (UI-12, A11Y-6);
   - status messages appear in a `role="status"` or `aria-live` region (A11Y-4);
