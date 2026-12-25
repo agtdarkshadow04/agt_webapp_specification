@@ -89,9 +89,12 @@ SHOULD or MAY.
   `anonymous-writes`) and the sections or rules it covers.
 - **SPEC-5 Rule index:** `rules.json`, generated from the spec by `scripts/check_spec.py --write` and checked by CI,
   lists every rule with its section, level, the tags it applies to (or `all`), the lines it spans and a one-line
-  summary, and every section with the lines of its introduction. An app MAY keep it from its pinned tag at
+  summary, and every section with the lines of its introduction. Every app keeps it from its pinned tag at
   `docs/agt-webapp-rules.json`, so agents read only the rules that apply, plus §0 and the introductions of their
   sections and of the sections that contain them. The spec stays normative.
+- **SPEC-6 App profile** (#109): every app keeps `docs/agt-app-profile.json` with its slug, its spec version and the
+  §0.2 tags of its optional features and database engine. With the rule index, an agent lists the rules that apply
+  to the app (SPEC-6 shows a `jq` command). `scripts/check_spec.py` checks the example profile.
 - App registry (§2.1, NAME-1): `screenshot-scanner` (AGT Screenshot Scanner, `agtdarkshadow04/agt_screenshot_scanner`),
   default port 8085, SQLite.
 
@@ -134,6 +137,8 @@ SHOULD or MAY.
   changes. Reworded: FE-1 to FE-8, UI-1 to UI-11, UI-13 to UI-15, UI-17, A11Y-1 to A11Y-6, I18N-1 to I18N-6, PRF-1 to
   PRF-5, DEP-1 to DEP-10, TEST-1, TEST-3 to TEST-5, TEST-8, DOC-1, DOC-2, VER-1 to VER-13 and WF-1 to WF-5. UI-12,
   UI-16, TEST-2, TEST-6, TEST-7 and TEST-9 already stated their strength.
+- **SPEC-3, REPO-1:** a spec upgrade also replaces `docs/agt-webapp-rules.json` and updates `specVersion` in
+  `docs/agt-app-profile.json`; the layout shows both files under `docs/`.
 - **SPEC-4:** states its strength the same way, names the files a spec PR may change with the spec (`rules.json`,
   `README.md`, `CHANGELOG.md`, `AGENTS.md`, `assets/`, `scripts/`, `.github/`), and says how a removed rule is
   marked: it keeps its ID, followed by `*Removed in X.Y.Z: <reason>.*` in place of its text.
