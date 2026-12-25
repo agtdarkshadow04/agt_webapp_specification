@@ -56,10 +56,12 @@ change an existing one.
   name the version and the tag (DOC-2). The copy MUST NOT be edited: the app's differences go in its deviations table,
   and changes to the rules go to the spec repository as a PR. Agents read the pinned copy, not the spec repository's
   `main`, so they follow the rules the app has actually adopted.
-- **SPEC-3** Moving an app to a newer spec version MUST be a PR of its own in the app's repository. It MUST replace
-  the copy with the file from the new tag and update the version and tag in `AGENTS.md`. It MUST then either
-  implement the new rules or list each unimplemented one as a deviation marked "to fix". An app MAY lag behind the
-  newest spec, but its `AGENTS.md` MUST always state which version it follows.
+- **SPEC-3** Moving an app to a newer spec version MUST be a PR of its own in the app's repository. It MUST replace the
+  copy and `docs/agt-webapp-rules.json` with the files from the new tag, update the version and tag in `AGENTS.md`, and
+  update `docs/agt-app-profile.json` (SPEC-6): `specVersion`, and `features` checked against the new version's §0.2
+  table, which can add a tag for a feature the app already has. It MUST then either implement the new rules or list each
+  unimplemented one as a deviation marked "to fix". An app MAY lag behind the newest spec, but its `AGENTS.md` MUST
+  always state which version it follows.
 - **SPEC-4** **Changing this spec.** A change MUST be a PR in the spec repository that changes only the spec and the
   files that go with it: `rules.json` (SPEC-5), `README.md`, `CHANGELOG.md`, `AGENTS.md`, `assets/`, `scripts/` and
   `.github/`. The PR MUST bump the spec version (separate from the apps' versions, which follow
@@ -95,11 +97,34 @@ Every other rule applies to every app, though it can still have clauses for one 
   or `MAY`), `appliesTo` (the tags above, or `["all"]`), the `lines` it spans in this file and a one-line `summary`. It
   MUST also list every section: its `section`, `title`, `appliesTo`, the line of its `heading` and the lines of its
   `intro` (the text before its first rule or subsection, or `null`), because an introduction can bind too. Its
-  `specVersion` is the version of this file. An app MAY keep the file from the tag it pins (SPEC-2) at
-  `docs/agt-webapp-rules.json`, unmodified, so agents can find the rules that apply to it and read only those lines of
-  the pinned copy. An agent that reads only some lines MUST also read §0 and the `intro` of every section whose rules it
-  reads and of the section that contains it (§18 for §18.1). The index MUST NOT be read as the rules: the text of this
-  file is normative.
+  `specVersion` is the version of this file. Every app MUST keep the file from the tag it pins (SPEC-2) at
+  `docs/agt-webapp-rules.json`, byte-identical, so agents can find the rules that apply to it (SPEC-6) and read only
+  those lines of the pinned copy. An agent that reads only some lines MUST also read §0 and the `intro` of every section
+  whose rules it reads and of the section that contains it (§18 for §18.1). The index MUST NOT be read as the rules: the
+  text of this file is normative.
+- **SPEC-6** **App profile.** Every app MUST keep `docs/agt-app-profile.json`, a JSON object with exactly these keys:
+  `app`, its slug (NAME-1); `specVersion`, the version of its pinned copy (SPEC-2); and `features`, the tags of §0.2
+  that the app has, sorted, with exactly one of `sqlite` and `postgres` (DATA-2). The list MUST name every feature the
+  app has and no other. A rule or section intro applies to the app when its `appliesTo` in
+  `docs/agt-webapp-rules.json` is `["all"]` or names a tag in `features`. The PR that adds or removes a feature MUST
+  update `features`, and the PR that moves the app to a new spec version (SPEC-3) MUST update `specVersion` and check
+  `features` against the new version's §0.2 table. For
+  example:
+
+  ```json
+  {
+    "app": "event-calendar",
+    "specVersion": "9.0.0",
+    "features": ["anonymous-writes", "iam", "members", "sqlite", "uploads"]
+  }
+  ```
+
+  An agent can list the rules that apply with `jq`:
+
+  ```bash
+  jq --slurpfile p docs/agt-app-profile.json '.rules[] | select(.appliesTo | any(. == "all" or
+    IN($p[0].features[]))) | "\(.id) \(.lines[0])-\(.lines[1]) \(.summary)"' -r docs/agt-webapp-rules.json
+  ```
 
 ## 1. Principles
 
@@ -229,7 +254,10 @@ agt_<app_snake>/
 ├── README.md                 # operator documentation (§20.1)
 ├── LICENSE
 ├── CHANGELOG.md              # release notes (§21.5)
-├── docs/agt-webapp-spec.md   # pinned copy of the spec version the app follows (SPEC-2); never edited
+├── docs/
+│   ├── agt-webapp-spec.md    # pinned copy of the spec version the app follows (SPEC-2); never edited
+│   ├── agt-webapp-rules.json # its rule index, from the same tag (SPEC-5); never edited
+│   └── agt-app-profile.json  # the app's slug, spec version and optional features (SPEC-6)
 ├── Dockerfile
 ├── docker-compose.yml
 ├── .env.example              # secrets/bootstrap only, documented
@@ -3428,10 +3456,11 @@ Backups under concurrent writes and failures during a restore are covered by ser
 
 - **DOC-2** `AGENTS.md` MUST be the agent entry point, and `CLAUDE.md` MUST contain only `@AGENTS.md`. It MUST contain,
   in order: a two-paragraph overview (stack, database engine and why, deployment), a link to the pinned spec copy
-  `docs/agt-webapp-spec.md` with the spec version and source tag it follows (SPEC-2), **Branches**, **Commands**
-  (including how to run a single test file), **Where things live** (path → purpose table), **Conventions and gotchas**,
-  and **Deviations from the AGT web app spec** (rule ID, what differs, why; "None" if empty). It SHOULD be short, and
-  MUST be kept current: update it in the same PR as the code it describes.
+  `docs/agt-webapp-spec.md` with the spec version and source tag it follows (SPEC-2), and links to
+  `docs/agt-webapp-rules.json` and `docs/agt-app-profile.json` saying to use them to find the rules that apply (SPEC-5,
+  SPEC-6), **Branches**, **Commands** (including how to run a single test file), **Where things live** (path → purpose
+  table), **Conventions and gotchas**, and **Deviations from the AGT web app spec** (rule ID, what differs, why; "None"
+  if empty). It SHOULD be short, and MUST be kept current: update it in the same PR as the code it describes.
 
 ## 21. Versioning and releases
 
@@ -3617,7 +3646,8 @@ Use this list to review a new app or a large change. Every item must be true or 
 - [ ] Preferences export and import in the Settings dialog, in the PRF-2 file format, applied in the browser (§17.1).
 - [ ] Docker Compose and systemd installs documented and working; healthcheck; non-root; hardened.
 - [ ] README sections per DOC-1; AGENTS.md per DOC-2 with deviations.
-- [ ] `docs/agt-webapp-spec.md` is an unmodified copy of a tagged spec release, and `AGENTS.md` names its version
-      and tag (SPEC-2).
+- [ ] `docs/agt-webapp-spec.md` and `docs/agt-webapp-rules.json` are unmodified copies from a tagged spec release,
+      and `AGENTS.md` names its version and tag (SPEC-2, SPEC-5); `docs/agt-app-profile.json` names that version and
+      every optional feature the app has (SPEC-6).
 - [ ] SemVer version in `package.json`, bumped in each PR (§21); `CHANGELOG.md` with upgrade notes for majors;
       deprecations before removals; releases tagged `vX.Y.Z` with GitHub Releases; installs check out tags.

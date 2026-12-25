@@ -40,7 +40,8 @@ python3 scripts/check_spec.py --write   # regenerate rules.json (SPEC-5) after c
   fails if an ID of the previous release tag is gone, so it needs the tags (`git fetch --tags`). Section numbers may
   change; when they do, fix every `§N` reference and `(#anchor)` link (the check script catches broken links).
 - **Optional features** (§0.2): a rule that only some apps need goes in its feature's section, or its ID goes in
-  the tag table; a new optional feature gets a tag there, so `rules.json` tags its rules.
+  the tag table; a new optional feature gets a tag there, so `rules.json` tags its rules and apps can name it in
+  their `docs/agt-app-profile.json` (SPEC-6). A version bump also updates the SPEC-6 example's `specVersion`.
 - **Upgrade notes** go in every major version's CHANGELOG section: what an app must change to comply.
 - **Readers are agents:** say exactly what to do, with names, paths, values and rule IDs. Every rule states its
   strength with MUST/SHOULD/MAY (RFC 2119), in every sentence that binds; never a lowercase "must" or "should" in
