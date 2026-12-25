@@ -258,7 +258,8 @@ agt_<app_snake>/
 ├── docs/
 │   ├── agt-webapp-spec.md    # pinned copy of the spec version the app follows (SPEC-2); never edited
 │   ├── agt-webapp-rules.json # its rule index, from the same tag (SPEC-5); never edited
-│   └── agt-app-profile.json  # the app's slug, spec version and optional features (SPEC-6)
+│   ├── agt-app-profile.json  # the app's slug, spec version and optional features (SPEC-6)
+│   └── agt-deviations.json   # the rules the app does not meet (DOC-3)
 ├── Dockerfile
 ├── docker-compose.yml
 ├── .env.example              # secrets/bootstrap only, documented
