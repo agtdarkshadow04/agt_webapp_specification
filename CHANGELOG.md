@@ -77,7 +77,9 @@ SHOULD or MAY.
     Travellers`. Nothing before the standard links. None in the admin dashboard or the embed.
   - **Collapsible:** fixed to the bottom of the window, collapsed on every page view (never stored) to a centred
     **AGT Links** tab; opening slides the body up and the tab reads **Close**. The body is `inert` while collapsed,
-    and Escape closes it and focuses the tab. An in-flow 2.5 rem space keeps the tab off the end of the page.
+    and Escape closes it and focuses the tab (while a dialog is open, Escape closes only the dialog). It closes,
+    without moving focus, when focus lands in the page outside it, so it never hides the focused element (WCAG
+    2.4.11). An in-flow 2.5 rem space keeps the tab off the end of the page.
   - **Markup, icons and tests:** the exact structure and classes, `ChevronUpIcon` and `ChevronDownIcon`, and the
     browser tests.
 - **Base stylesheet (UI-16):** the footer classes (`.site-footer`, `.footer-panel`, `.footer-toggle`,
@@ -148,6 +150,8 @@ SHOULD or MAY.
   CSS writes a tint of a token with `color-mix()` and any other colour as a `light-dark()` pair, so every colour follows
   the theme. `#fff` stays only for text on `--agt-red-orange`. A colour that comes from data is never a text colour,
   only a swatch, border or tint of at most 15% beside `--text`.
+- **UI-10, UI-11:** the footer sets its own focus outline and selection colours (UI-10's are its own colours in the
+  dark theme) and its 0.3 s slide (UI-11).
 - **UI-7, UI-16, A11Y-1, TEST-6, §23:** the layout ends with the UI-18 footer; the base stylesheet holds it; the
   footer's colour pair is measured; the browser tests and the checklist cover it.
 - **UI-17:** the account button's name is in `--heading` (white in the dark theme), following UI-4.
@@ -365,7 +369,8 @@ Footer (UI-18), every app:
 1. Copy the new `assets/css/agt-base.css` (it holds the footer's styles) and remove the app's own footer rules.
 2. Build the footer with UI-18's markup, the ten standard links, the copyright line and the app's own links or line,
    and add `ChevronUpIcon` and `ChevronDownIcon` to `src/components/Icons.tsx`.
-3. Add the open and closed state, `inert`, and Escape; never store the state.
+3. Add the open and closed state, `inert`, Escape (not while a dialog is open), and closing when focus lands in the
+   page outside it; never store the state.
 4. Add the strings in every locale (Footer links, AGT Links, Close, Show the AGT links, Hide the AGT links, the nine
    translated labels and the copyright line), with **AGT NAVI** in `COMMON_TRANSLATIONS`.
 5. Remove any footer from the admin dashboard and the embed, and add the browser tests (TEST-6).

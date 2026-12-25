@@ -2647,13 +2647,14 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
   | `.sr-only` | Visually hidden text |
 
 - **UI-10** Focus MUST be `outline: 2px solid var(--agt-orange); outline-offset: 3px` on `:focus-visible` for all
-  interactive elements. Outlines MUST NOT be removed without this replacement. Selection colour: near-black
-  (`#050505`) in the dark theme and white in the light theme, on `--agt-orange`. Scrollbars: thin,
-  `--agt-red-orange` thumb.
+  interactive elements, except in the footer, whose focus UI-18 sets. Outlines MUST NOT be removed without this
+  replacement. Selection colour: near-black (`#050505`) in the dark theme and white in the light theme, on
+  `--agt-orange`, except in the footer (`--footer-bg` on `--footer-text`, UI-18). Scrollbars: thin, `--agt-red-orange`
+  thumb.
 - **UI-11** Transitions MUST be 0.15 s ease on colour, background, border, transform and shadow, except the header
-  button icons, whose transitions UI-17 sets. The base stylesheet
-  (UI-16) disables all animation and transitions under `@media (prefers-reduced-motion: reduce)`; app CSS MUST keep
-  its own animations within that override.
+  button icons, whose transitions UI-17 sets, and the footer's slide, which UI-18 sets. The base stylesheet (UI-16)
+  disables all animation and transitions under `@media (prefers-reduced-motion: reduce)`; app CSS MUST keep its own
+  animations within that override.
 - **UI-16** **Base stylesheet.** The normative CSS is the file `assets/css/agt-base.css` in the spec's source
   repository, at the tag of the spec version the app follows. It contains the UI-1 tokens with both themes' values, the
   UI-2 `data-theme` rules, the UI-3 and UI-14 `@font-face` rules, the UI-6 page background, the UI-9 components, the
@@ -2771,8 +2772,14 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
       `ChevronUpIcon`, `title` **Show the AGT links**, `aria-expanded="false"`.
     - **Open:** opening MUST add `is-open` to `.footer-panel` and remove `inert`, and the body slides up. The tab
       reads **Close** with `ChevronDownIcon`, `title` **Hide the AGT links**, `aria-expanded="true"`.
-    - **Escape** MUST close the open footer and move focus to the tab. The label is visible text, so the tab MUST
-      NOT have an `aria-label`.
+    - **Escape** MUST close the open footer and move focus to the tab, except while a dialog is open: then Escape
+      MUST close only the dialog, the footer stays open, and focus returns to the dialog's opener (A11Y-2).
+    - **Focus leaving it:** when focus lands on an element outside the footer and outside any open dialog, the
+      footer MUST close without moving focus, so an open footer never hides the focused element (WCAG 2.4.11). This
+      also applies when the footer is opened with a pointer while focus is in the page, and to focus moved by
+      script. A dialog opened from the footer (a `footer-link-button`) leaves it open, so its opener never becomes
+      `inert`.
+    - The tab's label is visible text, so the tab MUST NOT have an `aria-label`.
   - **Icons.** `ChevronUpIcon` and `ChevronDownIcon` in `src/components/Icons.tsx` (FE-7): `<svg class="icon
     footer-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">` with exactly
@@ -2788,11 +2795,16 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
       content, at every width and font scale; it MUST stay the last element of the page's layout (UI-7);
     - `--footer-text` on `--footer-bg` (bright orange in both themes, 11.55:1, A11Y-1), `--line-strong` top
       borders; bold uppercase links with `0.12em` spacing, underlined on hover, at least 1.5 rem tall (WCAG 2.5.8);
-    - focus is the UI-10 outline in `--footer-text`, inside the tab.
+    - focus is the UI-10 outline in `--footer-text`, drawn inside the tab (`outline-offset: -4px`) so it never falls
+      on the page behind it; selected text is `--footer-bg` on `--footer-text`, since UI-10's selection colours are
+      the footer's own in the dark theme;
+    - the slide is 0.3 s `ease-in-out`, the exception to UI-11's 0.15 s.
   - **Tests.** The browser tests (TEST-6) MUST check the order and addresses of the ten standard links, the tab's
     `aria-expanded`, `title` and label in both states, that no footer link is focusable while collapsed, that Escape
-    closes the footer and focuses the tab, and that the last element of `<main>` can be scrolled clear of the tab, at
-    every UI-12 width and at 300 px with the 2× font scale.
+    closes the footer and focuses the tab, that moving focus to the page (Tab past the footer, or focus in the page
+    while it is opened with a pointer) closes it without moving focus, that a dialog opened from a `footer-link-button`
+    closes on Escape with the footer still open and focus on the button, and that the last element of `<main>` can be
+    scrolled clear of the tab, at every UI-12 width and at 300 px with the 2× font scale.
 - **UI-12** Responsive breakpoints: `1180px`, `760px`, `520px` (public) and `640px` (forms/admin). Layouts
   MUST work from 300 px wide without horizontal page scrolling; wide tables scroll inside their container.
 - **UI-13** Media MUST NOT auto-play with sound. Any ambient audio (like the AGT anthem) MUST be off until

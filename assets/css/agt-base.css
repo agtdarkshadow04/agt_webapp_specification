@@ -584,6 +584,12 @@ summary:focus-visible {
   outline-offset: -4px;
 }
 
+/* UI-10's selection colours are the footer's own colours in the dark theme: swap them. */
+.site-footer .footer-panel ::selection {
+  color: var(--footer-bg);
+  background: var(--footer-text);
+}
+
 @media (min-width: 760px) {
   .site-footer .footer-links {
     font-size: 0.8rem;
