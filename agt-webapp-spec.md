@@ -371,12 +371,17 @@ agt_<app_snake>/
   not rate limited, and used by the Docker healthcheck.
 - **SRV-12** **Route table.** Every `/api/` route MUST be one entry of `apiRoutes`, the `readonly RouteDefinition[]`
   that `server/routes.ts` exports. `buildApp()` MUST register every entry, and MUST NOT register an `/api/` route any
-  other way; only the static files (SRV-9) and an app's non-API paths (`/uploads/:name`, `/embed`) are registered
-  outside it.
+  other way. Outside it are only the static files (SRV-9) and `pageRoutes`, the app's non-API paths, which
+  `server/routes.ts` also exports (`[]` if there are none).
   - **Areas.** Each area of the app has its service in `server/<area>.ts` and its routes in
     `server/<area>Routes.ts`, which exports `<area>Routes: readonly RouteDefinition[]`. `server/routes.ts` defines the
-    core routes (health, public settings, setup, the Admin's sign-in, session and password) and concatenates the area
-    tables into `apiRoutes`.
+    core routes (health, public settings, the OpenAPI document, setup, the Admin's sign-in, session and password) and
+    concatenates the area tables into `apiRoutes`.
+  - **Page routes.** A non-API path, such as an image route (`/uploads/:name`, SEC-9) or an embed page (`/embed`), MUST
+    be an entry of `pageRoutes` with the same fields except the OpenAPI metadata, `schema` (only `params` and
+    `querystring`), `multipart` and `hide`. The authentication hook, the data-write barrier and the restore handling
+    (BAK-8) treat it as they treat a table entry, so an image route declared `auth: 'viewer'` sets `request.member`.
+    Page routes are not in the OpenAPI document.
   - **Entries.** `RouteDefinition` MUST have these fields, and the app MUST NOT spread them over Fastify's route
     options instead:
 
@@ -388,7 +393,8 @@ agt_<app_snake>/
     | `csrf` | Optional, only with `auth: 'none'`: `true` for a non-GET route that needs the CSRF header without a session (setup, sign-ins, SEC-5); `admin` and `member` writes always need it |
     | `writesData` | Whether it changes the main database or `uploads/` (BAK-8) |
     | `audit` | Optional: `true` for a GET route that is audited, such as a download or an export (LOG-11) |
-    | `rateLimit` | Optional: the name of its `rateLimits.*` bucket (SEC-7) |
+    | `rateLimit` | Optional: its bucket (SEC-7): the name of a `rateLimits.*` key, or `'captcha'` for the fixed limit of captcha challenges, which has no key |
+    | `hide` | Optional: `true` only for `GET /api/openapi.json`, which the document does not describe (API-11) |
     | `operationId`, `tag`, `summary` | Its OpenAPI metadata (API-11); `description` and `deprecated` (VER-10) are optional |
     | `schema` | Its TypeBox schemas: `params`, `querystring` and `body` where it has them, and `response` by status (API-10) |
     | `multipart` | Optional: the multipart body's parts, for the OpenAPI document (BAK-1, SEC-9) |
@@ -397,7 +403,10 @@ agt_<app_snake>/
 
   - **Registration.** `buildApp()` MUST derive from each entry its OpenAPI `security` (API-11), the `default` error
     response (API-10), the rate limit, the authentication mode and the CSRF check (AUTH-9), the data-write barrier
-    (BAK-8) and the audit (LOG-11). Tests MUST iterate `apiRoutes` (API-13, TEST-4).
+    (BAK-8) and the audit (LOG-11). Tests MUST iterate `apiRoutes` (API-13, TEST-4), and a test MUST collect the
+    routes registered on the app with an `onRoute` hook and assert that its `/api/` routes are exactly the entries of
+    `apiRoutes` and its other routes those of `pageRoutes` and the static files, so a route registered any other way
+    fails.
 
 ## 6. REST API and OpenAPI
 
@@ -588,12 +597,11 @@ agt_<app_snake>/
 - **API-12** The OpenAPI `info.version` equals the app version. A breaking API change (removed field, renamed
   route, changed semantics) MUST bump the app's major version (VER-3), after a deprecation period (VER-10), and be
   listed in `CHANGELOG.md` with an upgrade note (VER-9).
-- **API-13** A server test MUST build the app, fetch `/api/openapi.json`, and assert that:
-  every `/api/` route registered on the app (except `hide: true` ones) appears in the document; every
-  operation has a unique `operationId`, `tags`, a `2xx` response with a schema and a `default` error
-  response; and the document's `openapi` field is `3.1.0`. The test SHOULD also assert that each operation's
-  `security` is the API-11 value for its route (by path and method, as in the table), so a route documented as
-  public or session-only cannot silently need more or less.
+- **API-13** A server test MUST build the app, fetch `/api/openapi.json`, and assert that: every entry of `apiRoutes`
+  (SRV-12) except `hide: true` ones appears in the document; every operation has a unique `operationId`, `tags`, a `2xx`
+  response with a schema and a `default` error response; and the document's `openapi` field is `3.1.0`. The test SHOULD
+  also assert that each operation's `security` is the API-11 value for its route (by path and method, as in the table),
+  so a route documented as public or session-only cannot silently need more or less.
 - **API-14** An interactive API UI (e.g. Swagger UI) is optional. If shipped, it MUST be bundled (no CDN),
   served only to a signed-in admin, and work under the unchanged CSP ([SEC-1](#101-response-headers)).
 
@@ -1885,25 +1893,25 @@ allows. An app with an embed MUST follow all of this section.
     already running.") without doing anything. The one exception is the recovery restore of BAK-11, which starts
     from `restore_failed`. The pre-restore backup (BAK-4) runs under the restore's own lock.
   - **Draining.** Entering a state MUST wait for the requests and jobs that the state stops and that are **already in
-    progress**: for `backup`, every data write (below); for `restore`, every `/api/` request and background job.
-    New ones that the state stops are held from the moment the state is entered (`backup`) or refused (`restore`).
-    The drain lasts up to 30 seconds. If something is still running then, the operation MUST be abandoned: the lock
-    returns to `idle`, nothing has changed, and the request gets `409 conflict` ("The server is busy. Try again.").
-    A **data write** is any request or background job that changes the main database or `uploads/`, whatever its
-    HTTP method; session rows (login, logout, expiry purges) are not data writes, because backups never contain
-    sessions (AUTH-8) and a restore replaces them anyway. Every route MUST declare it in its route table entry
-    (`writesData: true | false`, SRV-12), and every job when it is registered; the barrier MUST be applied from that
-    declaration, never from the method. All writes to the main database and `uploads/` MUST go through
-    `withDataWrite(fn)` (`server/dataWrite.ts`), which applies the barrier (SQLite: the in-flight counter; Postgres:
-    the BAK-12 write procedure) and marks the call with `AsyncLocalStorage`. Every repository and upload function
-    that writes MUST check that mark and throw outside it, so an undeclared write fails in tests instead of
-    slipping past a backup. Generated secrets are created at startup (ALT-2, SEC-8), never by a request. SQLite apps
-    count data writes with an in-flight counter that
-    each such request or job increments when it starts and decrements when it ends, including on error, and drain
-    a restore with a second counter of every `/api/` request (except `GET /api/health`) and job. Postgres apps drain
-    through database locks instead (BAK-12), which cover every process: the write lock for a backup, the activity
-    lock and then the write lock for a restore. The process that runs the operation also drains its own requests
-    with the local counters, because its own locks never block it.
+    progress**: for `backup`, every data write (below); for `restore`, every `/api/` request and background job. New
+    ones that the state stops are held from the moment the state is entered (`backup`) or refused (`restore`). The drain
+    lasts up to 30 seconds. If something is still running then, the operation MUST be abandoned: the lock returns to
+    `idle`, nothing has changed, and the request gets `409 conflict` ("The server is busy. Try again."). A **data
+    write** is any request or background job that changes the main database or `uploads/`, whatever its HTTP method;
+    session rows (login, logout, expiry purges) are not data writes, because backups never contain sessions (AUTH-8) and
+    a restore replaces them anyway. Every route MUST declare it in its route table entry (`writesData: true | false`,
+    SRV-12), and every job when it is registered; the barrier MUST be applied from that declaration, never from the
+    method. All writes to the main database and `uploads/` MUST go through `withDataWrite(fn)` (`server/dataWrite.ts`),
+    which applies the barrier (SQLite: the in-flight counter; Postgres: the BAK-12 write procedure) and marks the call
+    with `AsyncLocalStorage`. Every repository and upload function that writes the main database or `uploads/` MUST
+    check that mark and throw outside it, so an undeclared write fails in tests instead of slipping past a backup. Log
+    store writes (`server/repository/logs.ts`, §13) and session writes are not data writes: they MUST NOT check the
+    mark, and run outside `withDataWrite()` (LOG-3). Generated secrets are created at startup (ALT-2, SEC-8), never by a
+    request. SQLite apps count data writes with an in-flight counter that each such request or job increments when it
+    starts and decrements when it ends, including on error, and drain a restore with a second counter of every `/api/`
+    request (except `GET /api/health`) and job. Postgres apps drain through database locks instead (BAK-12), which cover
+    every process: the write lock for a backup, the activity lock and then the write lock for a restore. The process
+    that runs the operation also drains its own requests with the local counters, because its own locks never block it.
   - **During `backup`:** reads proceed. A new data write MUST wait for the lock to return to `idle`, for up to 30
     seconds, and then proceed. Past 30 seconds it MUST return `503 maintenance` with `Retry-After: 10`.
   - **During `restore`:** every `/api/` request except `GET /api/health` MUST return `503 maintenance` with
@@ -3387,10 +3395,11 @@ Installation instructions assume Ubuntu 24.04 or 26.04 LTS, or Debian 12 or 13. 
   - backup format: the manifest has exactly the BAK-2 fields, lists every entry but itself, and uses safe relative
     paths; an archive with an unlisted entry, a missing listed entry, a `..` path or a newer `formatVersion` is
     rejected (BAK-2, BAK-7);
-  - data writes (BAK-8): every entry of `apiRoutes` declares `writesData` (iterate the table, SRV-12); calling a writing
-    repository or upload function outside `withDataWrite()` throws; the whole server test suite runs with that check on,
-    so any route or job that writes without declaring it fails; `GET` routes, including `GET /api/altcha/challenge` on a
-    fresh database, write nothing to the main database;
+  - data writes (BAK-8): every entry of `apiRoutes` declares `writesData` (iterate the table, SRV-12); calling a
+    repository or upload function that writes the main database or `uploads/` outside `withDataWrite()` throws, and a
+    log store or session write does not; the whole server test suite runs with that check on, so any route or job that
+    writes without declaring it fails; `GET` routes, including `GET /api/altcha/challenge` on a fresh database, write
+    nothing to the main database;
   - concurrency (BAK-8, BAK-9): a write started during a backup waits and then succeeds, and the backup holds either
     none or all of that write (database row and upload); a write **already in progress** when the backup starts
     (held open by a test hook) finishes before the snapshot and is all in the backup; a write still running after
@@ -3466,7 +3475,7 @@ Installation instructions assume Ubuntu 24.04 or 26.04 LTS, or Debian 12 or 13. 
   - every shared validator in `src/lib/validation.ts`;
   - logging (§13):
     - every non-GET `/api/` route, and every `audit: true` GET route, writes an audit entry, with the right
-      `outcome` for success, validation failure, 401/403 and 429 (iterate the registered routes as in API-13);
+      `outcome` for success, validation failure, 401/403 and 429 (iterate `apiRoutes` as in API-13);
     - failed setup and login attempts are audited and coalesced, with `count` growing;
     - `ip_hash` is set and no raw IP address appears in either log;
     - `details` never contains passwords or the submitted values of failed fields;

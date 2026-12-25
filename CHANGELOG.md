@@ -45,7 +45,8 @@ SHOULD or MAY.
   routes and each area's table (`server/<area>Routes.ts`). An entry has `method`, `url`, `auth`, `csrf`,
   `writesData`, `audit`, `rateLimit`, `operationId`, `tag`, `summary`, `schema`, `multipart`, `prepare` and
   `handler`; `buildApp()` registers every entry and derives security, the error response, rate limits,
-  authentication, CSRF, the data-write barrier and the audit from it (#127).
+  authentication, CSRF, the data-write barrier and the audit from it. Non-API paths (`/uploads/:name`, `/embed`) are
+  entries of `pageRoutes`, and a test checks that nothing else is registered (#127).
 
 - **UI-17 Header buttons:**
   - **Order:** an app's own header buttons come first. The standard buttons always come last, in this order: Account
@@ -274,8 +275,8 @@ From the 9.0.0 audit (#110):
 Server shape (SRV-3, SRV-4, SRV-12, FE-2, I18N-2), every app:
 
 1. Build `apiRoutes` in `server/routes.ts`: move each route registered with `app.get()`, `app.post()` … into its
-   area's `<area>Routes` table, with `writesData` and `audit` as fields instead of `config: { … }`, and register the
-   table in `buildApp()`. Search for `config: { writesData` and `app.route(`.
+   area's `<area>Routes` table, with `writesData` and `audit` as fields instead of `config: { … }`, put the image route
+   and other non-API paths in `pageRoutes`, register both tables in `buildApp()`, and add SRV-12's `onRoute` test. Search for `config: { writesData` and `app.route(`.
 2. Rename `AppContext`'s fields to SRV-3's (`operation` → `operations`) and move the secrets into `secrets`
    (`iamApiKey`, Discord webhook URLs).
 3. Split `server/repository.ts` into `server/repository/<area>.ts`, and move the log store's SQL into
