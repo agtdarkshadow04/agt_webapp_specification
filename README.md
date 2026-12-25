@@ -28,7 +28,10 @@ Each app keeps a pinned copy of the spec version it follows (SPEC-2):
    Application Specification v4.0.0 (`agt_webapp_specification@v4.0.0`)" (DOC-2).
 4. Copy the logo and fonts from `assets/` at the same tag into `public/`, unmodified, with the licence files
    (UI-15), and `assets/css/agt-base.css` to `src/agt-base.css`, imported first by `src/styles.css` (UI-16). [`assets/README.md`](assets/README.md) lists each file's SHA-256, source and licence.
-5. List every rule the app doesn't meet in the deviations table of its `AGENTS.md`, never by editing the copy.
+5. Optionally, copy `rules.json` from the same tag to `docs/agt-webapp-rules.json`, unmodified (SPEC-5). It is
+   an index of every rule: its section, level, the optional features it applies to (§0.2), a one-line summary, and
+   the lines it spans in the spec, so an agent can read only the rules that apply to the app.
+6. List every rule the app doesn't meet in the deviations table of its `AGENTS.md`, never by editing the copy.
 
 To move an app to a newer spec version, follow SPEC-3: one PR that replaces the copy, updates `AGENTS.md`, and
 implements the new rules or lists them as deviations "to fix". `CHANGELOG.md` lists what changed in each version,
@@ -36,7 +39,7 @@ with upgrade notes for major versions.
 
 ## Changing the spec
 
-Follow SPEC-4: open a PR here that changes only the spec and the files that go with it (this README,
+Follow SPEC-4: open a PR here that changes only the spec and the files that go with it (`rules.json`, this README,
 `CHANGELOG.md`, `AGENTS.md`, `assets/`, `scripts/` and `.github/`), bumps the version in the spec's header, and adds
 a `CHANGELOG.md` entry. Requirement IDs are stable: never reuse or renumber one, and
 a removed rule keeps its ID, marked *Removed*.
@@ -51,8 +54,9 @@ this README cite is defined, and that no ID of the previous release tag is gone;
 with MUST, SHOULD or MAY and has no lowercase "must" or "should"; that every error code named with its status
 (`` `409 conflict` ``) is in the API-6 status table, and every `config.yaml` key of a known group
 (`` `session.ttlHours` ``) is in CFG-5 or CFG-6; that the header version matches the newest `CHANGELOG.md` entry;
-and that the assets match their SHA-256. CI runs it on every pull request and push to `main`
-(`.github/workflows/check.yml`).
+that the assets match their SHA-256; and that `rules.json` is what the spec generates (SPEC-5). After changing
+the spec, regenerate the index with `python3 scripts/check_spec.py --write` and commit it with the change. CI runs
+the check on every pull request and push to `main` (`.github/workflows/check.yml`).
 
 Releases are annotated tags `vX.Y.Z` on `main`, created when the maintainer asks, plus a GitHub Release with the
 version's `CHANGELOG.md` section. Tags are never moved. While a version is unreleased, the maintainer may also tag release
