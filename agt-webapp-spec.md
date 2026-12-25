@@ -259,7 +259,8 @@ agt_<app_snake>/
 │   ├── agt-webapp-spec.md    # pinned copy of the spec version the app follows (SPEC-2); never edited
 │   ├── agt-webapp-rules.json # its rule index, from the same tag (SPEC-5); never edited
 │   ├── agt-app-profile.json  # the app's slug, spec version and optional features (SPEC-6)
-│   └── agt-deviations.json   # the rules the app does not meet (DOC-3)
+│   ├── agt-deviations.json   # the rules the app does not meet (DOC-3)
+│   └── FILES.md              # the file map: every source folder and file with its purpose (DOC-2)
 ├── Dockerfile
 ├── docker-compose.yml
 ├── .env.example              # secrets/bootstrap only, documented
@@ -3546,14 +3547,26 @@ Backups under concurrent writes and failures during a restore are covered by ser
 
 ### 20.2 AGENTS.md (for agents)
 
-- **DOC-2** `AGENTS.md` MUST be the agent entry point, and `CLAUDE.md` MUST contain only `@AGENTS.md`. It MUST contain,
-  in order: a two-paragraph overview (stack, database engine and why, deployment), a link to the pinned spec copy
-  `docs/agt-webapp-spec.md` with the spec version and source tag it follows (SPEC-2), and links to
-  `docs/agt-webapp-rules.json` and `docs/agt-app-profile.json` saying to use them to find the rules that apply (SPEC-5,
-  SPEC-6), **Branches**, **Commands** (including how to run a single test file), **Where things live** (path → purpose
-  table), **Conventions and gotchas**, and **Deviations from the AGT web app spec**, one line linking
-  `docs/agt-deviations.json` (DOC-3), never a list of its own. It SHOULD be short, and MUST be kept current: update it
-  in the same PR as the code it describes.
+- **DOC-2** **AGENTS.md.** `AGENTS.md` MUST be the agent entry point, and `CLAUDE.md` MUST contain only
+  `@AGENTS.md`. It MUST have exactly this shape, in this order, with these headings:
+
+  | Part | Content |
+  | --- | --- |
+  | `# Agent guide — <App Name>` | At most two paragraphs: what the app is, its stack, its database engine and why (DATA-2), how it is deployed |
+  | `## Spec` | The pinned copy `docs/agt-webapp-spec.md` with the version and tag it follows (SPEC-2), and links to `docs/agt-webapp-rules.json`, `docs/agt-app-profile.json` and `docs/agt-deviations.json`, saying to use them to find the rules that apply and the ones the app does not meet (SPEC-5, SPEC-6, DOC-3) |
+  | `## Branches` | The default branch, and any branch that MUST NOT be pushed to and why |
+  | `## Commands` | The `package.json` scripts (TEST-1) and how to run a single test file |
+  | `## Where things live` | The top-level folders and the few entry files an agent starts from, one line each, then a link to `docs/FILES.md` |
+  | `## Conventions and gotchas` | The app's own rules that the spec does not already state, one bullet each, naming the file or symbol they concern |
+  | `## Deviations from the AGT web app spec` | One line linking `docs/agt-deviations.json` (DOC-3), never a list of its own |
+
+  - **Size budget.** `AGENTS.md` MUST be at most 12,288 bytes (12 KB), so an agent can always read it whole. It MUST
+    NOT repeat the spec: a convention that only restates a rule names the rule ID instead. The app's tests (TEST-1)
+    MUST check the size and the headings.
+  - **File map.** `docs/FILES.md` MUST map every source folder and every file an agent may need to change to its
+    purpose (path → purpose table), and MAY be as long as it needs. Agents read it when they look for a file, not
+    on every task.
+  - **Kept current.** Both files MUST be updated in the same PR as the code they describe.
 - **DOC-3** **Deviations file.** Every app MUST keep `docs/agt-deviations.json`, the only list of the rules it does
   not meet, or meets differently, in the spec version it pins: every MUST it breaks and every SHOULD it does not
   follow. It MUST be a JSON object with exactly the keys `specVersion` (the version of its pinned copy, SPEC-2) and
@@ -3786,8 +3799,8 @@ Use this list to review a new app or a large change. Every item must be true or 
 - [ ] All 10 locales complete for public and admin strings; no hard-coded UI text.
 - [ ] Preferences export and import in the Settings dialog, in the PRF-2 file format, applied in the browser (§17.1).
 - [ ] Docker Compose and systemd installs documented and working; healthcheck; non-root; hardened.
-- [ ] README sections per DOC-1; AGENTS.md per DOC-2; every deviation in `docs/agt-deviations.json`, checked by a
-      test (DOC-3).
+- [ ] README sections per DOC-1; AGENTS.md in DOC-2's shape, at most 12 KB, with `docs/FILES.md`; every deviation in
+      `docs/agt-deviations.json`, checked by a test (DOC-3).
 - [ ] `docs/agt-webapp-spec.md` and `docs/agt-webapp-rules.json` are unmodified copies from a tagged spec release,
       and `AGENTS.md` names its version and tag (SPEC-2, SPEC-5); `docs/agt-app-profile.json` names that version and
       every optional feature the app has (SPEC-6).
