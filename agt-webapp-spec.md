@@ -91,14 +91,15 @@ Some rules apply only to apps that have an optional feature or use one database 
 Every other rule applies to every app, though it can still have clauses for one feature (e.g. "Postgres apps …").
 
 - **SPEC-5** **Rule index.** The spec repository's `rules.json`, generated from this file by `scripts/check_spec.py`,
-  MUST list every rule: its `id`, `section` and `sectionTitle`, `level` (the strongest keyword it uses: `MUST`,
-  `SHOULD` or `MAY`), `appliesTo` (the tags above, or `["all"]`), the `lines` it spans in this file and a one-line
-  `summary`. It MUST also list every section: its `section`, `title`, `appliesTo`, the line of its `heading` and the
-  lines of its `intro` (the text before its first rule or subsection, or `null`), because an introduction can bind
-  too. Its `specVersion` is the version of this file. An app MAY keep the file from the tag it pins (SPEC-2) at
+  MUST list every rule: its `id`, `section` and `sectionTitle`, `level` (the strongest keyword it uses: `MUST`, `SHOULD`
+  or `MAY`), `appliesTo` (the tags above, or `["all"]`), the `lines` it spans in this file and a one-line `summary`. It
+  MUST also list every section: its `section`, `title`, `appliesTo`, the line of its `heading` and the lines of its
+  `intro` (the text before its first rule or subsection, or `null`), because an introduction can bind too. Its
+  `specVersion` is the version of this file. An app MAY keep the file from the tag it pins (SPEC-2) at
   `docs/agt-webapp-rules.json`, unmodified, so agents can find the rules that apply to it and read only those lines of
-  the pinned copy. An agent that reads only some lines MUST also read §0 and the `intro` of every section whose rules
-  it reads. The index MUST NOT be read as the rules: the text of this file is normative.
+  the pinned copy. An agent that reads only some lines MUST also read §0 and the `intro` of every section whose rules it
+  reads and of the section that contains it (§18 for §18.1). The index MUST NOT be read as the rules: the text of this
+  file is normative.
 
 ## 1. Principles
 

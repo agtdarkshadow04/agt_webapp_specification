@@ -32,7 +32,7 @@ Each app keeps a pinned copy of the spec version it follows (SPEC-2):
    an index of every rule: its section, level, the optional features it applies to (§0.2), a one-line summary, and
    the lines it spans in the spec, so an agent can read only the rules that apply to the app. It also gives each
    section's introduction lines: an agent that reads only some lines also reads §0 and the introduction of every
-   section whose rules it reads, because those can bind too.
+   section whose rules it reads and of the section that contains it (§18 for §18.1), because those can bind too.
 6. List every rule the app doesn't meet in the deviations table of its `AGENTS.md`, never by editing the copy.
 
 To move an app to a newer spec version, follow SPEC-3: one PR that replaces the copy, updates `AGENTS.md`, and

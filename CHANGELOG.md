@@ -91,7 +91,7 @@ SHOULD or MAY.
   lists every rule with its section, level, the tags it applies to (or `all`), the lines it spans and a one-line
   summary, and every section with the lines of its introduction. An app MAY keep it from its pinned tag at
   `docs/agt-webapp-rules.json`, so agents read only the rules that apply, plus §0 and the introductions of their
-  sections. The spec stays normative.
+  sections and of the sections that contain them. The spec stays normative.
 - App registry (§2.1, NAME-1): `screenshot-scanner` (AGT Screenshot Scanner, `agtdarkshadow04/agt_screenshot_scanner`),
   default port 8085, SQLite.
 
