@@ -1682,6 +1682,8 @@ allows. An app with an embed MUST follow all of this section.
     cookie. It MUST NOT have sign-in, forms, settings or controls that change anything, and MUST NOT use
     `localStorage`.
   - Every link in it MUST open the app in a new tab (`target="_blank"`, `rel="noopener noreferrer"`).
+  - Its `theme` option MUST take `auto` (the default), `dark` and `light`, and `src/embed/main.tsx` MUST set it as
+    `data-theme` on `<html>` (UI-2); an app MAY add values of its own (e.g. AGT Dispatch's `transparent`).
   - Its query options (for example `count`, `category`, `theme`) are read in the browser: an invalid value MUST fall
     back to its default rather than breaking the page, and the API reads it calls check their query as any route
     does (API-10). `lang` picks a locale (I18N-1); otherwise the
@@ -2396,9 +2398,10 @@ records the outcome, the server log entry records the error. The two share the r
 
 - **FE-1** Apps MUST have two Vite entries: `index.html` (public UI, `src/main.tsx`) and `admin.html` (admin dashboard,
   `src/admin/main.tsx`, `<meta name="robots" content="noindex">`), plus `embed.html` in an app with an embed
-  (EMB-1). All MUST set `lang`, the viewport meta,
-  `<meta name="theme-color" content="#0a0a0a">` and the AGT logo favicon. The admin bundle MUST NOT be
-  imported by the public or the embed entry.
+  (EMB-1). All MUST set `lang`, the viewport meta, the AGT logo favicon and two theme colours,
+  `<meta name="theme-color" content="#f7f3ee" media="(prefers-color-scheme: light)">` and
+  `<meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">`. `index.html` and `admin.html`
+  MUST load `/theme.js` first (UI-2). The admin bundle MUST NOT be imported by the public or the embed entry.
 - **FE-2** All API calls MUST go through `apiRequest()` in `src/lib/client.ts`, which MUST be same-origin, use
   `cache: 'no-store'`, `credentials: 'same-origin'` and JSON in and out, add the CSRF header for non-GET requests and
   `x-agt-client: web` to every request (LOG-13), and throw `ApiError(status, message, code, fields)` built from the
@@ -2422,43 +2425,80 @@ records the outcome, the server log entry records the error. The two share the r
 
 ## 15. Visual design system
 
-The AGT look is dark, high-contrast, orange-on-black with red accents, matching the AGT brand.
-All AGT apps MUST look like one family.
+The AGT look is high-contrast orange with red accents, matching the AGT brand: on black in the dark theme, on
+off-white in the light theme (UI-2). All AGT apps MUST look like one family.
 
 ### 15.1 Tokens
 
 - **UI-1** These tokens are defined by the AGT base stylesheet (UI-16), which apps MUST import unchanged; the block
   below is a copy of its `:root` rule for reference. The admin entry MUST import `src/styles.css` (and with it the base
   stylesheet) before `src/admin/admin.css`. Component CSS MUST use tokens (`var(--…)`) instead of raw colours, except
-  `#fff` for headings (UI-4) and for text on `--agt-red-orange` (A11Y-1); new tokens MUST be added to this spec first.
+  `#fff` for text on `--agt-red-orange` (A11Y-1), so every colour follows the theme (UI-2):
+  - a translucent tint of a token MUST be `color-mix(in srgb, var(--token) N%, transparent)`;
+  - a colour no token gives (a shadow, an overlay, a gradient) MUST be a `light-dark(<light>, <dark>)` pair, or one
+    value that suits both themes; a text or border colour among them MUST meet A11Y-1 in both themes;
+  - new tokens MUST be added to this spec first.
 
   ```css
   :root {
-    color-scheme: dark;
+    color-scheme: light dark;
     font-family: 'NMS Futura', Inter, ui-sans-serif, system-ui, sans-serif;
-    color: #ffb451;
-    background: #0a0a0a;
+    color: var(--agt-orange);
+    background: var(--bg);
     font-synthesis: none;
     text-rendering: optimizeLegibility;
-    --agt-orange: #ffb451;      /* primary text accent, links, focus ring */
-    --agt-red-orange: #cb4c2b;  /* primary buttons, scrollbar; white text on it is 4.56:1 */
-    --agt-red: #ff0500;         /* borders of primary/selected elements, danger */
-    --bg: #0a0a0a;              /* page background */
-    --surface: #111111;         /* panels, cards */
-    --surface-raised: #161616;  /* headers, buttons, inputs */
-    --surface-soft: #1a1a1a;    /* hover / nested surfaces */
-    --text: #f7f3ee;            /* body text */
-    --muted: #a39c93;           /* secondary text, help text */
-    --line: rgba(255, 5, 0, 0.22);        /* default borders */
-    --line-strong: rgba(255, 5, 0, 0.55); /* emphasized borders, button borders */
+    /* Every colour that differs is light-dark(<light theme>, <dark theme>); color-scheme picks one (UI-2). */
+    --agt-orange: light-dark(#9c4500, #ffb451);      /* primary text accent, links, focus ring */
+    --agt-red-orange: #cb4c2b;                       /* primary buttons, scrollbar; white text on it is 4.56:1 */
+    --agt-red: light-dark(#d10400, #ff0500);         /* borders of primary/selected elements, danger */
+    --bg: light-dark(#f7f3ee, #0a0a0a);              /* page background */
+    --surface: light-dark(#fffdf9, #111111);         /* panels, cards */
+    --surface-raised: light-dark(#efe9e1, #161616);  /* headers, buttons, inputs */
+    --surface-soft: light-dark(#e8e1d7, #1a1a1a);    /* hover / nested surfaces */
+    --heading: light-dark(#0c0a09, #fff);            /* headings, field values, emphasized text (UI-4) */
+    --text: light-dark(#1c1917, #f7f3ee);            /* body text */
+    --muted: light-dark(#5f574e, #a39c93);           /* secondary text, help text */
+    --label: light-dark(#8a3d00, rgba(255, 180, 81, 0.72)); /* field labels */
+    --danger-text: light-dark(#b3261e, #ff6b5e);     /* field errors, danger notices */
+    --error-text: light-dark(#b3261e, #ff8b86);      /* error notes */
+    --success-text: light-dark(#1d6b43, #7bdba8);    /* success notes */
+    --notice-text: light-dark(#7a5200, #ffcc66);     /* admin notices */
+    --line: light-dark(rgba(209, 4, 0, 0.25), rgba(255, 5, 0, 0.22));        /* default borders */
+    --line-strong: light-dark(rgba(209, 4, 0, 0.65), rgba(255, 5, 0, 0.55)); /* emphasized and button borders */
     --radius-sm: 0.55rem;       /* buttons, inputs */
     --radius: 0.85rem;          /* panels, cards */
     --radius-lg: 1.15rem;       /* modals */
-    --shadow: 0 24px 70px rgba(0, 0, 0, 0.42);
+    --shadow: 0 24px 70px light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.42));
   }
   ```
 
-- **UI-2** The theme is dark only. Apps MUST NOT add a light theme.
+- **UI-2** **Themes.** Every app MUST offer three themes, and the base stylesheet (UI-16) draws both palettes:
+
+  | Choice | `theme` value | What the page shows |
+  | --- | --- | --- |
+  | **Automatic** (default) | `auto` | The light or dark theme, as the browser's `prefers-color-scheme` says |
+  | **Dark** | `dark` | The dark theme: the UI-1 tokens' second values |
+  | **Light** | `light` | The light theme: the UI-1 tokens' first values, with the same layout, fonts and components |
+
+  - **How it works.** Every themed colour is a `light-dark()` pair, and `:root` has `color-scheme: light dark`, so
+    with no `data-theme` on `<html>`, or `data-theme="auto"`, the browser picks the theme. `data-theme="dark"` or
+    `"light"` fixes it. Apps MUST switch themes only through `data-theme`, and MUST NOT define a palette of their
+    own (UI-1, UI-16).
+  - **Stored choice.** The choice MUST be stored as `theme` (`"auto"`, `"dark"` or `"light"`, exactly) in the app's
+    settings object (I18N-4), never on the server. A missing or invalid value means `auto` (FE-3). The public UI and
+    the admin dashboard share it.
+  - **No flash.** Every app MUST copy `assets/js/theme.js` unmodified to `public/theme.js` (UI-15) and load it as
+    the first `<script>` in the `<head>` of `index.html` and `admin.html`, before any stylesheet, with its settings
+    key and without `async`, `defer` or `type="module"`:
+
+    ```html
+    <script src="/theme.js" data-settings-key="agt_<app_snake>_settings"></script>
+    ```
+
+    It sets `data-theme` from the stored choice before the first paint. Apps MUST NOT inline it (SEC-1).
+  - **Changing it.** When the user picks a theme (I18N-4) or imports one (PRF-4), the app MUST set `data-theme` on
+    `<html>` at once, without a reload.
+  - **Embeds** take the theme from their `theme` option, never from storage (EMB-1).
 
 ### 15.2 Typography and assets
 
@@ -2504,11 +2544,12 @@ All AGT apps MUST look like one family.
   - Forms that accept a portal code MUST take hex input in a normal text field and MAY show a live glyph preview
     using the same class.
 - **UI-4** Headings and button labels MUST be uppercase with wide letter spacing (`0.12em`) and heavy weight;
-  body text MUST be sentence case. Headings MUST use `#fff`, body text `--text` and secondary text `--muted`.
+  body text MUST be sentence case. Headings MUST use `--heading`, body text `--text` and secondary text `--muted`.
 - **UI-5** Apps MUST use the official logo `public/AgtOfficialLogo.webp` as the favicon and in the header brand lockup
   (decorative: `alt=""` and `aria-hidden="true"` next to visible brand text). Brand assets MUST be copied from the spec
   repository's `assets/` (UI-15), never hotlinked.
-- **UI-15** **Asset sources and licences.** The logo and fonts named in UI-3, UI-5 and UI-14, and the base stylesheet (UI-16), come from
+- **UI-15** **Asset sources and licences.** The logo and fonts named in UI-3, UI-5 and UI-14, the base stylesheet
+  (UI-16) and the theme loader (UI-2), come from
   [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v9.0.0/assets/README.md) in the spec's
   source repository, at the tag of the spec version the app follows. Apps MUST copy them unmodified, under the same file
   names, and check each file against the SHA-256 in `assets/README.md`. The fonts' licences make the next two points
@@ -2521,7 +2562,7 @@ All AGT apps MUST look like one family.
     name, everyone in its **Credit** column in `assets/README.md` (for the two No Man's Sky fonts, NMS Futura and NMS
     Glyphs Mono, their embedded authors and Hello Games), its licence with a link to the licence (or to the shipped
     licence file), and its source link. For NMS Glyphs Mono (CC BY-NC-SA 4.0), the entry also states that the font
-    is used unmodified and only non-commercially. The base stylesheet and the logo need no entry.
+    is used unmodified and only non-commercially. The base stylesheet, the theme loader and the logo need no entry.
 
   No modification notice is needed, because apps MUST NOT modify the assets. The licences themselves apply whatever
   this spec says:
@@ -2568,9 +2609,10 @@ All AGT apps MUST look like one family.
   (UI-16) disables all animation and transitions under `@media (prefers-reduced-motion: reduce)`; app CSS MUST keep
   its own animations within that override.
 - **UI-16** **Base stylesheet.** The normative CSS is the file `assets/css/agt-base.css` in the spec's source
-  repository, at the tag of the spec version the app follows. It contains the UI-1 tokens, the UI-3 and UI-14
-  `@font-face` rules, the UI-6 page background, the UI-9 components, the UI-10 focus, selection and scrollbar
-  styles, the UI-11 reduced-motion override, the UI-17 header buttons and the `.portal-glyphs` class. Apps MUST:
+  repository, at the tag of the spec version the app follows. It contains the UI-1 tokens with both themes' values, the
+  UI-2 `data-theme` rules, the UI-3 and UI-14 `@font-face` rules, the UI-6 page background, the UI-9 components, the
+  UI-10 focus, selection and scrollbar styles, the UI-11 reduced-motion override, the UI-17 header buttons and the
+  `.portal-glyphs` class. Apps MUST:
   - copy it unmodified to `src/agt-base.css` (its SHA-256 is listed in `assets/README.md`, UI-15);
   - import it first, with `@import './agt-base.css';` as the first rule of `src/styles.css`;
   - put app-specific rules after it, never edit it, never redefine its tokens, and never override its rules for
@@ -2638,18 +2680,24 @@ All AGT apps MUST look like one family.
 
 ## 16. Accessibility
 
-- **A11Y-1** Apps MUST meet WCAG 2.2 AA. Text contrast MUST be ≥ 4.5:1. Text MUST use only these token pairs, and any
-  new pair MUST be checked with the WCAG 2.x formula before it is used (UI controls and borders need ≥ 3:1):
+- **A11Y-1** Apps MUST meet WCAG 2.2 AA in both themes (UI-2). Text contrast MUST be ≥ 4.5:1. Text MUST use only
+  these token pairs, and any new pair MUST be checked with the WCAG 2.x formula in both themes before it is used (UI
+  controls and borders need ≥ 3:1). Each cell gives the dark theme, then the light theme:
 
   | Text | on `--bg` | on `--surface` | on `--surface-raised` | on `--surface-soft` |
   | --- | --- | --- | --- | --- |
-  | `#fff` (headings) | 19.80 | 18.88 | 18.10 | 17.40 |
-  | `--text` | 17.92 | 17.09 | 16.38 | 15.75 |
-  | `--agt-orange` | 11.22 | 10.70 | 10.25 | 9.86 |
-  | `--muted` | 7.29 | 6.95 | 6.66 | 6.41 |
-  | `--agt-red` | 4.97 | 4.74 | 4.54 | 4.37: **not for text** |
+  | `--heading` | 19.80 / 17.88 | 18.88 / 19.45 | 18.10 / 16.38 | 17.40 / 15.22 |
+  | `--text` | 17.92 / 15.83 | 17.09 / 17.21 | 16.38 / 14.50 | 15.75 / 13.48 |
+  | `--agt-orange` | 11.22 / 5.82 | 10.70 / 6.33 | 10.25 / 5.33 | 9.86 / 4.96 |
+  | `--muted` | 7.29 / 6.42 | 6.95 / 6.98 | 6.66 / 5.88 | 6.41 / 5.47 |
+  | `--label` | 6.09 / 6.92 | 5.95 / 7.52 | 5.85 / 6.34 | 5.70 / 5.89 |
+  | `--danger-text` | 7.09 / 5.92 | 6.76 / 6.43 | 6.48 / 5.42 | 6.23 / 5.04 |
+  | `--error-text` | 8.76 / 5.92 | 8.35 / 6.43 | 8.00 / 5.42 | 7.70 / 5.04 |
+  | `--success-text` | 11.82 / 5.87 | 11.28 / 6.39 | 10.81 / 5.38 | 10.39 / 5.00 |
+  | `--notice-text` | 13.28 / 6.26 | 12.66 / 6.81 | 12.13 / 5.74 | 11.67 / 5.33 |
+  | `--agt-red` | 4.97 / 5.10 | 4.74 / 5.54 | 4.54 / 4.67 | 4.37 / 4.34: **not for text** |
 
-  White text on `--agt-red-orange` (`.button-primary`) is 4.56:1. `--agt-red` text MUST NOT be put on
+  White text on `--agt-red-orange` (`.button-primary`) is 4.56:1 in both themes. `--agt-red` text MUST NOT be put on
   `--surface-soft` (hover and nested surfaces); use `--text` with a red border or icon there instead.
 - **A11Y-2** Dialogs MUST use the shared `useDialog(dialogRef, initialFocusRef, onClose)` hook: Escape closes,
   Tab is trapped, initial focus is set, focus returns to the opener, page scroll is locked. Dialogs MUST have
@@ -2693,15 +2741,17 @@ All AGT apps MUST look like one family.
   placeholders and `alt`). Tests (`src/lib/translations.test.ts`, `src/lib/adminTranslations.test.ts`) MUST
   assert that every key in English exists, non-empty, in every locale. New keys MUST be translated into all locales
   in the same change; English copies MUST NOT be left as placeholders in other locales.
-- **I18N-4** The public UI MUST have a **Settings** dialog with at least language and font scale, plus time zone (`Auto`
-  or a fixed UTC offset) if the app shows times, and **Export preferences** and **Import preferences** (PRF-1). The
-  fixed offsets MUST be exactly these 39, offered in this order, so a time zone carries over between apps (PRF-2):
-  `-12:00`, `-11:00`, `-10:00`, `-09:30`, `-09:00`, `-08:00`, `-07:00`, `-06:00`, `-05:00`, `-04:00`, `-03:30`,
-  `-03:00`, `-02:00`, `-01:00`, `+00:00`, `+01:00`, `+02:00`, `+03:00`, `+03:30`, `+04:00`, `+04:30`, `+05:00`,
-  `+05:30`, `+05:45`, `+06:00`, `+06:30`, `+07:00`, `+08:00`, `+08:45`, `+09:00`, `+09:30`, `+10:00`, `+10:30`,
-  `+11:00`, `+12:00`, `+12:45`, `+13:00`, `+13:45`, `+14:00`. An app MAY label them as it likes (e.g. `UTC+05:30`).
-  Preferences MUST be stored in `localStorage["agt_<app_snake>_settings"]` and shared by the public UI and the admin
-  dashboard. The default language MUST be English; apps MUST NOT auto-detect it unless the app's AGENTS.md says so.
+- **I18N-4** The public UI MUST have a **Settings** dialog with at least language, theme (UI-2: **Automatic**,
+  **Dark** and **Light**, as a labelled radio group or select, A11Y-5) and font scale, plus time zone (`Auto` or a fixed
+  UTC offset) if the app shows times, and **Export preferences** and **Import preferences** (PRF-1). The fixed offsets
+  MUST be exactly these 39, offered in this order, so a time zone carries over between apps (PRF-2): `-12:00`, `-11:00`,
+  `-10:00`, `-09:30`, `-09:00`, `-08:00`, `-07:00`, `-06:00`, `-05:00`, `-04:00`, `-03:30`, `-03:00`, `-02:00`,
+  `-01:00`, `+00:00`, `+01:00`, `+02:00`, `+03:00`, `+03:30`, `+04:00`, `+04:30`, `+05:00`, `+05:30`, `+05:45`,
+  `+06:00`, `+06:30`, `+07:00`, `+08:00`, `+08:45`, `+09:00`, `+09:30`, `+10:00`, `+10:30`, `+11:00`, `+12:00`,
+  `+12:45`, `+13:00`, `+13:45`, `+14:00`. An app MAY label them as it likes (e.g. `UTC+05:30`). Preferences MUST be
+  stored in `localStorage["agt_<app_snake>_settings"]` and shared by the public UI and the admin dashboard; an admin
+  preferences dialog, where an app has one, MUST offer the same theme choice. The default language MUST be English; apps
+  MUST NOT auto-detect it unless the app's AGENTS.md says so.
 - **I18N-5** Apps MUST format dates, times and numbers with `Intl` using the chosen locale and time zone. Server
   error `message`s are English (API-6); the client translates them (I18N-6).
 - **I18N-6** **Translated errors.** The client MUST show every error in the user's language:
@@ -2743,6 +2793,7 @@ bookmarks), never server data or content.
   | `locale` | string | One of the I18N-1 codes |
   | `timeZone` | string | `"auto"`, or one of I18N-4's fixed offsets as `±HH:MM` (e.g. `"+05:30"`, `"-03:00"`, `"+00:00"`). Only in apps with a time zone setting (I18N-4); an app that shows no times leaves it out |
   | `fontScale` | number | `1`, `1.25`, `1.5`, `1.75` or `2` (A11Y-6) |
+  | `theme` | string | `"auto"`, `"dark"` or `"light"` (UI-2) |
   | `apps` | object | One object per app, keyed by its slug (§2.1, e.g. `event-calendar`); may be empty |
 
   Every export MUST have every field of this table, except `timeZone` where the table says so.
@@ -2764,6 +2815,7 @@ bookmarks), never server data or content.
     "locale": "fr",
     "timeZone": "+01:00",
     "fontScale": 1.5,
+    "theme": "light",
     "apps": {
       "event-calendar": { "anthem": "mute", "bookmarks": ["3f6c1a52-8b3e-4d1f-9a27-5c0e2b7d9f14"] }
     }
@@ -2773,7 +2825,7 @@ bookmarks), never server data or content.
 - **PRF-3** **Stored values stay as they are.** PRF-2 fixes the file, not an app's `localStorage` object. An app
   that stores other names or values (e.g. `language` for `locale`, `Auto` or `UTC+05:30` for a time zone, `'1.5x'` or
   `'1.5'` for a font scale) MUST convert them when it writes and reads the file. The conversion MUST live in
-  `src/lib/` with `node:test` tests (FE-8), for every value of the three shared keys.
+  `src/lib/` with `node:test` tests (FE-8), for every value of the four shared keys.
 - **PRF-4** **Import rules.** Import MUST follow these steps:
   1. A file larger than 256 KiB, one that is not valid JSON or not an object, or whose `format` is not
      `agt-preferences` (except the older files below), is refused with a translated error and changes nothing. A `formatVersion` newer than the
@@ -2790,7 +2842,7 @@ bookmarks), never server data or content.
   4. The dialog then shows, in a `role="status"` region, how many values were applied and names each skipped field
      (its translated label, or the field name for unknown ones in the app's own entry), and why: invalid, or members
      only.
-  5. The UI applies the new language, time zone and font scale at once, without a reload.
+  5. The UI applies the new language, time zone, font scale and theme at once, without a reload (UI-2).
 
   The validators of the shared keys and the app's entry MUST be the ones the Settings dialog uses (FE-6); a value the
   dialog cannot offer is invalid. An app without a time zone setting MUST ignore `timeZone`, like an unknown field, and
@@ -3274,8 +3326,12 @@ records the results (VER-12).
   - every dialog: it opens from the keyboard, Tab stays inside it, Escape closes it, and focus returns to the opener
     (A11Y-2);
   - accessible names: every button and input is found by role and name (`getByRole(…, { name })`), and an automated
-    check such as `@axe-core/playwright` with the WCAG 2.2 AA rules reports no violations on each page (A11Y-1,
-    A11Y-3, A11Y-5);
+    check such as `@axe-core/playwright` with the WCAG 2.2 AA rules reports no violations on each page and in each
+    dialog, in the dark and the light theme (A11Y-1, A11Y-3, A11Y-5);
+  - the theme (UI-2): each choice in the Settings dialog changes `data-theme` at once; with **Automatic**, the page
+    follows the browser's `colorScheme`; with **Light** stored, `colorScheme` set to `dark` and the app's bundle
+    blocked (`page.route` aborting its `/assets/*.js`), both entries still load with `data-theme="light"` and the
+    light `--bg`, so `/theme.js` alone applies the choice (and the same with **Dark** and `light`);
   - no horizontal page scroll (`scrollWidth <= innerWidth`) at 300, 520, 640, 760 and 1180 px wide, and at 300 px
     with the 2× font scale (UI-12, A11Y-6);
   - status messages appear in a `role="status"` or `aria-live` region (A11Y-4);
@@ -3536,7 +3592,9 @@ Use this list to review a new app or a large change. Every item must be true or 
 - [ ] Two Vite entries (three with an embed); `apiRequest()`; no client caching of server data.
 - [ ] Design tokens verbatim; AGT fonts and logo bundled, with their licence files and a README Credits section (UI-15); portal codes shown in NMS Glyphs Mono with hex
       text (UI-14); reference component classes; responsive to 300 px.
-- [ ] WCAG 2.2 AA: dialogs via `useDialog`, labelled icon buttons, live regions, font scale.
+- [ ] WCAG 2.2 AA in both themes: dialogs via `useDialog`, labelled icon buttons, live regions, font scale.
+- [ ] Automatic, Dark and Light themes in the Settings dialog, stored as `theme`, applied by the unmodified
+      `/theme.js` before the first paint; no colour outside the tokens, `color-mix()` and `light-dark()` (UI-2).
 - [ ] All 10 locales complete for public and admin strings; no hard-coded UI text.
 - [ ] Preferences export and import in the Settings dialog, in the PRF-2 file format, applied in the browser (§17.1).
 - [ ] Docker Compose and systemd installs documented and working; healthcheck; non-root; hardened.

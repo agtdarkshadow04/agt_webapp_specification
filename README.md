@@ -27,7 +27,9 @@ Each app keeps a pinned copy of the spec version it follows (SPEC-2):
 3. In the app's `AGENTS.md`, link to the copy and name the version and tag, for example "follows the AGT Web
    Application Specification v4.0.0 (`agt_webapp_specification@v4.0.0`)" (DOC-2).
 4. Copy the logo and fonts from `assets/` at the same tag into `public/`, unmodified, with the licence files
-   (UI-15), and `assets/css/agt-base.css` to `src/agt-base.css`, imported first by `src/styles.css` (UI-16). [`assets/README.md`](assets/README.md) lists each file's SHA-256, source and licence.
+   (UI-15), `assets/css/agt-base.css` to `src/agt-base.css`, imported first by `src/styles.css` (UI-16), and
+   `assets/js/theme.js` to `public/theme.js`, loaded first in `index.html` and `admin.html` (UI-2).
+   [`assets/README.md`](assets/README.md) lists each file's SHA-256, source and licence.
 5. Optionally, copy `rules.json` from the same tag to `docs/agt-webapp-rules.json`, unmodified (SPEC-5). It is
    an index of every rule: its section, level, the optional features it applies to (§0.2), a one-line summary, and
    the lines it spans in the spec, so an agent can read only the rules that apply to the app. It also gives each
