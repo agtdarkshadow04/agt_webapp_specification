@@ -60,15 +60,16 @@ change an existing one.
   the copy with the file from the new tag and update the version and tag in `AGENTS.md`. It MUST then either
   implement the new rules or list each unimplemented one as a deviation marked "to fix". An app MAY lag behind the
   newest spec, but its `AGENTS.md` MUST always state which version it follows.
-- **SPEC-4** **Changing this spec.** Open a PR in the spec repository that changes only the spec, its `README.md` and
-  `CHANGELOG.md`. Bump the spec version (separate from the apps' versions, which follow
-  [§21](#21-versioning-and-releases)): major for a new or stricter MUST, minor for a new SHOULD/MAY or a new section,
-  patch for clarifications. A MUST inside an optional feature (one an app MAY offer, such as MEM-11) binds only apps
-  that offer it: adding the feature with its MUSTs is minor, while a new or stricter MUST in a feature that apps
-  already offer is major. Add a `CHANGELOG.md` entry in the same PR, keeping requirement IDs stable: never reuse or
-  renumber an ID, and mark a removed rule as removed instead of deleting its ID silently. New design tokens, locales
-  and registry entries are added here first, then in apps. As with apps (VER-12), agents create release tags only when
-  the maintainer asks.
+- **SPEC-4** **Changing this spec.** A change MUST be a PR in the spec repository that changes only the spec and the
+  files that go with it: `README.md`, `CHANGELOG.md`, `AGENTS.md`, `assets/`, `scripts/` and `.github/`. The PR MUST
+  bump the spec version (separate from the apps' versions, which follow [§21](#21-versioning-and-releases)): major for a
+  new or stricter MUST, minor for a new SHOULD/MAY or a new section, patch for clarifications. A MUST inside an optional
+  feature (one an app MAY offer, such as MEM-11) binds only apps that offer it: adding the feature with its MUSTs is
+  minor, while a new or stricter MUST in a feature that apps already offer is major. The PR MUST add a `CHANGELOG.md`
+  entry and keep requirement IDs stable: it MUST NOT reuse or renumber an ID, and a removed rule MUST keep its ID,
+  followed by `*Removed in X.Y.Z: <reason>.*` in place of its text, instead of being deleted. New design tokens, locales
+  and registry entries MUST be added here first, then in apps. As with apps (VER-12), agents MUST create release tags
+  only when the maintainer asks.
 
 
 ## 1. Principles
@@ -505,7 +506,7 @@ agt_<app_snake>/
   - expected data (excluding uploaded files) larger than ~10 GB,
   - sustained concurrent writes from many users (more than a few writes per second), not only one admin
     plus moderated public submissions,
-  - more than one app process or replica must share the data,
+  - more than one app process or replica needs to share the data,
   - the app needs Postgres-specific features (row-level locking under contention, `LISTEN/NOTIFY`, advanced
     full-text search, JSONB indexing).
 
@@ -1719,11 +1720,11 @@ allows. An app with an embed MUST follow all of this section.
 
   Snapshots (BAK-13) are the same archive under the name `agt-<app>-backup-<kind>-<timestamp>.zip`.
 
-  `.env` and the log store (LOG-17) MUST NOT be included. For Postgres apps the log store is the `logs` schema of
-  the same database (LOG-1), so `pg_dump` dumps only the app's `public` schema (DATA-11), which also leaves out the
-  `control` schema of the shared operation lock (BAK-12). The README MUST warn that backups contain the admin
-  password hash and generated secrets and must be stored securely, and that only backups made by an AGT instance
-  the operator trusts should be restored: a Postgres restore runs the SQL in the dump, within the limits of BAK-3.
+  `.env` and the log store (LOG-17) MUST NOT be included. For Postgres apps the log store is the `logs` schema of the
+  same database (LOG-1), so `pg_dump` dumps only the app's `public` schema (DATA-11), which also leaves out the
+  `control` schema of the shared operation lock (BAK-12). The README MUST warn that backups contain the admin password
+  hash and generated secrets and need to be stored securely, and that operators restore only backups made by an AGT
+  instance they trust: a Postgres restore runs the SQL in the dump, within the limits of BAK-3.
 
   `manifest.json` (UTF-8 JSON) MUST have exactly these fields:
 
@@ -2364,31 +2365,31 @@ records the outcome, the server log entry records the error. The two share the r
 
 ## 14. Frontend architecture
 
-- **FE-1** Two Vite entries: `index.html` (public UI, `src/main.tsx`) and `admin.html` (admin dashboard,
+- **FE-1** Apps MUST have two Vite entries: `index.html` (public UI, `src/main.tsx`) and `admin.html` (admin dashboard,
   `src/admin/main.tsx`, `<meta name="robots" content="noindex">`), plus `embed.html` in an app with an embed
-  (EMB-1). All set `lang`, the viewport meta,
+  (EMB-1). All MUST set `lang`, the viewport meta,
   `<meta name="theme-color" content="#0a0a0a">` and the AGT logo favicon. The admin bundle MUST NOT be
   imported by the public or the embed entry.
-- **FE-2** All API calls go through `apiRequest()` in `src/lib/client.ts`: same-origin, `cache: 'no-store'`,
-  `credentials: 'same-origin'`, JSON in/out, adds the CSRF header for non-GET requests and `x-agt-client: web` to
-  every request (LOG-13), and throws
-  `ApiError(status, message, code, fields)` built from the error body. API types live in `src/lib/api.ts`.
-- **FE-3** Server data is never persisted on the client (no service workers, no IndexedDB/localStorage
-  caches of API data). `localStorage` holds only user preferences and user-owned lists (e.g. bookmarks) under
-  `agt_<app_snake>_*` keys, read defensively (invalid JSON → defaults).
-- **FE-4** Deep links use query parameters on `/` (e.g. `?event_id=<uuid>`), not paths, and are rewritten
+- **FE-2** All API calls MUST go through `apiRequest()` in `src/lib/client.ts`, which MUST be same-origin, use
+  `cache: 'no-store'`, `credentials: 'same-origin'` and JSON in and out, add the CSRF header for non-GET requests and
+  `x-agt-client: web` to every request (LOG-13), and throw `ApiError(status, message, code, fields)` built from the
+  error body. API types MUST live in `src/lib/api.ts`.
+- **FE-3** Server data MUST NOT be persisted on the client (no service workers, no IndexedDB/localStorage
+  caches of API data). `localStorage` MUST hold only user preferences and user-owned lists (e.g. bookmarks) under
+  `agt_<app_snake>_*` keys, which MUST be read defensively (invalid JSON → defaults).
+- **FE-4** Deep links MUST use query parameters on `/` (e.g. `?event_id=<uuid>`), not paths, and MUST be rewritten
   with `history.replaceState` when normalized.
-- **FE-5** Every load and mutation has visible loading, success and error states. Errors show the translated text of the
-  `error` code and of each field `code`, next to their fields (I18N-6); the server's English `message` is only the
-  fallback for unknown codes. Long operations (import, restore) show a preview
-  first and require an explicit confirm. `503 maintenance` is shown as a non-blocking notice and retried once
-  after `Retry-After` (BAK-8).
-- **FE-6** Forms validate with the same `src/lib/validation.ts` functions the server uses, so field codes and
+- **FE-5** Every load and mutation MUST have visible loading, success and error states. Errors MUST show the translated
+  text of the `error` code and of each field `code`, next to their fields (I18N-6); the server's English `message` is
+  only the fallback for unknown codes. Long operations (import, restore) MUST show a preview first and require an
+  explicit confirm. `503 maintenance` MUST be shown as a non-blocking notice and retried once after `Retry-After`
+  (BAK-8).
+- **FE-6** Forms MUST validate with the same `src/lib/validation.ts` functions the server uses, so field codes and
   messages match (I18N-6). The server remains the authority.
-- **FE-7** Icons are inline React SVG components in `src/components/Icons.tsx` (`aria-hidden="true"`), never
+- **FE-7** Icons MUST be inline React SVG components in `src/components/Icons.tsx` (`aria-hidden="true"`), never
   an icon font or external sprite.
-- **FE-8** Framework-free logic (date math, filtering, parsing, validation, settings) lives in `src/lib/`
-  with unit tests; components stay thin.
+- **FE-8** Framework-free logic (date math, filtering, parsing, validation, settings) MUST live in `src/lib/`
+  with unit tests; components SHOULD stay thin.
 
 ## 15. Visual design system
 
@@ -2397,9 +2398,10 @@ All AGT apps MUST look like one family.
 
 ### 15.1 Tokens
 
-- **UI-1** These tokens are defined by the AGT base stylesheet (UI-16), which apps import unchanged; the block
-  below is a copy of its `:root` rule for reference. The admin entry imports `src/styles.css` (and with it the base
-  stylesheet) before `src/admin/admin.css`. Use tokens (`var(--…)`) instead of raw colours in component CSS; add new tokens to this spec first.
+- **UI-1** These tokens are defined by the AGT base stylesheet (UI-16), which apps MUST import unchanged; the block
+  below is a copy of its `:root` rule for reference. The admin entry MUST import `src/styles.css` (and with it the base
+  stylesheet) before `src/admin/admin.css`. Component CSS MUST use tokens (`var(--…)`) instead of raw colours, except
+  `#fff` for headings (UI-4) and for text on `--agt-red-orange` (A11Y-1); new tokens MUST be added to this spec first.
 
   ```css
   :root {
@@ -2427,23 +2429,23 @@ All AGT apps MUST look like one family.
   }
   ```
 
-- **UI-2** The theme is dark only. Do not add a light theme.
+- **UI-2** The theme is dark only. Apps MUST NOT add a light theme.
 
 ### 15.2 Typography and assets
 
-- **UI-3** Bundle fonts in `public/` and declare them with `@font-face` (`font-display: swap`):
+- **UI-3** Apps MUST bundle fonts in `public/` and declare them with `@font-face` (`font-display: swap`):
   `NMS Futura` (`/NMSFuturaProBook_Kerned.ttf`) for UI text; a monospace stack
   (`ui-monospace, SFMono-Regular, Menlo, monospace`) for data, codes, timestamps and labels in tables;
   `Twemoji Country Flags` (`/fonts/TwemojiCountryFlags.woff2`, `unicode-range: U+1F1E6-1F1FF`, keep its
   CC BY 4.0 licence file) wherever flags are shown; `NMS Glyphs Mono` for portal codes (UI-14). The fallback
-  stack must render Thai, Chinese, Hindi and Japanese (system fonts), because NMS Futura does not cover them.
+  stack MUST render Thai, Chinese, Hindi and Japanese (system fonts), because NMS Futura does not cover them.
   The community `NMS Alphabet` font (Expedition alphabet, FontStruct) is not an AGT asset: its licence prohibits
-  hosting it as a web font, so apps do not bundle it.
+  hosting it as a web font, so apps MUST NOT bundle it.
 - **UI-14** Portal codes MUST be displayed as No Man's Sky portal glyphs using the bundled **NMS Glyphs Mono**
   typeface, copied from the spec repository's `assets/fonts/` (UI-15) to `public/NMS-Glyphs-Mono-fixed2026.ttf` (internal
   family name `NMS Glyphs`, style `Glyphs-Mono`). The font maps only the characters `0–9` and uppercase
   `A–F`, one glyph per hexadecimal digit. Rules:
-  - Declare it once and use it only through the `.portal-glyphs` class, never as a general text font:
+  - It MUST be declared once and used only through the `.portal-glyphs` class, never as a general text font:
 
     ```css
     @font-face {
@@ -2462,25 +2464,26 @@ All AGT apps MUST look like one family.
     }
     ```
 
-  - Render glyphs only for a valid code: exactly 12 hexadecimal digits after trimming and uppercasing
-    (check with a shared `isPortalCode()` in `src/lib/`). Uppercase the code before rendering, because the
-    font has no lowercase characters. Anything else (placeholders such as `TBA`, legacy values) is shown as
+  - Glyphs MUST be rendered only for a valid code: exactly 12 hexadecimal digits after trimming and uppercasing
+    (check with a shared `isPortalCode()` in `src/lib/`). The code MUST be uppercased before rendering, because the
+    font has no lowercase characters. Anything else (placeholders such as `TBA`, legacy values) MUST be shown as
     plain text in the monospace stack, never in the glyph font.
-  - Always show the hexadecimal code as text as well (`.portal-code-value`, monospace stack) next to the
-    glyphs. The glyph element is `aria-hidden="true"` and `translate="no"`, so screen readers and translation
-    tools get the hex text. Copy buttons, share links and exports use the hex text.
-  - Glyphs inherit the text colour (`--agt-orange` by default); do not recolour individual glyphs.
-  - Forms that accept a portal code take hex input in a normal text field and MAY show a live glyph preview
+  - The hexadecimal code MUST always be shown as text as well (`.portal-code-value`, monospace stack) next to the
+    glyphs. The glyph element MUST be `aria-hidden="true"` and `translate="no"`, so screen readers and translation
+    tools get the hex text. Copy buttons, share links and exports MUST use the hex text.
+  - Glyphs inherit the text colour (`--agt-orange` by default); individual glyphs MUST NOT be recoloured.
+  - Forms that accept a portal code MUST take hex input in a normal text field and MAY show a live glyph preview
     using the same class.
-- **UI-4** Headings and button labels are uppercase with wide letter spacing (`0.12em`) and heavy weight;
-  body text is sentence case. Headings use `#fff`; body text uses `--text`; secondary text uses `--muted`.
-- **UI-5** Use the official logo `public/AgtOfficialLogo.webp` as the favicon and in the header brand lockup
-  (decorative: `alt=""` and `aria-hidden="true"` next to visible brand text). Copy brand assets from the spec
-  repository's `assets/` (UI-15); never hotlink them.
+- **UI-4** Headings and button labels MUST be uppercase with wide letter spacing (`0.12em`) and heavy weight;
+  body text MUST be sentence case. Headings MUST use `#fff`, body text `--text` and secondary text `--muted`.
+- **UI-5** Apps MUST use the official logo `public/AgtOfficialLogo.webp` as the favicon and in the header brand lockup
+  (decorative: `alt=""` and `aria-hidden="true"` next to visible brand text). Brand assets MUST be copied from the spec
+  repository's `assets/` (UI-15), never hotlinked.
 - **UI-15** **Asset sources and licences.** The logo and fonts named in UI-3, UI-5 and UI-14, and the base stylesheet (UI-16), come from
-  [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v9.0.0/assets/README.md) in the spec's source repository, at the tag of the spec version the app follows.
-  Copy them unmodified, under the same file names, and check each file against the SHA-256 in `assets/README.md`.
-  The fonts' licences make the next two points conditions of redistribution, so they are requirements:
+  [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v9.0.0/assets/README.md) in the spec's
+  source repository, at the tag of the spec version the app follows. Apps MUST copy them unmodified, under the same file
+  names, and check each file against the SHA-256 in `assets/README.md`. The fonts' licences make the next two points
+  conditions of redistribution, so they are requirements:
   - **Licence files.** Apps MUST ship, unmodified, `public/fonts/NMSFuturaProBook-OFL.txt` (OFL 1.1 requires the
     licence to travel with the font) and, if they bundle the flag font, `public/fonts/TwemojiCountryFlags-LICENSE.md`
     (MIT notice and CC BY 4.0 attribution), copied from `assets/licenses/` and checked against their SHA-256. They
@@ -2498,25 +2501,25 @@ All AGT apps MUST look like one family.
 
 ### 15.3 Page chrome
 
-- **UI-6** `html, body { min-width: 300px }`. The body background is `--bg` with two subtle radial gradients
-  and a faint 40 px grid overlay (`body::before`, fading out towards the bottom), as defined in the base stylesheet
-  (UI-16).
-- **UI-7** Public layout: a `site-header` with the brand lockup (logo, "Alliance of Galactic Travellers"
+- **UI-6** Apps MUST set `html, body { min-width: 300px }`. The body background is `--bg` with two subtle radial
+  gradients and a faint 40 px grid overlay (`body::before`, fading out towards the bottom), as defined in the base
+  stylesheet (UI-16).
+- **UI-7** The public layout MUST be a `site-header` with the brand lockup (logo, "Alliance of Galactic Travellers"
   brand name, product name) on the left and the header buttons of UI-17 on the right, then
-  `<main id="main-content">`, then a `site-footer`. The brand lockup links to the app's home view.
-- **UI-8** Admin layout: `admin-shell` → `admin-header` (title, signed-in username, "View site" link, Sign
+  `<main id="main-content">`, then a `site-footer`. The brand lockup MUST link to the app's home view.
+- **UI-8** The admin layout MUST be `admin-shell` → `admin-header` (title, signed-in username, "View site" link, Sign
   out) → `admin-main` (max width 80 rem) → `admin-tabs` (a `role="tablist"` row of `.button`s;
   `aria-selected="true"` gets `--agt-red` border and a translucent red background; counts in `.admin-badge`)
-  → one `admin-panel` per tab (`--surface`, `--line` border, `--radius`). Standard tabs, in order:
+  → one `admin-panel` per tab (`--surface`, `--line` border, `--radius`). The standard tabs MUST come in this order:
   resource tabs (a fetched list's tab among them, FET-6), **Moderation queue** (if anonymous writes), **Images**
   (if uploads, UPL-4), **Members** (if members, MEM-7), **Discord** (if Discord webhooks and the app gives them a
   tab, DSC-5), **Settings**, **Server log**, **Audit log**
   ([§13.6](#136-admin-dashboard)), **Backup & restore**, **Account** (change password). Import/migration tabs, if
-  any, go before Backup & restore.
+  any, MUST go before Backup & restore.
 
 ### 15.4 Components
 
-- **UI-9** Use these classes from the base stylesheet (UI-16); don't restyle or reinvent them:
+- **UI-9** Apps MUST use these classes from the base stylesheet (UI-16) and MUST NOT restyle or reinvent them:
 
   | Class | Use |
   | --- | --- |
@@ -2528,12 +2531,12 @@ All AGT apps MUST look like one family.
   | `.error-note`, `.success-note`, `.admin-notice` (`.danger`) | Inline status messages |
   | `.sr-only` | Visually hidden text |
 
-- **UI-10** Focus: `outline: 2px solid var(--agt-orange); outline-offset: 3px` on `:focus-visible` for all
-  interactive elements. Never remove outlines without this replacement. Selection colour: black on
+- **UI-10** Focus MUST be `outline: 2px solid var(--agt-orange); outline-offset: 3px` on `:focus-visible` for all
+  interactive elements. Outlines MUST NOT be removed without this replacement. Selection colour: black on
   `--agt-orange`. Scrollbars: thin, `--agt-red-orange` thumb.
-- **UI-11** Transitions are 0.15 s ease on colour, background, border, transform and shadow, except the header
+- **UI-11** Transitions MUST be 0.15 s ease on colour, background, border, transform and shadow, except the header
   button icons, whose transitions UI-17 sets. The base stylesheet
-  (UI-16) disables all animation and transitions under `@media (prefers-reduced-motion: reduce)`; app CSS keeps
+  (UI-16) disables all animation and transitions under `@media (prefers-reduced-motion: reduce)`; app CSS MUST keep
   its own animations within that override.
 - **UI-16** **Base stylesheet.** The normative CSS is the file `assets/css/agt-base.css` in the spec's source
   repository, at the tag of the spec version the app follows. It contains the UI-1 tokens, the UI-3 and UI-14
@@ -2546,7 +2549,7 @@ All AGT apps MUST look like one family.
 
   A change to the base stylesheet is a spec change (SPEC-4); apps pick it up when they move to the new spec
   version.
-- **UI-17** **Header buttons.** Every public UI ends its `site-header` with exactly these buttons, built and
+- **UI-17** **Header buttons.** Every public UI MUST end its `site-header` with exactly these buttons, built and
   styled as this rule says, so they look and behave the same in every AGT app:
   - **Placement and order.** One `<div class="header-actions">`, the last child of the header and right-aligned
     (the base stylesheet's `.header-actions`). Inside it, an app's own header buttons come first, in any order the
@@ -2566,9 +2569,9 @@ All AGT apps MUST look like one family.
     | Bug report | `<a class="header-button bug-link" href="{site.supportUrl}" target="_blank" rel="noopener noreferrer">` | `BugIcon` | `aria-label` and `title` "Report a bug or get support" | Opens `site.supportUrl` in a new tab (SEC-13); always shown, since the setting has a default |
     | Settings | `<button type="button" class="header-button settings-button">` | `SettingsIcon` | `aria-label` and `title` "Settings" | Opens the user settings dialog (I18N-4) |
 
-    A button that opens a dialog has `aria-haspopup="dialog"`, `aria-expanded` and `aria-controls` naming the
-    dialog. Icons have no visible text label except the account button's name and role. An app's own header
-    buttons are icon-only `header-button`s with an `aria-label` and a `title`.
+    A button that opens a dialog MUST have `aria-haspopup="dialog"`, `aria-expanded` and `aria-controls` naming the
+    dialog. Icons MUST NOT have a visible text label, except the account button's name and role. An app's own
+    header buttons MUST be icon-only `header-button`s with an `aria-label` and a `title`.
   - **Icons.** Inline SVG components in `src/components/Icons.tsx` (FE-7): `<svg class="icon header-button-icon"
     viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
     stroke-linejoin="round" aria-hidden="true" focusable="false">` with exactly these children:
@@ -2597,17 +2600,17 @@ All AGT apps MUST look like one family.
       turns back to a quarter turn anticlockwise of rest (`rotate(-90deg) scale(0.9)`), over 0.3 s `ease`;
     - focus is the UI-10 outline; under `prefers-reduced-motion: reduce` the base stylesheet's override (UI-11)
       stops the motion.
-  - **Tests.** The browser tests (TEST-6) check the order of the standard buttons, that each has its accessible
+  - **Tests.** The browser tests (TEST-6) MUST check the order of the standard buttons, that each has its accessible
     name, and that the header icons are 1.25 rem (1.2 rem at 760 px and below), at every UI-12 width.
 - **UI-12** Responsive breakpoints: `1180px`, `760px`, `520px` (public) and `640px` (forms/admin). Layouts
   MUST work from 300 px wide without horizontal page scrolling; wide tables scroll inside their container.
-- **UI-13** Media and sound never auto-play with sound. Any ambient audio (like the AGT anthem) is off until
-  the user turns it on, and the choice is stored in user settings.
+- **UI-13** Media MUST NOT auto-play with sound. Any ambient audio (like the AGT anthem) MUST be off until
+  the user turns it on, and the choice MUST be stored in user settings.
 
 ## 16. Accessibility
 
-- **A11Y-1** Target WCAG 2.2 AA. Text contrast ≥ 4.5:1. Use only these token pairs for text, and check any new
-  pair with the WCAG 2.x formula before using it (UI controls and borders need ≥ 3:1):
+- **A11Y-1** Apps MUST meet WCAG 2.2 AA. Text contrast MUST be ≥ 4.5:1. Text MUST use only these token pairs, and any
+  new pair MUST be checked with the WCAG 2.x formula before it is used (UI controls and borders need ≥ 3:1):
 
   | Text | on `--bg` | on `--surface` | on `--surface-raised` | on `--surface-soft` |
   | --- | --- | --- | --- | --- |
@@ -2617,23 +2620,23 @@ All AGT apps MUST look like one family.
   | `--muted` | 7.29 | 6.95 | 6.66 | 6.41 |
   | `--agt-red` | 4.97 | 4.74 | 4.54 | 4.37: **not for text** |
 
-  White text on `--agt-red-orange` (`.button-primary`) is 4.56:1. Never put `--agt-red` text on `--surface-soft`
-  (hover and nested surfaces); use `--text` with a red border or icon there instead.
-- **A11Y-2** Dialogs use the shared `useDialog(dialogRef, initialFocusRef, onClose)` hook: Escape closes,
-  Tab is trapped, initial focus is set, focus returns to the opener, page scroll is locked. Dialogs have
-  `role="dialog"`, `aria-modal="true"` and `aria-labelledby`. Openers set `aria-haspopup="dialog"` and
+  White text on `--agt-red-orange` (`.button-primary`) is 4.56:1. `--agt-red` text MUST NOT be put on
+  `--surface-soft` (hover and nested surfaces); use `--text` with a red border or icon there instead.
+- **A11Y-2** Dialogs MUST use the shared `useDialog(dialogRef, initialFocusRef, onClose)` hook: Escape closes,
+  Tab is trapped, initial focus is set, focus returns to the opener, page scroll is locked. Dialogs MUST have
+  `role="dialog"`, `aria-modal="true"` and `aria-labelledby`. Openers MUST set `aria-haspopup="dialog"` and
   `aria-expanded`.
-- **A11Y-3** Every icon-only button has a translated `aria-label` (and matching `title`). Decorative images
-  and icons are `aria-hidden="true"`.
-- **A11Y-4** Status changes (loading, saved, errors, connection state) are announced with `role="status"` /
-  `aria-live="polite"`; blocking errors use `role="alert"`.
-- **A11Y-5** Every input has a visible label; errors are linked with `aria-invalid` and
-  `aria-describedby`. Everything is operable by keyboard alone.
-- **A11Y-6** Provide a user-selectable font scale (1×–2×) in user settings and size text in `rem`.
+- **A11Y-3** Every icon-only button MUST have a translated `aria-label` (and matching `title`). Decorative images
+  and icons MUST be `aria-hidden="true"`.
+- **A11Y-4** Status changes (loading, saved, errors, connection state) MUST be announced with `role="status"` /
+  `aria-live="polite"`; blocking errors MUST use `role="alert"`.
+- **A11Y-5** Every input MUST have a visible label; errors MUST be linked with `aria-invalid` and
+  `aria-describedby`. Everything MUST be operable by keyboard alone.
+- **A11Y-6** Apps MUST provide a user-selectable font scale (1×–2×) in user settings and size text in `rem`.
 
 ## 17. Internationalization
 
-- **I18N-1** Every app ships all AGT locales, in this order (`value`, label, flag):
+- **I18N-1** Every app MUST ship all AGT locales, in this order (`value`, label, flag):
 
   | Code | Label | Flag |
   | --- | --- | --- |
@@ -2648,39 +2651,39 @@ All AGT apps MUST look like one family.
   | `hi` | हिन्दी (Hindi) | 🇮🇳 |
   | `ja` | 日本語 (Japanese) | 🇯🇵 |
 
-  `Code` is the value stored in preferences and used as a key; it is a BCP 47 language tag. Where the region
-  matters, use the full BCP 47 tag for `<html lang>`, `Intl` formatters and the `hreflang` of links: `pt-BR` for
-  `pt`. Every other code is its own tag. Changing a stored code would reset visitors' saved preferences, so codes
-  are never renamed. Adding a locale means adding it to this table first, then to every app.
-- **I18N-2** Public strings live in `src/translations.ts`: `export const LOCALES`, `type Locale`,
+  `Code` is the value stored in preferences and used as a key; it is a BCP 47 language tag. Where the region matters,
+  apps MUST use the full BCP 47 tag for `<html lang>`, `Intl` formatters and the `hreflang` of links: `pt-BR` for `pt`.
+  Every other code is its own tag. Changing a stored code would reset visitors' saved preferences, so codes MUST NOT be
+  renamed. A new locale MUST be added to this table first, then to every app.
+- **I18N-2** Public strings MUST live in `src/translations.ts`: `export const LOCALES`, `type Locale`,
   `type Translations`, one object per locale, `TRANSLATIONS: Record<Locale, Translations>`,
   `getTranslations(locale)` (falls back to English) and `formatTranslation(template, values)` with
-  `{{name}}` placeholders. Admin strings live in `src/admin/i18n.ts` with `getAdminTranslations(locale)`.
-  Brand and product names that are never translated go in a `COMMON_TRANSLATIONS` object.
+  `{{name}}` placeholders. Admin strings MUST live in `src/admin/i18n.ts` with `getAdminTranslations(locale)`.
+  Brand and product names that are never translated MUST go in a `COMMON_TRANSLATIONS` object.
 - **I18N-3** Components MUST NOT contain hard-coded user-visible text (including `aria-label`, `title`,
   placeholders and `alt`). Tests (`src/lib/translations.test.ts`, `src/lib/adminTranslations.test.ts`) MUST
-  assert that every key in English exists, non-empty, in every locale. Translate new keys into all locales in
-  the same change; never leave English copies as placeholders in other locales.
-- **I18N-4** The public UI has a **Settings** dialog with at least language and font scale, plus time zone
-  (`Auto` or a fixed UTC offset) if the app shows times, and **Export preferences** and **Import preferences**
-  (PRF-1). The fixed offsets are exactly these 39, offered in this order, so a time zone carries over between apps
-  (PRF-2): `-12:00`, `-11:00`, `-10:00`, `-09:30`, `-09:00`, `-08:00`, `-07:00`, `-06:00`, `-05:00`, `-04:00`,
-  `-03:30`, `-03:00`, `-02:00`, `-01:00`, `+00:00`, `+01:00`, `+02:00`, `+03:00`, `+03:30`, `+04:00`, `+04:30`,
-  `+05:00`, `+05:30`, `+05:45`, `+06:00`, `+06:30`, `+07:00`, `+08:00`, `+08:45`, `+09:00`, `+09:30`, `+10:00`,
-  `+10:30`, `+11:00`, `+12:00`, `+12:45`, `+13:00`, `+13:45`, `+14:00`. An app labels them as it likes (e.g.
-  `UTC+05:30`). Preferences are stored in `localStorage["agt_<app_snake>_settings"]` and shared by the public UI and the
-  admin dashboard. Default language: English (do not auto-detect unless the app's AGENTS.md says so).
-- **I18N-5** Format dates, times and numbers with `Intl` using the chosen locale and time zone. Server error
-  `message`s are English (API-6); the client translates them (I18N-6).
+  assert that every key in English exists, non-empty, in every locale. New keys MUST be translated into all locales
+  in the same change; English copies MUST NOT be left as placeholders in other locales.
+- **I18N-4** The public UI MUST have a **Settings** dialog with at least language and font scale, plus time zone (`Auto`
+  or a fixed UTC offset) if the app shows times, and **Export preferences** and **Import preferences** (PRF-1). The
+  fixed offsets MUST be exactly these 39, offered in this order, so a time zone carries over between apps (PRF-2):
+  `-12:00`, `-11:00`, `-10:00`, `-09:30`, `-09:00`, `-08:00`, `-07:00`, `-06:00`, `-05:00`, `-04:00`, `-03:30`,
+  `-03:00`, `-02:00`, `-01:00`, `+00:00`, `+01:00`, `+02:00`, `+03:00`, `+03:30`, `+04:00`, `+04:30`, `+05:00`,
+  `+05:30`, `+05:45`, `+06:00`, `+06:30`, `+07:00`, `+08:00`, `+08:45`, `+09:00`, `+09:30`, `+10:00`, `+10:30`,
+  `+11:00`, `+12:00`, `+12:45`, `+13:00`, `+13:45`, `+14:00`. An app MAY label them as it likes (e.g. `UTC+05:30`).
+  Preferences MUST be stored in `localStorage["agt_<app_snake>_settings"]` and shared by the public UI and the admin
+  dashboard. The default language MUST be English; apps MUST NOT auto-detect it unless the app's AGENTS.md says so.
+- **I18N-5** Apps MUST format dates, times and numbers with `Intl` using the chosen locale and time zone. Server
+  error `message`s are English (API-6); the client translates them (I18N-6).
 - **I18N-6** **Translated errors.** The client MUST show every error in the user's language:
-  - `src/translations.ts` (and `src/admin/i18n.ts` for admin-only codes) has one string for every standard `error`
+  - `src/translations.ts` (and `src/admin/i18n.ts` for admin-only codes) MUST have one string for every standard `error`
     code, every standard field `code` (API-6) and every app-specific code, in all locales, with `{{param}}` placeholders
-    (I18N-2) filled from `params` by `formatTranslation()`. Field strings also get the translated field label as
+    (I18N-2) filled from `params` by `formatTranslation()`. Field strings also MUST get the translated field label as
     `{{field}}`. Example: `too_long` → `"{{field}} must be at most {{max}} characters."`.
-  - `src/lib/errors.ts` exports `errorText(error, translations)` and `fieldErrorText(fieldError, label,
-    translations)`; FE-5 uses only these. They fall back to the server's English `message` only for a code the
+  - `src/lib/errors.ts` MUST export `errorText(error, translations)` and `fieldErrorText(fieldError, label,
+    translations)`; FE-5 MUST use only these. They fall back to the server's English `message` only for a code the
     client does not know (e.g. an older client talking to a newer server).
-  - The shared validators (FE-6) return `FieldError`s with `code` and `params`, so a form shows the same translated
+  - The shared validators (FE-6) MUST return `FieldError`s with `code` and `params`, so a form shows the same translated
     text whether the client or the server found the problem.
 
 ### 17.1 Preferences file
@@ -2689,19 +2692,19 @@ Anyone using an AGT app, signed in or not, can carry their preferences to anothe
 AGT app in one file. The file holds settings and preferences and the user-owned lists FE-3 allows (such as
 bookmarks), never server data or content.
 
-- **PRF-1** **Export and import.** The Settings dialog (I18N-4) offers **Export preferences** and **Import
+- **PRF-1** **Export and import.** The Settings dialog (I18N-4) MUST offer **Export preferences** and **Import
   preferences**, to everyone, signed in or not.
-  - **Export** downloads the file of PRF-2 with the browser's current values, built in the browser: no server route.
-  - These two replace any other export or import of the Settings dialog's own values: an app has no second pair of
-    buttons for them. Exports of other things (e.g. the AGT Event Calendar's bookmarks CSV in its Bookmarks dialog)
+  - **Export** MUST download the file of PRF-2 with the browser's current values, built in the browser: no server route.
+  - These two replace any other export or import of the Settings dialog's own values: an app MUST NOT have a second pair
+    of buttons for them. Exports of other things (e.g. the AGT Event Calendar's bookmarks CSV in its Bookmarks dialog)
     stay where they are.
-  - **Import** reads a file the user picks (`<input type="file" accept="application/json,.json">`) in the browser and
-    applies it (PRF-4). The file is never uploaded.
-  - Every string, notice and error of both is translated in every locale (I18N-3), and status changes are
+  - **Import** MUST read a file the user picks (`<input type="file" accept="application/json,.json">`) in the browser
+    and apply it (PRF-4). The file MUST NOT be uploaded.
+  - Every string, notice and error of both MUST be translated in every locale (I18N-3), and status changes MUST be
     announced (A11Y-4).
-- **PRF-2** **The file.** UTF-8 JSON, named `agt-preferences-<ISO timestamp with : and . replaced by ->.json` (the
-  timestamp as in BAK-2), for example `agt-preferences-2026-12-20T09-15-00-000Z.json`. The name carries no app slug,
-  so the file moves between apps. It is one object with these fields:
+- **PRF-2** **The file.** It MUST be UTF-8 JSON, named `agt-preferences-<ISO timestamp with : and . replaced by ->.json`
+  (the timestamp as in BAK-2), for example `agt-preferences-2026-12-20T09-15-00-000Z.json`. The name carries no app
+  slug, so the file moves between apps. It MUST be one object with these fields:
 
   | Field | Type | Value |
   | --- | --- | --- |
@@ -2713,16 +2716,16 @@ bookmarks), never server data or content.
   | `fontScale` | number | `1`, `1.25`, `1.5`, `1.75` or `2` (A11Y-6) |
   | `apps` | object | One object per app, keyed by its slug (§2.1, e.g. `event-calendar`); may be empty |
 
-  Every export has every field of this table, except `timeZone` where the table says so.
+  Every export MUST have every field of this table, except `timeZone` where the table says so.
 
-  An app's export holds the shared keys and only its own entry in `apps`; any app reads the shared keys of another
-  app's file (PRF-4). Its own entry holds:
+  An app's export MUST hold the shared keys and only its own entry in `apps`; any app MUST read the shared keys of
+  another app's file (PRF-4). Its own entry holds:
   - its own preferences, under the names it chooses (e.g. the AGT Event Calendar's `anthem`);
   - its user-owned lists (FE-3), e.g. `bookmarks`, an array of IDs;
   - for a signed-in member, the member's server-side preferences, if the app has any, under `member` (e.g.
     AGT Galactic Trivia's leaderboard opt-in). Visitors' files have no `member`.
 
-  The app's README lists the fields of its entry, with their values. Example, exported by the AGT Event Calendar:
+  The app's README MUST list the fields of its entry, with their values. Example, exported by the AGT Event Calendar:
 
   ```json
   {
@@ -2740,9 +2743,9 @@ bookmarks), never server data or content.
 
 - **PRF-3** **Stored values stay as they are.** PRF-2 fixes the file, not an app's `localStorage` object. An app
   that stores other names or values (e.g. `language` for `locale`, `Auto` or `UTC+05:30` for a time zone, `'1.5x'` or
-  `'1.5'` for a font scale) converts them when it writes and reads the file. The conversion lives in `src/lib/`
-  with `node:test` tests (FE-8), for every value of the three shared keys.
-- **PRF-4** **Import rules.**
+  `'1.5'` for a font scale) MUST convert them when it writes and reads the file. The conversion MUST live in
+  `src/lib/` with `node:test` tests (FE-8), for every value of the three shared keys.
+- **PRF-4** **Import rules.** Import MUST follow these steps:
   1. A file larger than 256 KiB, one that is not valid JSON or not an object, or whose `format` is not
      `agt-preferences` (except the older files below), is refused with a translated error and changes nothing. A `formatVersion` newer than the
      app knows is refused the same way; an older one is read by the rules of its version. **Older files:** an app
@@ -2760,22 +2763,22 @@ bookmarks), never server data or content.
      only.
   5. The UI applies the new language, time zone and font scale at once, without a reload.
 
-  The validators of the shared keys and the app's entry are the ones the Settings dialog uses (FE-6); a value the
-  dialog cannot offer is invalid. An app without a time zone setting ignores `timeZone`, like an unknown field, and
-  does not name it as skipped.
-- **PRF-5** **Tests.** `node:test` tests cover the conversion (PRF-3) and every import rule of PRF-4: a valid file,
+  The validators of the shared keys and the app's entry MUST be the ones the Settings dialog uses (FE-6); a value the
+  dialog cannot offer is invalid. An app without a time zone setting MUST ignore `timeZone`, like an unknown field, and
+  not name it as skipped.
+- **PRF-5** **Tests.** `node:test` tests MUST cover the conversion (PRF-3) and every import rule of PRF-4: a valid file,
   each refused file, invalid and unknown fields, another app's entry, and `member` for a visitor and for a member.
-  The browser tests (TEST-6) export a file, change the settings, import it again, and check that the settings are
-  back; and import a file with an invalid field and check the notice.
+  The browser tests (TEST-6) MUST export a file, change the settings, import it again, and check that the settings
+  are back; and import a file with an invalid field and check the notice.
 
 ## 18. Deployment
 
-Installation instructions assume Ubuntu 24.04 LTS or Debian 12/13. Both methods MUST be documented in
+Installation instructions assume Ubuntu 24.04 or 26.04 LTS, or Debian 12 or 13. Both methods MUST be documented in
 `README.md` and kept working.
 
 ### 18.1 Docker Compose
 
-- **DEP-1** `Dockerfile` (two stages; adjust `<APP>`):
+- **DEP-1** The `Dockerfile` MUST follow this template (two stages; adjust `<APP>`):
 
   ```dockerfile
   # syntax=docker/dockerfile:1
@@ -2808,7 +2811,7 @@ Installation instructions assume Ubuntu 24.04 LTS or Debian 12/13. Both methods 
   CMD ["node", "dist-server/index.mjs"]
   ```
 
-- **DEP-2** `docker-compose.yml` (SQLite app):
+- **DEP-2** `docker-compose.yml` MUST follow this template (SQLite app):
 
   ```yaml
   services:
@@ -2843,12 +2846,12 @@ Installation instructions assume Ubuntu 24.04 LTS or Debian 12/13. Both methods 
     <app>-data:
   ```
 
-  Because `./config.yaml` is bind-mounted, the README tells operators to create it
+  Because `./config.yaml` is bind-mounted, the README MUST tell operators to create it
   (`cp config.example.yaml config.yaml`) before the first `docker compose up`.
-- **DEP-3** Postgres apps add a database service and wire it up. Do not publish the database port. The image's
-  bootstrap superuser (`postgres`) is used only by the init script on first start; the app connects as the
-  non-superuser `agt_<app_snake>` (DATA-11) and never receives the superuser password, which lives in `.env.db`, a
-  file only the `db` service reads.
+- **DEP-3** Postgres apps MUST add a database service and wire it up as this template does. The database port MUST NOT
+  be published. The image's bootstrap superuser (`postgres`) MUST be used only by the init script on first start; the
+  app MUST connect as the non-superuser `agt_<app_snake>` (DATA-11) and MUST NOT receive the superuser password, which
+  lives in `.env.db`, a file only the `db` service reads.
 
   ```yaml
   services:
@@ -2894,11 +2897,11 @@ Installation instructions assume Ubuntu 24.04 LTS or Debian 12/13. Both methods 
   SQL
   ```
 
-  `.env.db.example` holds one line, `POSTGRES_PASSWORD=`, with a comment that it is the database superuser's
+  `.env.db.example` MUST hold one line, `POSTGRES_PASSWORD=`, with a comment that it is the database superuser's
   password, needed only by the `db` container and for maintenance with `docker compose exec db psql -U postgres`.
-  `.env.db` is covered by REPO-2's `.env.*` rule and never included in backups.
+  `.env.db` is covered by REPO-2's `.env.*` rule and MUST NOT be included in backups.
 
-- **DEP-4** `.env.example` documents each variable with comments, including the first-run instructions:
+- **DEP-4** `.env.example` MUST document each variable with comments, including the first-run instructions:
 
   ```dotenv
   # <App Name> secrets and bootstrap values (.env)
@@ -2923,13 +2926,13 @@ Installation instructions assume Ubuntu 24.04 LTS or Debian 12/13. Both methods 
   # AGT_<APP>_DISCORD_<NAME>_WEBHOOK_URL=
   ```
 
-- **DEP-5** Upgrades (VER-13): read the CHANGELOG upgrade notes and download a backup, then
+- **DEP-5** The README's upgrade steps (VER-13) MUST be: read the CHANGELOG upgrade notes and download a backup, then
   `git fetch --tags && git checkout vX.Y.Z && docker compose up -d --build`. Migrations run at startup. Install
-  instructions likewise check out the latest release tag after `git clone`.
+  instructions MUST likewise check out the latest release tag after `git clone`.
 
 ### 18.2 Local installation (Ubuntu / Debian)
 
-- **DEP-6** The local method is a systemd service. The README documents these steps (adapted per app):
+- **DEP-6** The local method MUST be a systemd service. The README MUST document these steps (adapted per app):
 
   ```bash
   # 1. Node.js 26 from NodeSource, and build tools for native modules
@@ -2958,14 +2961,14 @@ Installation instructions assume Ubuntu 24.04 LTS or Debian 12/13. Both methods 
   sudo systemctl enable --now agt-<app>
   ```
 
-  Postgres apps add: install PostgreSQL `<major>` from the PGDG apt repository
+  Postgres apps MUST add: install PostgreSQL `<major>` from the PGDG apt repository
   (`sudo apt-get install -y postgresql-common && sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh`,
   then `sudo apt-get install -y postgresql-<major>`), create the role and database
   (`sudo -u postgres createuser --pwprompt --no-superuser --no-createdb --no-createrole agt_<app_snake>`,
   `sudo -u postgres createdb --owner agt_<app_snake> agt_<app_snake>` and
   `sudo -u postgres createdb --owner agt_<app_snake> agt_<app_snake>_preview`), put the password in `.env` as
   `AGT_<APP>_DB_PASSWORD`, and add `After=postgresql.service` / `Wants=postgresql.service` to the unit.
-- **DEP-7** `deploy/agt-<app>.service`:
+- **DEP-7** `deploy/agt-<app>.service` MUST follow this template:
 
   ```ini
   [Unit]
@@ -3004,17 +3007,17 @@ Installation instructions assume Ubuntu 24.04 LTS or Debian 12/13. Both methods 
   WantedBy=multi-user.target
   ```
 
-  Do not add `MemoryDenyWriteExecute=true`: it breaks the V8 JIT.
-- **DEP-8** The README's First run section gives the local equivalent of "remove the setup password and
+  It MUST NOT add `MemoryDenyWriteExecute=true`: it breaks the V8 JIT.
+- **DEP-8** The README's First run section MUST give the local equivalent of "remove the setup password and
   restart": delete the line from `/etc/agt-<app>/.env`, then `sudo systemctl restart agt-<app>`. Logs:
   `journalctl -u agt-<app>`.
-- **DEP-9** Local upgrades (VER-13): read the CHANGELOG upgrade notes and download a backup, then
-  `cd /opt/agt-<app> && sudo git fetch --tags && sudo git checkout vX.Y.Z && sudo npm ci && sudo npm run build &&
+- **DEP-9** The README's local upgrade steps (VER-13) MUST be: read the CHANGELOG upgrade notes and download a backup,
+  then `cd /opt/agt-<app> && sudo git fetch --tags && sudo git checkout vX.Y.Z && sudo npm ci && sudo npm run build &&
   sudo npm prune --omit=dev && sudo systemctl restart agt-<app>`.
 
 ### 18.3 TLS reverse proxy
 
-- **DEP-10** `deploy/Caddyfile.example`:
+- **DEP-10** `deploy/Caddyfile.example` MUST follow this template:
 
   ```caddyfile
   <app>.example.org {
@@ -3022,11 +3025,12 @@ Installation instructions assume Ubuntu 24.04 LTS or Debian 12/13. Both methods 
   }
   ```
 
-  With a proxy, set `server.trustProxy` to the address the app sees the proxy connect from: `127.0.0.1` for a
-  local installation, or the Docker network's gateway or the proxy container's address/CIDR for Docker. Keep
-  `session.secureCookie: auto`. The defaults (SEC-4) already suit a proxy on the same host. Only if the proxy
-  runs on another machine, set `server.host` (local) or the published address in `docker-compose.yml` (Docker)
-  to an interface that proxy can reach, and restrict that port to the proxy's address with a firewall.
+  The README MUST say that, with a proxy, the operator sets `server.trustProxy` to the address the app sees the proxy
+  connect from: `127.0.0.1` for a local installation, or the Docker network's gateway or the proxy container's
+  address/CIDR for Docker. Keep `session.secureCookie: auto`. The defaults (SEC-4) already suit a proxy on the same
+  host. Only if the proxy runs on another machine, set `server.host` (local) or the published address in
+  `docker-compose.yml` (Docker) to an interface that proxy can reach, and restrict that port to the proxy's address with
+  a firewall.
 
 ## 19. Testing and tooling
 
@@ -3046,16 +3050,16 @@ Installation instructions assume Ubuntu 24.04 LTS or Debian 12/13. Both methods 
   | `test:server` | esbuild `server/test/*.test.ts` → `.test-build/server`, then `node --test --test-concurrency=1` |
   | `check` | `npm run lint && npm test && npm run build` |
 
-  Every app also has `test:e2e` (`npm run build && playwright test`, TEST-6). It is not part of `check`,
+  Every app MUST also have `test:e2e` (`npm run build && playwright test`, TEST-6). It is not part of `check`,
   because it needs a browser, which `npm ci` does not install (TEST-6).
 - **TEST-2** `npm run check` MUST pass before every commit and in CI. CI MUST also run `npm run test:e2e` (TEST-6).
-- **TEST-3** Client tests run in plain Node without a DOM; stub `globalThis.window` / `localStorage` where
-  needed. Server tests use `createTestServer()` from `server/test/helpers.ts`, which creates a temp data dir,
-  a cheap ALTCHA cost, and returns `{ app, context, close() }`; tests call `app.inject()` and close servers in
-  `after()`. Postgres apps create a unique database per test server, and its preview database, through the server given by
-  `AGT_<APP>_TEST_DATABASE_URL` (a role with `CREATEDB`, used only by tests), and drop both on close; the app
-  inside the test connects as a non-superuser role, as in production.
-- **TEST-4** Required test coverage, at minimum:
+- **TEST-3** Client tests MUST run in plain Node without a DOM, stubbing `globalThis.window` / `localStorage` where
+  needed. Server tests MUST use `createTestServer()` from `server/test/helpers.ts`, which creates a temp data dir, a
+  cheap ALTCHA cost, and returns `{ app, context, close() }`; tests call `app.inject()` and MUST close servers in
+  `after()`. Postgres apps MUST create a unique database per test server, and its preview database, through the server
+  given by `AGT_<APP>_TEST_DATABASE_URL` (a role with `CREATEDB`, used only by tests), and drop both on close; the app
+  inside the test MUST connect as a non-superuser role, as in production.
+- **TEST-4** Tests MUST cover at least:
   - first-run setup: a setup password longer than 1024 characters stops startup while no admin exists (AUTH-5);
     a username that is empty after trimming, or 65 characters long, is rejected with `400` (AUTH-3);
     unset password (503), wrong password (401), reuse of setup password (400), missing CSRF
@@ -3206,7 +3210,7 @@ Installation instructions assume Ubuntu 24.04 LTS or Debian 12/13. Both methods 
     - clearing the server log works and is audited, and no route can delete audit entries;
     - the warnings/errors summary and the "seen" marker;
     - CSV exports neutralize formula-like cells.
-- **TEST-5** Never skip, disable or weaken a test to make a change pass.
+- **TEST-5** A test MUST NOT be skipped, disabled or weakened to make a change pass.
 
 ### 19.1 Acceptance tests
 
@@ -3264,9 +3268,9 @@ records the results (VER-12).
     `curl -fsS http://127.0.0.1:<port>/api/health` succeeds, that `/api/setup/status` reports
     `{ adminExists: false, setupPasswordConfigured: true }`, and that the port is published on `127.0.0.1` only
     (SEC-4). Finish with `docker compose down -v`.
-  - **Local installation** (DEP-6 to DEP-8): on Ubuntu 24.04 or Debian 12/13 (a VM, or a container that runs
-    systemd), follow the README's steps; `systemctl is-active agt-<app>` reports `active`, the same `curl`
-    checks pass, and `journalctl -u agt-<app>` shows no errors.
+  - **Local installation** (DEP-6 to DEP-8): on any one of the supported hosts, Ubuntu 24.04 or 26.04 LTS or Debian 12
+    or 13 (a VM, or a container that runs systemd), follow the README's steps; `systemctl is-active agt-<app>` reports
+    `active`, the same `curl` checks pass, and `journalctl -u agt-<app>` shows no errors.
   - **Behind a proxy** (AUTH-8, DEP-10): a server test (part of TEST-4) MUST check that with `server.trustProxy` set, a request
     from the proxy address with `X-Forwarded-Proto: https` gets a session cookie with `Secure`, and that without
     `trustProxy` the header is ignored.
@@ -3303,7 +3307,7 @@ Backups under concurrent writes and failures during a restore are covered by ser
      `embed.allowedOrigins`, EMB-2) when it has them
   7. **Backup & restore**, including restoring `config.yaml` by hand, and that logs are not in backups; the
      automatic snapshots (BAK-13 to BAK-17): where they are, their settings, their disk cost (archive size × number
-     kept), that they must be copied off the host to survive a lost disk, and that a full disk stops an upgrade
+     kept), that they need to be copied off the host to survive a lost disk, and that a full disk stops an upgrade
   8. **Logs**: what the server log and the audit log contain, retention settings, export, and the privacy note
      of LOG-23
   9. **Content safety** (what is accepted and how it is rendered; in apps with uploads, who may read an upload
@@ -3319,12 +3323,12 @@ Backups under concurrent writes and failures during a restore are covered by ser
 
 ### 20.2 AGENTS.md (for agents)
 
-- **DOC-2** `AGENTS.md` is the agent entry point; `CLAUDE.md` contains only `@AGENTS.md`. It MUST contain, in
-  order: a two-paragraph overview (stack, database engine and why, deployment), a link to the pinned spec copy
-  `docs/agt-webapp-spec.md` with the spec version and source tag it follows (SPEC-2), **Branches**, **Commands** (including how to run a single test file),
-  **Where things live** (path → purpose table), **Conventions and gotchas**, and **Deviations from the AGT
-  web app spec** (rule ID, what differs, why; "None" if empty). Keep it short and current; update it in the
-  same PR as the code it describes.
+- **DOC-2** `AGENTS.md` MUST be the agent entry point, and `CLAUDE.md` MUST contain only `@AGENTS.md`. It MUST contain,
+  in order: a two-paragraph overview (stack, database engine and why, deployment), a link to the pinned spec copy
+  `docs/agt-webapp-spec.md` with the spec version and source tag it follows (SPEC-2), **Branches**, **Commands**
+  (including how to run a single test file), **Where things live** (path → purpose table), **Conventions and gotchas**,
+  and **Deviations from the AGT web app spec** (rule ID, what differs, why; "None" if empty). It SHOULD be short, and
+  MUST be kept current: update it in the same PR as the code it describes.
 
 ## 21. Versioning and releases
 
@@ -3334,16 +3338,16 @@ never does.
 
 ### 21.1 The version number
 
-- **VER-1** The app version is the `version` field in `package.json`, and nowhere else. `package-lock.json` follows
-  it: set both with `npm version <version> --no-git-tag-version`. The version is a full SemVer version without build
-  metadata: `MAJOR.MINOR.PATCH`, optionally followed by a release-candidate suffix (VER-7).
-- **VER-2** The app reports its version, always read from `package.json` at startup (SRV-3):
+- **VER-1** The app version MUST be the `version` field in `package.json`, and nowhere else. `package-lock.json` MUST
+  follow it: set both with `npm version <version> --no-git-tag-version`. The version MUST be a full SemVer version
+  without build metadata: `MAJOR.MINOR.PATCH`, optionally followed by a release-candidate suffix (VER-7).
+- **VER-2** The app MUST report its version, always read from `package.json` at startup (SRV-3):
   - OpenAPI `info.version` (API-12);
   - `appVersion` in every backup manifest (BAK-2);
   - the startup server log entry (LOG-8);
   - the admin dashboard header, from `version` in `GET /api/admin/session`.
 
-  The public UI does not need to show it.
+  The public UI MAY show it.
 
 ### 21.2 What each part means
 
@@ -3351,8 +3355,8 @@ Classify a change by its effect on the people who run and use the app: operators
 API clients, and users. When a change fits more than one level, the highest level wins. When in doubt, choose the
 higher level.
 
-- **VER-3** **MAJOR**: the upgrade can break an existing installation or client, or needs operator action. That
-  is any of:
+- **VER-3** **MAJOR**: the upgrade can break an existing installation or client, or needs operator action. A change
+  MUST bump MAJOR if it is any of:
   - **API break** (API-12): a removed or renamed route, parameter or response field; a changed type or meaning; a
     newly required request field; stricter validation that rejects input the previous version accepted; a changed
     status code or response shape.
@@ -3364,7 +3368,8 @@ higher level.
   - **Raised runtime requirement**: a newer Node.js major, PostgreSQL major, Ubuntu/Debian release or Docker Compose
     feature than the previous version needed.
   - **Database engine change** (DATA-1).
-- **VER-4** **MINOR**: new capability that existing installations and clients can ignore:
+- **VER-4** **MINOR**: new capability that existing installations and clients can ignore. A change MUST bump at least
+  MINOR if it is any of:
   - new features, routes, optional request fields, query parameters and response fields;
   - new config keys or settings whose defaults keep the current behaviour;
   - additive migrations (new tables, columns, indexes, backfills that don't lose data);
@@ -3372,93 +3377,95 @@ higher level.
   - deprecations (VER-10);
   - visible UI changes, including removing a UI-only feature that has no API or configuration impact (list it
     under **Removed**).
-- **VER-5** **PATCH**: corrections that keep documented behaviour: bug fixes, security fixes, translation fixes,
+- **VER-5** **PATCH**: any other change that ships MUST bump at least PATCH. These are corrections that keep
+  documented behaviour: bug fixes, security fixes, translation fixes,
   performance improvements, refactors, and dependency updates that don't raise runtime requirements or change
   behaviour.
 - **VER-6** **No bump**: changes to files that don't ship (documentation outside the UI, tests, CI, `AGENTS.md`,
-  this spec). Anything that changes what is built or deployed (code, assets, migrations, `Dockerfile`,
-  `docker-compose.yml`, `deploy/`, `config.example.yaml`) needs at least a patch.
+  this spec) MAY leave the version as it is. Anything that changes what is built or deployed (code, assets,
+  migrations, `Dockerfile`, `docker-compose.yml`, `deploy/`, `config.example.yaml`) MUST bump at least the patch.
 
 ### 21.3 Pre-1.0 and release candidates
 
-- **VER-7** New apps start at `0.1.0`. While the major version is 0, a change that VER-3 calls major bumps the
-  MINOR version, and everything else bumps PATCH. Release `1.0.0` when the app is first deployed to a live instance;
+- **VER-7** New apps MUST start at `0.1.0`. While the major version is 0, a change that VER-3 calls major MUST bump the
+  MINOR version, and everything else PATCH. The app MUST release `1.0.0` when it is first deployed to a live instance;
   from then on VER-3..6 apply in full.
 
   Release candidates `X.Y.Z-rc.N` (N from 1) MAY be tagged to test a release before it ships. Set the version to
-  `X.Y.Z-rc.N` in a PR, tag it, then set it back to `X.Y.Z` for the release. Release candidates never run on a live
-  instance.
+  `X.Y.Z-rc.N` in a PR, tag it, then set it back to `X.Y.Z` for the release. Release candidates MUST NOT run on a
+  live instance.
 
 ### 21.4 Bumping in each PR
 
-- **VER-8** Each PR that VER-6 does not exempt bumps the version in the same PR, relative to the **last released
+- **VER-8** Each PR that VER-6 does not exempt MUST bump the version in the same PR, relative to the **last released
   version** (the newest `vX.Y.Z` tag, VER-11), to the level its changes need. `main` therefore always carries the
-  version that would ship next. If `main` already carries an unreleased bump at that level or higher, the PR keeps
-  it. Example: after release `2.1.0`, a fix makes `main` `2.1.1`. A new feature then makes it `2.2.0`, and a second
+  version that would ship next. If `main` already carries an unreleased bump at that level or higher, the PR MUST
+  keep it. Example: after release `2.1.0`, a fix makes `main` `2.1.1`. A new feature then makes it `2.2.0`, and a second
   feature keeps `2.2.0`. A breaking change then makes it `3.0.0`.
 
-  The PR description states the level and the rule that requires it (e.g. "Minor: new optional query parameter,
+  The PR description MUST state the level and the rule that requires it (e.g. "Minor: new optional query parameter,
   VER-4").
 
 ### 21.5 CHANGELOG
 
-- **VER-9** Every app has a `CHANGELOG.md` at the repository root in [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)
-  format. The PR that changes the app also adds its entries.
-  - Headings: `## [X.Y.Z] - Unreleased` while unreleased (it always matches `package.json`), then
+- **VER-9** Every app MUST have a `CHANGELOG.md` at the repository root in [Keep a Changelog
+  1.1.0](https://keepachangelog.com/en/1.1.0/) format. The PR that changes the app MUST also add its entries.
+  - Headings MUST be `## [X.Y.Z] - Unreleased` while unreleased (it always matches `package.json`), then
     `## [X.Y.Z] - YYYY-MM-DD` when released. Newest first.
-  - Groups, in this order and only when non-empty: **Upgrade notes** (major versions only, and always present for
-    them), **Added**, **Changed**, **Deprecated**, **Removed**, **Fixed**, **Security**.
-  - Entries are short sentences for operators and users, not commit messages, and link the PR.
-  - **Upgrade notes** say exactly what an operator must do before or after upgrading: back up first; renamed keys
-    or variables, old and new; new runtime requirements; one-time steps. Every breaking change in the version has a
-    note.
-  - The in-app change log, if an app has one, is separate user-facing content; it does not replace `CHANGELOG.md`.
+  - Groups MUST come in this order and only when non-empty: **Upgrade notes** (major versions only, and always present
+    for them), **Added**, **Changed**, **Deprecated**, **Removed**, **Fixed**, **Security**.
+  - Entries MUST be short sentences for operators and users, not commit messages, and link the PR.
+  - **Upgrade notes** MUST say exactly what an operator has to do before or after upgrading: back up first; renamed keys
+    or variables, old and new; new runtime requirements; one-time steps. Every breaking change in the version MUST have
+    a note.
+  - The in-app change log, if an app has one, is separate user-facing content; it MUST NOT replace `CHANGELOG.md`.
 
 ### 21.6 Deprecation
 
 - **VER-10** Before a major version removes or renames a `config.yaml` key, environment variable, or API route,
   parameter or field, that item MUST be deprecated in at least one earlier minor release:
-  - it keeps working unchanged;
-  - `CHANGELOG.md` lists it under **Deprecated**, with its replacement and the major version that removes it;
-  - API routes and schema properties are marked `deprecated: true`, so they show as deprecated in `/api/openapi.json`;
-  - a renamed config key or environment variable is accepted under both names. If both are set, the new one wins,
-    and the server log warns once at startup (LOG-8) whenever the old name is used.
+  - it MUST keep working unchanged;
+  - `CHANGELOG.md` MUST list it under **Deprecated**, with its replacement and the major version that removes it;
+  - API routes and schema properties MUST be marked `deprecated: true`, so they show as deprecated in
+    `/api/openapi.json`;
+  - a renamed config key or environment variable MUST be accepted under both names. If both are set, the new one
+    MUST win, and the server log MUST warn once at startup (LOG-8) whenever the old name is used.
 
   A security fix MAY skip the deprecation period when keeping the old behaviour would leave users exposed. The
-  upgrade notes say so.
+  upgrade notes MUST say so.
 
 ### 21.7 Tags and releases
 
-- **VER-11** A release is an annotated git tag `vX.Y.Z` (the `package.json` version with a `v` prefix) on a commit
+- **VER-11** A release MUST be an annotated git tag `vX.Y.Z` (the `package.json` version with a `v` prefix) on a commit
   on `main` where `CHANGELOG.md` has the dated heading for that version, plus a GitHub Release named `vX.Y.Z` whose
-  body is that version's CHANGELOG section. Mark release candidates as pre-releases. Tags are never moved or
-  deleted: a bad release is fixed by a new patch release.
-- **VER-12** Agents prepare releases but do not publish them on their own. The **release PR** only changes the
-  version's CHANGELOG heading from `Unreleased` to the release date; its description SHOULD carry the dependency
-  review (STACK-6) and MUST carry the results of the acceptance tests (TEST-6 to TEST-9): a passing CI run of
-  `npm run test:e2e` on the release commit, the ticked TEST-7 list, and what TEST-8 and TEST-9 checked. A release
-  MUST NOT be tagged while any of them fails; fix it in a new PR first. Agents create the tag and the GitHub Release
+  body is that version's CHANGELOG section. Release candidates MUST be marked as pre-releases. Tags MUST NOT be
+  moved or deleted: a bad release is fixed by a new patch release.
+- **VER-12** Agents prepare releases but MUST NOT publish them on their own. The **release PR** MUST only change the
+  version's CHANGELOG heading from `Unreleased` to the release date; its description SHOULD carry the dependency review
+  (STACK-6) and MUST carry the results of the acceptance tests (TEST-6 to TEST-9): a passing CI run of
+  `npm run test:e2e` on the release commit, the ticked TEST-7 list, and what TEST-8 and TEST-9 checked. A release MUST
+  NOT be tagged while any of them fails; fix it in a new PR first. Agents MUST create the tag and the GitHub Release
   only when the maintainer explicitly asks for that release.
-- **VER-13** Installations run released versions. The README's install and upgrade steps check out a release tag,
-  not `main` (DEP-5, DEP-6, DEP-9), and tell operators to read the CHANGELOG upgrade notes and take a backup
+- **VER-13** Installations run released versions. The README's install and upgrade steps MUST check out a release
+  tag, not `main` (DEP-5, DEP-6, DEP-9), and tell operators to read the CHANGELOG upgrade notes and take a backup
   before upgrading. Downgrading in place is not supported, because an app refuses a newer schema (DATA-4). The README
-  documents rolling back as: check out the previous tag, then restore the backup taken before the upgrade.
+  MUST document rolling back as: check out the previous tag, then restore the backup taken before the upgrade.
 
 ## 22. Agent workflow
 
-- **WF-1** Branches: each app documents its branches in `AGENTS.md`. Branches that serve live instances
-  (e.g. `staging`, `prod`) are never pushed to directly; changes arrive by reviewed PR.
-- **WF-2** Commit messages are one short imperative sentence ("Add event action toast notifications"), with
-  a body when the change needs explaining. Cite requirement IDs when a change implements or deviates from
+- **WF-1** Branches: each app MUST document its branches in `AGENTS.md`. Branches that serve live instances
+  (e.g. `staging`, `prod`) MUST NOT be pushed to directly; changes arrive by reviewed PR.
+- **WF-2** Commit messages SHOULD be one short imperative sentence ("Add event action toast notifications"), with
+  a body when the change needs explaining. They MUST cite requirement IDs when a change implements or deviates from
   this spec.
-- **WF-3** One concern per PR. Code, tests, translations, README/AGENTS.md and `config.example.yaml` change
-  together.
-- **WF-4** Never weaken a security rule (§10, §11, AUTH-*) to make something work. If a rule blocks a real
-  need, stop and propose a spec change (a PR to the spec repository, SPEC-4).
-- **WF-5** Before you finish: `npm run check` passes; new strings are translated into all locales; new
-  routes have full schemas and appear in `/api/openapi.json`; new config keys are in the schema,
-  `config.example.yaml` and the README tables; new tables have a migration; the version is bumped as §21 requires
-  and `CHANGELOG.md` has the entries (VER-8, VER-9); the compliance checklist below still holds.
+- **WF-3** Each PR MUST have one concern. Code, tests, translations, README/AGENTS.md and `config.example.yaml` MUST
+  change together.
+- **WF-4** Agents MUST NOT weaken a security rule (§10, §11, AUTH-*) to make something work. If a rule blocks a
+  real need, they MUST stop and propose a spec change (a PR to the spec repository, SPEC-4).
+- **WF-5** Before an agent finishes, all of these MUST hold: `npm run check` passes; new strings are translated into all
+  locales; new routes have full schemas and appear in `/api/openapi.json`; new config keys are in the schema,
+  `config.example.yaml` and the README tables; new tables have a migration; the version is bumped as §21 requires and
+  `CHANGELOG.md` has the entries (VER-8, VER-9); the compliance checklist below still holds.
 
 ## 23. Compliance checklist
 
