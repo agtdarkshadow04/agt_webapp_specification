@@ -101,6 +101,22 @@ for row in re.findall(r'^\| `([a-z-]+)` \| [^|]+ \| ([^|]+) \|$', tag_table.grou
         problems.append(f'the tag table of §0.2 names an undefined rule: {rule_id}')
 if not tag_rules:
     problems.append('no tag table in §0.2')
+# The example app profile of SPEC-6 must be one an app could keep.
+profile = re.search(r'^- \*\*SPEC-6\*\*.*?```json\n(.*?)```', spec, re.M | re.S)
+try:
+    example = json.loads(profile.group(1)) if profile else None
+except ValueError:
+    example = None
+if not isinstance(example, dict) or set(example) != {'app', 'specVersion', 'features'}:
+    problems.append('SPEC-6 has no example profile with exactly app, specVersion and features')
+else:
+    features = example['features']
+    if features != sorted(features) or set(features) - set(tag_rules):
+        problems.append(f'the SPEC-6 example lists unknown or unsorted features: {features}')
+    if len({'sqlite', 'postgres'} & set(features)) != 1:
+        problems.append('the SPEC-6 example must list exactly one of sqlite and postgres')
+    if version and example['specVersion'] != version.group(1):
+        problems.append(f'the SPEC-6 example names spec {example["specVersion"]}, not {version.group(1)}')
 index_rules = []
 for start in starts:
     line = spec.count('\n', 0, start.start()) + 1
