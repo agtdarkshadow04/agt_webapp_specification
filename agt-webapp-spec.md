@@ -6,7 +6,7 @@
 | **Status** | Normative. 6.0.0 is the first production-ready version; earlier versions were development releases, and apps that follow one should move to 6.0.0 (SPEC-3) |
 | **Audience** | AI coding agents that design, build, review or maintain AGT web applications |
 | **Source** | [`agtdarkshadow04/agt_webapp_specification`](https://github.com/agtdarkshadow04/agt_webapp_specification), released as tags `vX.Y.Z` (SPEC-1) |
-| **Reference implementation** | [`agtdarkshadow04/agt_event_calendar`](https://github.com/agtdarkshadow04/agt_event_calendar) (AGT Event Calendar); its deviations are listed in its `AGENTS.md` |
+| **Reference implementation** | [`agtdarkshadow04/agt_event_calendar`](https://github.com/agtdarkshadow04/agt_event_calendar) (AGT Event Calendar); its deviations are listed in its `docs/agt-deviations.json` (DOC-3), or, at a Reference version that predates DOC-3, in the deviations table of its `AGENTS.md` |
 | **Reference version** | AGT Event Calendar [3.1.0](https://github.com/agtdarkshadow04/agt_event_calendar/releases/tag/v3.1.0) (tag `v3.1.0`), which follows spec 7.0.0, member accounts (§9.4) and AGT sign-in (§9.5) included. Rules added since 7.0.0 have no reference implementation yet |
 | **Assets** | [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v9.0.0/assets/README.md) in the source repository: the AGT logo and fonts, with SHA-256, sources and licences (UI-15) |
 | **Owner** | Alliance of Galactic Travellers; maintained by [`agtdarkshadow04`](https://github.com/agtdarkshadow04) |
@@ -20,8 +20,8 @@ change an existing one.
 
 ## 0. How to use this document
 
-- **Keywords.** MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119. A MUST is never optional.
-  Where a SHOULD is not followed, record the reason in the app's `AGENTS.md`.
+- **Keywords.** MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119. A MUST is never optional. Where a
+  SHOULD is not followed, record the reason in the app's deviations file (DOC-3).
 - **Requirement IDs.** Rules carry IDs such as `API-3`. Cite them in commit messages, PR descriptions and
   reviews ("Implements CFG-4"), and when you record a deviation.
 - **Placeholders.** Every app has a slug in three forms, plus a display name (see [§2](#2-naming)):
@@ -33,14 +33,15 @@ change an existing one.
   | `<APP>` | UPPER_SNAKE_CASE | `EVENT_CALENDAR` |
   | `<App Name>` | Display name | `AGT Event Calendar` |
 
-- **Precedence.** This spec is the baseline. An app's `AGENTS.md` MAY tighten a rule but MUST NOT loosen one
-  unless it lists the rule under **Deviations from the AGT web app spec**, giving the rule ID and the reason.
-  A deviation that is not documented is a bug.
-- **When the spec is silent,** do what the reference implementation does at the **Reference version** in the
-  header (not its latest commit, which may already follow a newer spec), except where its `AGENTS.md` lists a
-  deviation for that topic: then follow the spec, not the reference. The calendar's app-specific features
-  (Migrate from Amplify, legacy 4-hex event IDs, bookmarks, national holidays and the change-log content type,
-  the anthem audio, the portal glyph tool link) are examples, not templates.
+- **Precedence.** This spec is the baseline. An app's `AGENTS.md` MAY tighten a rule but MUST NOT loosen one unless the
+  app's `docs/agt-deviations.json` lists the rule, giving the rule ID and the reason (DOC-3). A deviation that is not
+  documented is a bug.
+- **When the spec is silent,** do what the reference implementation does at the **Reference version** in the header (not
+  its latest commit, which may already follow a newer spec), except where its deviations file (DOC-3), or at a Reference
+  version that predates DOC-3 the deviations table of its `AGENTS.md`, lists a deviation for that topic: then follow the
+  spec, not the reference. The calendar's app-specific features (Migrate from Amplify, legacy 4-hex event IDs,
+  bookmarks, national holidays and the change-log content type, the anthem audio, the portal glyph tool link) are
+  examples, not templates.
 
 ### 0.1 Where the spec lives
 
@@ -53,15 +54,17 @@ change an existing one.
 - **SPEC-2** Every app MUST keep a **pinned copy** of the spec version it follows at `docs/agt-webapp-spec.md`,
   byte-identical to `agt-webapp-spec.md` at that release tag. An app MAY pin a release candidate (SPEC-1) only while it
   builds towards that version, and MUST pin the released tag before its own next release. The app's `AGENTS.md` MUST
-  name the version and the tag (DOC-2). The copy MUST NOT be edited: the app's differences go in its deviations table,
-  and changes to the rules go to the spec repository as a PR. Agents read the pinned copy, not the spec repository's
-  `main`, so they follow the rules the app has actually adopted.
+  name the version and the tag (DOC-2). The copy MUST NOT be edited: the app's differences go in its deviations file
+  (DOC-3), and changes to the rules go to the spec repository as a PR. Agents read the pinned copy, not the spec
+  repository's `main`, so they follow the rules the app has actually adopted.
 - **SPEC-3** Moving an app to a newer spec version MUST be a PR of its own in the app's repository. It MUST replace the
   copy and `docs/agt-webapp-rules.json` with the files from the new tag, update the version and tag in `AGENTS.md`, and
   update `docs/agt-app-profile.json` (SPEC-6): `specVersion`, and `features` checked against the new version's §0.2
   table, which can add a tag for a feature the app already has. It MUST then either implement the new rules or list each
-  unimplemented one as a deviation marked "to fix". An app MAY lag behind the newest spec, but its `AGENTS.md` MUST
-  always state which version it follows.
+  unimplemented one in `docs/agt-deviations.json` with the status `to-fix` (DOC-3), and update that file's
+  `specVersion`, checking every listed rule ID against the new rule index, and every listed section by its title,
+  updating the number of a section that moved. An app MAY lag behind the newest spec within SPEC-7's window, but its
+  `AGENTS.md` MUST always state which version it follows.
 - **SPEC-4** **Changing this spec.** A change MUST be a PR in the spec repository that changes only the spec and the
   files that go with it: `rules.json` (SPEC-5), `README.md`, `CHANGELOG.md`, `AGENTS.md`, `assets/`, `scripts/` and
   `.github/`. The PR MUST bump the spec version (separate from the apps' versions, which follow
@@ -72,7 +75,13 @@ change an existing one.
   an ID, and a removed rule MUST keep its ID, followed by `*Removed in X.Y.Z: <reason>.*` in place of its text, instead
   of being deleted. New design tokens, locales and registry entries MUST be added here first, then in apps. As with apps
   (VER-12), agents MUST create release tags only when the maintainer asks.
-
+- **SPEC-7** **Upgrade window.** Within 90 days of each major release (its tag `vX.0.0`, not a release candidate), every
+  app MUST open its upgrade PR (SPEC-3) to that version or a later one. When a major release puts an app more than one
+  major behind the newest released version, the app MUST merge an upgrade that brings it within one major within 90 days
+  of that release, and MUST NOT follow a version more than one major behind after that day. A later major release does
+  not move that deadline: an app that is already overdue stays overdue. Minor and patch releases have no deadline: an
+  app MAY take them with its next upgrade. The upgrade PR MAY list new rules as `to-fix` deviations (SPEC-3, DOC-3); the
+  window is about following the new version, not about meeting every rule at once.
 
 ### 0.2 Optional features and the rule index
 
@@ -257,7 +266,9 @@ agt_<app_snake>/
 ├── docs/
 │   ├── agt-webapp-spec.md    # pinned copy of the spec version the app follows (SPEC-2); never edited
 │   ├── agt-webapp-rules.json # its rule index, from the same tag (SPEC-5); never edited
-│   └── agt-app-profile.json  # the app's slug, spec version and optional features (SPEC-6)
+│   ├── agt-app-profile.json  # the app's slug, spec version and optional features (SPEC-6)
+│   ├── agt-deviations.json   # the rules the app does not meet (DOC-3)
+│   └── FILES.md              # the file map: every source folder and file with its purpose (DOC-2)
 ├── Dockerfile
 ├── docker-compose.yml
 ├── .env.example              # secrets/bootstrap only, documented
@@ -3613,13 +3624,71 @@ Backups under concurrent writes and failures during a restore are covered by ser
 
 ### 20.2 AGENTS.md (for agents)
 
-- **DOC-2** `AGENTS.md` MUST be the agent entry point, and `CLAUDE.md` MUST contain only `@AGENTS.md`. It MUST contain,
-  in order: a two-paragraph overview (stack, database engine and why, deployment), a link to the pinned spec copy
-  `docs/agt-webapp-spec.md` with the spec version and source tag it follows (SPEC-2), and links to
-  `docs/agt-webapp-rules.json` and `docs/agt-app-profile.json` saying to use them to find the rules that apply (SPEC-5,
-  SPEC-6), **Branches**, **Commands** (including how to run a single test file), **Where things live** (path → purpose
-  table), **Conventions and gotchas**, and **Deviations from the AGT web app spec** (rule ID, what differs, why; "None"
-  if empty). It SHOULD be short, and MUST be kept current: update it in the same PR as the code it describes.
+- **DOC-2** **AGENTS.md.** `AGENTS.md` MUST be the agent entry point, and `CLAUDE.md` MUST contain only
+  `@AGENTS.md`. It MUST have exactly this shape, in this order, with these headings:
+
+  | Part | Content |
+  | --- | --- |
+  | `# Agent guide — <App Name>` | At most two paragraphs: what the app is, its stack, its database engine and why (DATA-2), how it is deployed |
+  | `## Spec` | The pinned copy `docs/agt-webapp-spec.md` with the version and tag it follows (SPEC-2), and links to `docs/agt-webapp-rules.json`, `docs/agt-app-profile.json` and `docs/agt-deviations.json`, saying to use them to find the rules that apply and the ones the app does not meet (SPEC-5, SPEC-6, DOC-3) |
+  | `## Branches` | The default branch, and any branch that MUST NOT be pushed to and why |
+  | `## Commands` | The `package.json` scripts (TEST-1) and how to run a single test file |
+  | `## Where things live` | The top-level folders and the few entry files an agent starts from, one line each, then a link to `docs/FILES.md` |
+  | `## Conventions and gotchas` | The app's own rules that the spec does not already state, one bullet each, naming the file or symbol they concern |
+  | `## Deviations from the AGT web app spec` | One line linking `docs/agt-deviations.json` (DOC-3), never a list of its own |
+
+  - **Size budget.** `AGENTS.md` MUST be at most 12,288 bytes (12 KB), so an agent can always read it whole. It MUST
+    NOT repeat the spec: a convention that only restates a rule names the rule ID instead. The app's tests (TEST-1)
+    MUST check the size and the headings.
+  - **File map.** `docs/FILES.md` MUST map every source folder and every file an agent may need to change to its
+    purpose (path → purpose table), and MAY be as long as it needs. Agents read it when they look for a file, not
+    on every task.
+  - **Kept current.** Both files MUST be updated in the same PR as the code they describe.
+- **DOC-3** **Deviations file.** Every app MUST keep `docs/agt-deviations.json`, the only list of the rules it does
+  not meet, or meets differently, in the spec version it pins: every MUST it breaks and every SHOULD it does not
+  follow. It MUST be a JSON object with exactly the keys `specVersion` (the version of its pinned copy, SPEC-2) and
+  `deviations`, an array (`[]` if there are none) of objects with these keys:
+
+  | Key | Value |
+  | --- | --- |
+  | `rules` | A non-empty array of the rules it breaks: rule IDs listed in `docs/agt-webapp-rules.json`, only those the app does not meet, never every rule of a section. For binding text without an ID (a principle, a section's introduction), its section as `"§N"` or `"§N.M"`, listed in the index's `sections` |
+  | `status` | `permanent` (kept on purpose, agreed with the maintainer) or `to-fix` |
+  | `fixIn` | With `to-fix` only, and then required: the one app version (§21) whose release removes it, e.g. `"4.0.0"`. A deviation removed over several releases is one entry per release, each with its own `differs` |
+  | `issue` | Optional: the app repository's issue that agreed or tracks it, e.g. `"#66"` |
+  | `differs` | What the app does instead, in plain text |
+  | `reason` | Why |
+  | `limits` | Optional: the limits the app keeps to and the tests that check them |
+
+  - **Kept current.** The PR that adds, narrows or removes a deviation MUST update the file in the same PR, and the PR
+    that removes the last part of one MUST delete its entry. A deviation that is not in the file is a bug (§0).
+  - **Checked.** The app's tests (TEST-1) MUST check the file: the exact keys and types above, `fixIn` exactly when the
+    status is `to-fix`, `specVersion` equal to the profile's (SPEC-6), and every rule ID and section present in
+    `docs/agt-webapp-rules.json`.
+  - **Read.** Before changing code a rule covers, an agent MUST look up in the file the rule's ID, its section (as
+    `docs/agt-webapp-rules.json` gives it) and every section that contains it, and read each matching entry whole,
+    `limits` included. For UI-5, in §15.2:
+
+    ```bash
+    jq '.deviations[] | select(.rules | any(IN("UI-5", "§15.2", "§15")))' docs/agt-deviations.json
+    ```
+
+  For example:
+
+  ```json
+  {
+    "specVersion": "9.0.0",
+    "deviations": [
+      {
+        "rules": ["API-2", "API-8"],
+        "status": "to-fix",
+        "fixIn": "4.0.0",
+        "issue": "#66",
+        "differs": "The deprecated 2.x member routes /api/admin/users still answer beside /api/admin/members.",
+        "reason": "VER-10 removes them only in the next major, after a minor release listed them as deprecated."
+      }
+    ]
+  }
+  ```
 
 ## 21. Versioning and releases
 
@@ -3760,7 +3829,8 @@ higher level.
 
 ## 23. Compliance checklist
 
-Use this list to review a new app or a large change. Every item must be true or listed as a deviation.
+Use this list to review a new app or a large change. Every item must be true or listed in the app's deviations file
+(DOC-3).
 
 - [ ] Slug registered; names follow NAME-2; unique default port.
 - [ ] Stack and layout match §3–§4; lockfile committed; `npm run check` passes.
@@ -3807,7 +3877,8 @@ Use this list to review a new app or a large change. Every item must be true or 
 - [ ] All 10 locales complete for public and admin strings; no hard-coded UI text.
 - [ ] Preferences export and import in the Settings dialog, in the PRF-2 file format, applied in the browser (§17.1).
 - [ ] Docker Compose and systemd installs documented and working; healthcheck; non-root; hardened.
-- [ ] README sections per DOC-1; AGENTS.md per DOC-2 with deviations.
+- [ ] README sections per DOC-1; AGENTS.md in DOC-2's shape, at most 12 KB, with `docs/FILES.md`; every deviation in
+      `docs/agt-deviations.json`, checked by a test (DOC-3).
 - [ ] `docs/agt-webapp-spec.md` and `docs/agt-webapp-rules.json` are unmodified copies from a tagged spec release,
       and `AGENTS.md` names its version and tag (SPEC-2, SPEC-5); `docs/agt-app-profile.json` names that version and
       every optional feature the app has (SPEC-6).

@@ -49,6 +49,6 @@ python3 scripts/check_spec.py --write   # regenerate rules.json (SPEC-5) after c
 - **Dependency support review** (STACK-5, STACK-6): when a Node.js line changes LTS status (each April and
   October) and at least every six months, check the STACK-1 versions against their maintainers' support policies.
   Raising a required version is a major spec change; open an issue for it.
-- **The reference implementation** is `agtdarkshadow04/agt_event_calendar`. Rules should match what it does, or
-  its `AGENTS.md` should list the gap. New rules usually mean a follow-up issue there.
+- **The reference implementation** is `agtdarkshadow04/agt_event_calendar`. Rules should match what it does, or its
+  `docs/agt-deviations.json` should list the gap (DOC-3). New rules usually mean a follow-up issue there.
 - Commit messages: short imperative sentence.

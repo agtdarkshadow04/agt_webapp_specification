@@ -33,6 +33,15 @@ Standardizes the **footer** (UI-18, #118): every public UI ends with the same co
 tab at the bottom of the window that opens on the ten standard AGT links, then the app's own links and the copyright
 line. Its styles are in the base stylesheet. A new MUST for every app.
 
+Sets an **upgrade window** (SPEC-7, #121): within 90 days of each major release every app opens its upgrade PR, and an
+app that a major release leaves more than one major behind merges its upgrade within those 90 days.
+
+Makes **deviations data** (DOC-3, #123): every app lists the rules it does not meet in `docs/agt-deviations.json`,
+checked by a test, in place of the prose table in `AGENTS.md`.
+
+Gives **`AGENTS.md` a fixed shape and a 12 KB budget** (DOC-2, #125), with the full file map in `docs/FILES.md`, so
+an agent can always read the entry point whole.
+
 **Converges the server's shape** (SRV-3, SRV-4, SRV-12, #127): every app declares its routes in one table, with the
 same `AppContext`, repository folder, `apiRequest()` and `useI18n()`, so an agent who knows one AGT app knows them all.
 
@@ -40,6 +49,16 @@ It also fixes what the spec audit found (#110) and makes every rule state its st
 SHOULD or MAY.
 
 ### Added
+
+- **SPEC-7 Upgrade window:** within 90 days of each major release every app opens its upgrade PR (SPEC-3) to that
+  version or a later one; an app that a major release leaves more than one major behind merges an upgrade that brings it
+  within one major within 90 days of that release, and a later major release does not move that deadline. Minor and
+  patch releases have no deadline (#121).
+
+- **DOC-3 Deviations file:** `docs/agt-deviations.json` is an app's only list of deviations: `specVersion` and
+  `deviations`, each with `rules`, `status` (`permanent` or `to-fix`), `fixIn` (with `to-fix` only, and then
+  required), an optional `issue`, `differs`, `reason` and optional `limits`. The PR that changes a deviation updates
+  it, a test checks it, and an agent looks a rule up in it before changing its code (#123).
 
 - **SRV-12 Route table:** every `/api/` route is one entry of `apiRoutes` in `server/routes.ts`, which joins the core
   routes and each area's table (`server/<area>Routes.ts`). An entry has `method`, `url`, `auth`, `csrf`,
@@ -148,6 +167,16 @@ SHOULD or MAY.
   default port 8085, SQLite.
 
 ### Changed
+
+- **DOC-2 AGENTS.md:** exactly these parts, in order: `# Agent guide — <App Name>` (two paragraphs), `## Spec`,
+  `## Branches`, `## Commands`, `## Where things live` (top-level folders and entry files, then a link to
+  `docs/FILES.md`), `## Conventions and gotchas` (only what the spec does not state) and
+  `## Deviations from the AGT web app spec` (one link, DOC-3). At most 12,288 bytes, checked by a test; the new
+  `docs/FILES.md` maps every source folder and file to its purpose (REPO-1, §23) (#125).
+
+- **DOC-2, SPEC-2, SPEC-3, §0, §23:** the Deviations section of `AGENTS.md` is one link to the deviations file
+  (DOC-3); unmet SHOULDs and the reference implementation's gaps go there too, and the upgrade PR lists unimplemented
+  rules as `to-fix` entries and updates the file's `specVersion`.
 
 - **SRV-3 AppContext:** exactly `config`, `configFile`, `db`, `logs`, `operations`, `setupPassword`, `version` and
   `secrets` (the app's other secrets, `AGT_<APP>_IAM_API_KEY` as `secrets.iamApiKey`), all `readonly`, plus the app's
@@ -271,6 +300,40 @@ From the 9.0.0 audit (#110):
 - **UI-3:** the fallback font stack MUST render Thai, Chinese, Hindi and Japanese; it said "must".
 
 ### Upgrade notes
+
+Upgrade window (SPEC-7): every app opens its upgrade PR to 9.0.0 within 90 days of 9.0.0's release. Today AGT Event
+Calendar and AGT Galactic Trivia follow 7.0.0, HTF Operations Log 7.0.1 and AGT Knowledge Base 7.1.0, two majors behind
+9.0.0: these four MUST also **merge** their upgrade (to 8.x or later) within those 90 days. AGT Dispatch and AGT
+Screenshot Scanner follow 8.1.0 and only open theirs.
+
+AGENTS.md shape (DOC-2), every app:
+
+1. Move the **Where things live** table to `docs/FILES.md`, and keep only the top-level folders and entry files in
+   `AGENTS.md`, with a link to it.
+2. Add the `## Spec` part: move the spec version, the pinned copy and the links to the rule index, the profile and
+   the deviations file out of the overview.
+3. Cut the overview to two paragraphs, and every convention that restates a spec rule to its rule ID.
+4. Use exactly DOC-2's headings, in its order: rename any that differ (for example `## Branches (read first)` to
+   `## Branches`), and move the content of any other section into the part it belongs to.
+5. Add a test that `AGENTS.md` has DOC-2's headings in order and is at most 12,288 bytes.
+
+Today's files are 18 KB (AGT Event Calendar), 27 KB (AGT Screenshot Scanner), 33 KB (HTF Operations Log), 37 KB (AGT
+Knowledge Base), 43 KB (AGT Galactic Trivia) and 47 KB (AGT Dispatch); their file maps alone are most of it.
+
+Deviations file (DOC-3), every app:
+
+1. Move each row of the **Deviations from the AGT web app spec** table in `AGENTS.md` to `docs/agt-deviations.json`:
+   the rule IDs into `rules`; "to fix" rows as `to-fix` with the release that removes them in `fixIn`, the others as
+   `permanent`; the "What differs" column into `differs` and the "Why" column into `reason`, with any limits and
+   tests in `limits`. List only the rules the row breaks, never every rule of a section it names; for text without
+   an ID (a principle, a section's introduction) use the section, as `"§1"`, and drop references to §23, which only
+   restates rules. A row that 9.0.0 covers goes (the HTF Operations Log's Discord row: §10.9). A row fixed over
+   several releases (the AGT Knowledge Base's MEM-6 row, "To fix (3.1.0 and 4.0.0)") becomes one entry per release,
+   each with its own `differs` and `fixIn`.
+2. Replace the table with one line linking the file, and add any unmet SHOULD that `AGENTS.md` mentions elsewhere.
+3. Add a test that checks the file (DOC-3: keys and types, `fixIn`, `specVersion`, rule IDs and sections).
+
+The AGT Screenshot Scanner has no deviations: its file is `{ "specVersion": "9.0.0", "deviations": [] }`.
 
 Server shape (SRV-3, SRV-4, SRV-12, FE-2, I18N-2), every app:
 

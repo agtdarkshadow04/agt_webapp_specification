@@ -33,12 +33,14 @@ Each app keeps a pinned copy of the spec version it follows (SPEC-2):
    introduction of every section whose rules it reads and of the section that contains it (§18 for §18.1), because
    those can bind too.
 
-   The rule index and the profile (step 5) exist from `v9.0.0`: for an earlier tag, skip the second download and
-   step 5.
+   The rule index, the profile (step 5) and the deviations file (step 6) exist from `v9.0.0`: for an earlier tag,
+   skip the second download and step 5, and list deviations in the table of `AGENTS.md` that the pinned DOC-2
+   describes instead of step 6.
 
 3. In the app's `AGENTS.md`, link to the copy and name the version and tag, for example "follows the AGT Web
-   Application Specification v4.0.0 (`agt_webapp_specification@v4.0.0`)", and, from `v9.0.0`, link the rule index
-   and the profile and say to use them to find the rules that apply (DOC-2).
+   Application Specification v4.0.0 (`agt_webapp_specification@v4.0.0`)". From `v9.0.0`, it has DOC-2's fixed shape
+   and 12 KB budget: a `## Spec` part that links the rule index, the profile and the deviations file, and a short
+   **Where things live** that links the full file map in `docs/FILES.md`.
 4. Copy the logo and fonts from `assets/` at the same tag into `public/`, unmodified, with the licence files
    (UI-15), `assets/css/agt-base.css` to `src/agt-base.css`, imported first by `src/styles.css` (UI-16), and
    `assets/js/theme.js` to `public/theme.js`, loaded first in `index.html`, `admin.html` and `embed.html` (UI-2).
@@ -46,12 +48,14 @@ Each app keeps a pinned copy of the spec version it follows (SPEC-2):
 5. Write `docs/agt-app-profile.json` (SPEC-6): the app's slug, the spec version, and the tags of §0.2 for the
    optional features it has, with its database engine. SPEC-6 shows the format and a `jq` command that lists the
    rules that apply.
-6. List every rule the app doesn't meet in the deviations table of its `AGENTS.md`, never by editing the copy.
+6. From `v9.0.0`, list every rule the app doesn't meet in `docs/agt-deviations.json` (DOC-3), never by editing the
+   copy, and check the file in a test.
 
 To move an app to a newer spec version, follow SPEC-3: one PR that replaces the copy and the rule index, updates
 `AGENTS.md`, updates the profile's `specVersion` and checks its `features` against the new §0.2 table, and implements
-the new rules or lists them as deviations "to fix". `CHANGELOG.md` lists what changed in each version, with upgrade
-notes for major versions.
+the new rules or lists them as `to-fix` entries in `docs/agt-deviations.json`. Open that PR within 90 days of each major
+release, and merge it within those 90 days when the release leaves the app more than one major behind (SPEC-7).
+`CHANGELOG.md` lists what changed in each version, with upgrade notes for major versions.
 
 ## Changing the spec
 
