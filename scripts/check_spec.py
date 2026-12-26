@@ -5,7 +5,8 @@ its ID, marked *Removed*); every rule states its strength with MUST, SHOULD or M
 "should" outside code and quotes; every error code named with its status (`409 conflict`) is in the API-6 status
 table, and every config.yaml key of a known group (`session.ttlHours`) is in CFG-5 or CFG-6; the version in the
 header matches the newest CHANGELOG.md release; and every file in assets/ matches the SHA-256 listed in
-assets/README.md (and every listed file exists). Exits 1 on any problem.
+assets/README.md (and every listed file exists); and every major version's upgrade notes from 9.0.0 on have
+the SPEC-8 checklist shape. Exits 1 on any problem.
 
 Usage: python3 scripts/check_spec.py
 """
@@ -255,6 +256,63 @@ if ui1 and base_css.is_file():
     block = '\n'.join(line[2:] if line.startswith('  ') else line for line in ui1.group(1).splitlines())
     if block.strip() not in base_css.read_text(encoding='utf-8'):
         problems.append('assets/css/agt-base.css does not contain the UI-1 :root block verbatim')
+
+# SPEC-8: from 9.0.0 on, a major version's upgrade notes are #### groups, each a `- [ ]` checklist, then optionally
+# `Per app:` and `- **App:**` bullets that each hold a `  - [ ]` checklist; no numbered lists, no steps elsewhere.
+LIST_ITEM = re.compile(r'^(\s*)([-*+]|\d+[.)])\s')
+for m in re.finditer(r'^## \[(\d+)\.0\.0\][^\n]*\n(.*?)(?=^## \[|\Z)', changelog, re.M | re.S):
+    if int(m.group(1)) < 9:
+        continue
+    notes = re.search(r'^### Upgrade notes\n(.*?)(?=^### |\Z)', m.group(2), re.M | re.S)
+    where = f'CHANGELOG.md {m.group(1)}.0.0 upgrade notes'
+    if not notes:
+        problems.append(f'{where}: missing (SPEC-8)')
+        continue
+    groups = re.split(r'^#### ', notes.group(1), flags=re.M)
+    if len(groups) < 2:
+        problems.append(f'{where}: no #### groups (SPEC-8)')
+    if any(LIST_ITEM.match(line) for line in groups[0].splitlines()):
+        problems.append(f'{where}: a list before the first #### group (SPEC-8)')
+    for group in groups[1:]:
+        title, *lines = group.splitlines()
+        def bad(what, line='', title=title):
+            found = f': {line.strip()[:60]}' if line else ''
+            problems.append(f'{where}: {what} in "{title}"{found} (SPEC-8)')
+        if not re.search(r'\([^)]*\b[A-Z][A-Z0-9]*-\d+\b[^)]*\): \S', title):
+            bad('a title without rule IDs and apps')
+        per_app = False   # after the `Per app:` line
+        app = None        # the per-app bullet being read, and whether it has a checkbox
+        for line in lines:
+            item = LIST_ITEM.match(line)
+            if line == 'Per app:':
+                per_app = True
+                continue
+            if not item:
+                continue
+            indent, marker = len(item.group(1)), item.group(2)
+            if marker not in ('-',):
+                bad('a list item that is not `- `', line)
+            elif indent == 0 and line.startswith('- **'):
+                if not per_app:
+                    bad('a per-app bullet before `Per app:`', line)
+                if app and not app[1]:
+                    bad('a per-app bullet without a checklist', app[0])
+                app = [line, False]
+            elif indent == 0:
+                if not line.startswith('- [ ] '):
+                    bad('a step without a checkbox', line)
+                elif per_app:
+                    bad('a general step after `Per app:`', line)
+                app = None
+            elif indent == 2 and app:
+                if line.startswith('  - [ ] '):
+                    app[1] = True
+                else:
+                    bad('a per-app step without a checkbox', line)
+        if app and not app[1]:
+            bad('a per-app bullet without a checklist', app[0])
+        if not any(line.startswith('- [ ] ') for line in lines):
+            bad('no checklist')
 
 for problem in problems:
     print(problem)

@@ -42,7 +42,8 @@ python3 scripts/check_spec.py --write   # regenerate rules.json (SPEC-5) after c
 - **Optional features** (§0.2): a rule that only some apps need goes in its feature's section, or its ID goes in
   the tag table; a new optional feature gets a tag there, so `rules.json` tags its rules and apps can name it in
   their `docs/agt-app-profile.json` (SPEC-6). A version bump also updates the SPEC-6 example's `specVersion`.
-- **Upgrade notes** go in every major version's CHANGELOG section: what an app must change to comply.
+- **Upgrade notes** go in every major version's CHANGELOG section as SPEC-8's checklists: one `####` group per
+  change, `- [ ]` steps that name the files and symbols to look for, then `Per app:`. The check enforces the shape.
 - **Readers are agents:** say exactly what to do, with names, paths, values and rule IDs. Every rule states its
   strength with MUST/SHOULD/MAY (RFC 2119), in every sentence that binds; never a lowercase "must" or "should" in
   rule text (the check flags both). Prefer tables and short rules to prose.
