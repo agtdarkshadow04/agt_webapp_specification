@@ -38,8 +38,9 @@ Each app keeps a pinned copy of the spec version it follows (SPEC-2):
    describes instead of step 6.
 
 3. In the app's `AGENTS.md`, link to the copy and name the version and tag, for example "follows the AGT Web
-   Application Specification v4.0.0 (`agt_webapp_specification@v4.0.0`)", and, from `v9.0.0`, link the rule index
-   and the profile and say to use them to find the rules that apply (DOC-2).
+   Application Specification v4.0.0 (`agt_webapp_specification@v4.0.0`)". From `v9.0.0`, it has DOC-2's fixed shape
+   and 12 KB budget: a `## Spec` part that links the rule index, the profile and the deviations file, and a short
+   **Where things live** that links the full file map in `docs/FILES.md`.
 4. Copy the logo and fonts from `assets/` at the same tag into `public/`, unmodified, with the licence files
    (UI-15), `assets/css/agt-base.css` to `src/agt-base.css`, imported first by `src/styles.css` (UI-16), and
    `assets/js/theme.js` to `public/theme.js`, loaded first in `index.html`, `admin.html` and `embed.html` (UI-2).

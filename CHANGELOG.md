@@ -39,6 +39,9 @@ app that a major release leaves more than one major behind merges its upgrade wi
 Makes **deviations data** (DOC-3, #123): every app lists the rules it does not meet in `docs/agt-deviations.json`,
 checked by a test, in place of the prose table in `AGENTS.md`.
 
+Gives **`AGENTS.md` a fixed shape and a 12 KB budget** (DOC-2, #125), with the full file map in `docs/FILES.md`, so
+an agent can always read the entry point whole.
+
 It also fixes what the spec audit found (#110) and makes every rule state its strength with MUST, MUST NOT,
 SHOULD or MAY.
 
@@ -154,6 +157,12 @@ SHOULD or MAY.
   default port 8085, SQLite.
 
 ### Changed
+
+- **DOC-2 AGENTS.md:** exactly these parts, in order: `# Agent guide — <App Name>` (two paragraphs), `## Spec`,
+  `## Branches`, `## Commands`, `## Where things live` (top-level folders and entry files, then a link to
+  `docs/FILES.md`), `## Conventions and gotchas` (only what the spec does not state) and
+  `## Deviations from the AGT web app spec` (one link, DOC-3). At most 12,288 bytes, checked by a test; the new
+  `docs/FILES.md` maps every source folder and file to its purpose (REPO-1, §23) (#125).
 
 - **DOC-2, SPEC-2, SPEC-3, §0, §23:** the Deviations section of `AGENTS.md` is one link to the deviations file
   (DOC-3); unmet SHOULDs and the reference implementation's gaps go there too, and the upgrade PR lists unimplemented
@@ -274,6 +283,20 @@ Upgrade window (SPEC-7): every app opens its upgrade PR to 9.0.0 within 90 days 
 Calendar and AGT Galactic Trivia follow 7.0.0, HTF Operations Log 7.0.1 and AGT Knowledge Base 7.1.0, two majors behind
 9.0.0: these four MUST also **merge** their upgrade (to 8.x or later) within those 90 days. AGT Dispatch and AGT
 Screenshot Scanner follow 8.1.0 and only open theirs.
+
+AGENTS.md shape (DOC-2), every app:
+
+1. Move the **Where things live** table to `docs/FILES.md`, and keep only the top-level folders and entry files in
+   `AGENTS.md`, with a link to it.
+2. Add the `## Spec` part: move the spec version, the pinned copy and the links to the rule index, the profile and
+   the deviations file out of the overview.
+3. Cut the overview to two paragraphs, and every convention that restates a spec rule to its rule ID.
+4. Use exactly DOC-2's headings, in its order: rename any that differ (for example `## Branches (read first)` to
+   `## Branches`), and move the content of any other section into the part it belongs to.
+5. Add a test that `AGENTS.md` has DOC-2's headings in order and is at most 12,288 bytes.
+
+Today's files are 18 KB (AGT Event Calendar), 27 KB (AGT Screenshot Scanner), 33 KB (HTF Operations Log), 37 KB (AGT
+Knowledge Base), 43 KB (AGT Galactic Trivia) and 47 KB (AGT Dispatch); their file maps alone are most of it.
 
 Deviations file (DOC-3), every app:
 
