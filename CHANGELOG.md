@@ -42,6 +42,9 @@ checked by a test, in place of the prose table in `AGENTS.md`.
 Gives **`AGENTS.md` a fixed shape and a 12 KB budget** (DOC-2, #125), with the full file map in `docs/FILES.md`, so
 an agent can always read the entry point whole.
 
+**Converges the server's shape** (SRV-3, SRV-4, SRV-12, #127): every app declares its routes in one table, with the
+same `AppContext`, repository folder, `apiRequest()` and `useI18n()`, so an agent who knows one AGT app knows them all.
+
 It also fixes what the spec audit found (#110) and makes every rule state its strength with MUST, MUST NOT,
 SHOULD or MAY.
 
@@ -56,6 +59,13 @@ SHOULD or MAY.
   `deviations`, each with `rules`, `status` (`permanent` or `to-fix`), `fixIn` (with `to-fix` only, and then
   required), an optional `issue`, `differs`, `reason` and optional `limits`. The PR that changes a deviation updates
   it, a test checks it, and an agent looks a rule up in it before changing its code (#123).
+
+- **SRV-12 Route table:** every `/api/` route is one entry of `apiRoutes` in `server/routes.ts`, which joins the core
+  routes and each area's table (`server/<area>Routes.ts`). An entry has `method`, `url`, `auth`, `csrf`,
+  `writesData`, `audit`, `rateLimit`, `operationId`, `tag`, `summary`, `schema`, `multipart`, `prepare` and
+  `handler`; `buildApp()` registers every entry and derives security, the error response, rate limits,
+  authentication, CSRF, the data-write barrier and the audit from it. Non-API paths (`/uploads/:name`, `/embed`) are
+  entries of `pageRoutes`, and a test checks that nothing else is registered (#127).
 
 - **UI-17 Header buttons:**
   - **Order:** an app's own header buttons come first. The standard buttons always come last, in this order: Account
@@ -167,6 +177,18 @@ SHOULD or MAY.
 - **DOC-2, SPEC-2, SPEC-3, §0, §23:** the Deviations section of `AGENTS.md` is one link to the deviations file
   (DOC-3); unmet SHOULDs and the reference implementation's gaps go there too, and the upgrade PR lists unimplemented
   rules as `to-fix` entries and updates the file's `specVersion`.
+
+- **SRV-3 AppContext:** exactly `config`, `configFile`, `db`, `logs`, `operations`, `setupPassword`, `version` and
+  `secrets` (the app's other secrets, `AGT_<APP>_IAM_API_KEY` as `secrets.iamApiKey`), all `readonly`, plus the app's
+  own services (#127).
+- **SRV-4 Repository:** all SQL in `server/repository/*.ts`, one module per area, from the start; no single
+  `repository.ts` (#127).
+- **BAK-8, LOG-11, TEST-4:** `writesData` and `audit` are route table fields (SRV-12), not `config: { … }` route
+  options (#127).
+- **FE-2:** `apiRequest(path, { method, json, formData, signal })` and `apiFetch()` for downloads; `ApiError` has
+  `status`, `error`, `message`, `fields` and `params` (#127).
+- **I18N-2:** components read strings through `useI18n()` (`src/components/I18n.tsx`), admin components through
+  `useAdminI18n()` (`src/admin/context.ts`) (#127).
 
 - **UI-7:** the header's right side is UI-17's header buttons, which replace the "row of round icon buttons", and
   the brand lockup links to the app's home view.
@@ -312,6 +334,31 @@ Deviations file (DOC-3), every app:
 3. Add a test that checks the file (DOC-3: keys and types, `fixIn`, `specVersion`, rule IDs and sections).
 
 The AGT Screenshot Scanner has no deviations: its file is `{ "specVersion": "9.0.0", "deviations": [] }`.
+
+Server shape (SRV-3, SRV-4, SRV-12, FE-2, I18N-2), every app:
+
+1. Build `apiRoutes` in `server/routes.ts`: move each route registered with `app.get()`, `app.post()` … into its
+   area's `<area>Routes` table, with `writesData` and `audit` as fields instead of `config: { … }`, put the image route
+   and other non-API paths in `pageRoutes`, register both tables in `buildApp()`, and add SRV-12's `onRoute` test.
+   Search for `config: { writesData` and `app.route(`.
+2. Rename `AppContext`'s fields to SRV-3's (`operation` → `operations`) and move the secrets into `secrets`
+   (`iamApiKey`, Discord webhook URLs).
+3. Split `server/repository.ts` into `server/repository/<area>.ts`, and move the log store's SQL into
+   `server/repository/logs.ts`.
+4. Give `apiRequest()` FE-2's options (`json`, `formData`) and `ApiError` its named fields, and add `apiFetch()`.
+5. Read strings through `useI18n()` and `useAdminI18n()` instead of `getTranslations()` in components.
+
+No API, configuration or UI change: a patch release for an app (VER-5).
+
+Per app:
+
+- **AGT Event Calendar, AGT Dispatch, AGT Screenshot Scanner, HTF Operations Log:** steps 1–5. Their routes are
+  registered in `app.ts`, `adminRoutes.ts`, `logRoutes.ts`, `memberRoutes.ts` and the other `*Routes.ts` files.
+- **AGT Galactic Trivia:** already has the table and `server/repository/`. Replace `auth: 'csrf'` with `auth: 'none'`
+  and `csrf: true`, rename `iamApiKey` into `secrets`, and check `apiRequest()`'s options (`body` → `json`).
+- **AGT Knowledge Base:** its table in `server/routes.ts` has no handlers: move each `switch` case of
+  `memberRoutes.ts`, `adminRoutes.ts` and `createRequestHandler()` in `app.ts` into its entry's `handler`, and fold
+  `server/repository.ts` (the interfaces) into `server/repository/`. Its repository stays `async` (SRV-4).
 
 Every app:
 
