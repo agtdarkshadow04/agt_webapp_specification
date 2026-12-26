@@ -380,8 +380,10 @@ agt_<app_snake>/
   - **Page routes.** A non-API path, such as an image route (`/uploads/:name`, SEC-9) or an embed page (`/embed`), MUST
     be an entry of `pageRoutes` with the same fields except the OpenAPI metadata, `schema` (only `params` and
     `querystring`), `multipart` and `hide`. The authentication hook, the data-write barrier and the restore handling
-    (BAK-8) treat it as they treat a table entry, so an image route declared `auth: 'viewer'` sets `request.member`.
-    Page routes are not in the OpenAPI document.
+    (BAK-8, BAK-12) treat it as they treat a table entry, so an image route declared `auth: 'viewer'` sets
+    `request.member` and, since it reads the database and `uploads/`, is drained and answers `503 maintenance` during a
+    restore; a page that only sends HTML (`/embed`) is served like the static files. Page routes are not in the OpenAPI
+    document.
   - **Entries.** `RouteDefinition` MUST have these fields, and the app MUST NOT spread them over Fastify's route
     options instead:
 
@@ -1893,31 +1895,35 @@ allows. An app with an embed MUST follow all of this section.
     already running.") without doing anything. The one exception is the recovery restore of BAK-11, which starts
     from `restore_failed`. The pre-restore backup (BAK-4) runs under the restore's own lock.
   - **Draining.** Entering a state MUST wait for the requests and jobs that the state stops and that are **already in
-    progress**: for `backup`, every data write (below); for `restore`, every `/api/` request and background job. New
-    ones that the state stops are held from the moment the state is entered (`backup`) or refused (`restore`). The drain
-    lasts up to 30 seconds. If something is still running then, the operation MUST be abandoned: the lock returns to
-    `idle`, nothing has changed, and the request gets `409 conflict` ("The server is busy. Try again."). A **data
-    write** is any request or background job that changes the main database or `uploads/`, whatever its HTTP method;
-    session rows (login, logout, expiry purges) are not data writes, because backups never contain sessions (AUTH-8) and
-    a restore replaces them anyway. Every route MUST declare it in its route table entry (`writesData: true | false`,
-    SRV-12), and every job when it is registered; the barrier MUST be applied from that declaration, never from the
-    method. All writes to the main database and `uploads/` MUST go through `withDataWrite(fn)` (`server/dataWrite.ts`),
-    which applies the barrier (SQLite: the in-flight counter; Postgres: the BAK-12 write procedure) and marks the call
-    with `AsyncLocalStorage`. Every repository and upload function that writes the main database or `uploads/` MUST
-    check that mark and throw outside it, so an undeclared write fails in tests instead of slipping past a backup. Log
-    store writes (`server/repository/logs.ts`, §13) and session writes are not data writes: they MUST NOT check the
-    mark, and run outside `withDataWrite()` (LOG-3). Generated secrets are created at startup (ALT-2, SEC-8), never by a
-    request. SQLite apps count data writes with an in-flight counter that each such request or job increments when it
-    starts and decrements when it ends, including on error, and drain a restore with a second counter of every `/api/`
-    request (except `GET /api/health`) and job. Postgres apps drain through database locks instead (BAK-12), which cover
-    every process: the write lock for a backup, the activity lock and then the write lock for a restore. The process
-    that runs the operation also drains its own requests with the local counters, because its own locks never block it.
+    progress**: for `backup`, every data write (below); for `restore`, every `/api/` request, every page route that
+    reads the database or `uploads/` (SRV-12) and every background job. New ones that the state stops are held from the
+    moment the state is entered (`backup`) or refused (`restore`). The drain lasts up to 30 seconds. If something is
+    still running then, the operation MUST be abandoned: the lock returns to `idle`, nothing has changed, and the
+    request gets `409 conflict` ("The server is busy. Try again."). A **data write** is any request or background job
+    that changes the main database or `uploads/`, whatever its HTTP method; session rows (login, logout, expiry purges)
+    are not data writes, because backups never contain sessions (AUTH-8) and a restore replaces them anyway. Every route
+    MUST declare it in its route table entry (`writesData: true | false`, SRV-12), and every job when it is registered;
+    the barrier MUST be applied from that declaration, never from the method. All writes to the main database and
+    `uploads/` MUST go through `withDataWrite(fn)` (`server/dataWrite.ts`), which applies the barrier (SQLite: the
+    in-flight counter; Postgres: the BAK-12 write procedure) and marks the call with `AsyncLocalStorage`. Every
+    repository and upload function that writes the main database or `uploads/` MUST check that mark and throw outside
+    it, so an undeclared write fails in tests instead of slipping past a backup. Log store writes
+    (`server/repository/logs.ts`, §13) and session writes are not data writes: they MUST NOT check the mark. Log store
+    writes run outside `withDataWrite()` (LOG-3). Session writes MAY run outside it, except where a rule ties them to a
+    data write (MEM-7, IAM-8, AUTH-4): then they run inside it, in the same transaction. Generated secrets are created
+    at startup (ALT-2, SEC-8), never by a request. SQLite apps count data writes with an in-flight counter that each
+    such request or job increments when it starts and decrements when it ends, including on error, and drain a restore
+    with a second counter of every `/api/` request (except `GET /api/health`), page route that reads the database or
+    `uploads/`, and job. Postgres apps drain through database locks instead (BAK-12), which cover every process: the
+    write lock for a backup, the activity lock and then the write lock for a restore. The process that runs the
+    operation also drains its own requests with the local counters, because its own locks never block it.
   - **During `backup`:** reads proceed. A new data write MUST wait for the lock to return to `idle`, for up to 30
     seconds, and then proceed. Past 30 seconds it MUST return `503 maintenance` with `Retry-After: 10`.
-  - **During `restore`:** every `/api/` request except `GET /api/health` MUST return `503 maintenance` with
-    `Retry-After: 10` and the message "Maintenance in progress. Try again in a moment." `GET /api/health` MUST return
-    `200 { "status": "maintenance" }`, so Docker does not restart the container mid-restore (SRV-11). Background
-    jobs MUST pause. HTML and static files are still served.
+  - **During `restore`:** every `/api/` request except `GET /api/health`, and every page route that reads the database
+    or `uploads/` (SRV-12, such as the image route), MUST return `503 maintenance` with `Retry-After: 10` and the
+    message "Maintenance in progress. Try again in a moment." `GET /api/health` MUST return
+    `200 { "status": "maintenance" }`, so Docker does not restart the container mid-restore (SRV-11). Background jobs
+    MUST pause. HTML, static files and page routes that only send HTML (`/embed`) are still served.
   - Clients MUST show `503 maintenance` as a non-blocking "Maintenance in progress" notice (FE-5) and retry the
     request once after `Retry-After`; they MUST NOT treat it as a sign-out.
 - **BAK-9** **Consistent snapshot.** A backup MUST start only after the drain (BAK-8) has finished (Postgres: once the
@@ -1986,9 +1992,9 @@ allows. An app with an embed MUST follow all of this section.
        release the write lock, wait a second and try again.
     6. Release the migration lock, read `control.operation` and set the local state (**Following**).
   - **Activity lease and admission.** Each process MUST hold the activity lock **shared** on its control connection
-    while at least one `/api/` request (except `GET /api/health`) or job is in progress in it, counted with an
-    in-flight counter. **Every** new request and job MUST be admitted through the process's control-connection queue
-    (calls on it are serialized), before its handler starts:
+    while at least one `/api/` request (except `GET /api/health`), page route that reads the database or `uploads/`
+    (SRV-12) or job is in progress in it, counted with an in-flight counter. **Every** new request and job MUST be
+    admitted through the process's control-connection queue (calls on it are serialized), before its handler starts:
     1. If the counter is 0, take the lease: `SET lock_timeout = '30s'`, then
        `SELECT pg_advisory_lock_shared(0, hashtext('agt_<app_snake>_activity'))`. While a restore owner is waiting
        for or holding the lock exclusively, this waits behind it; on a timeout the request gets `503 maintenance`
