@@ -71,10 +71,11 @@ change an existing one.
   [§21](#21-versioning-and-releases)): major for a new or stricter MUST, minor for a new SHOULD/MAY or a new section,
   patch for clarifications. A MUST inside an optional feature (one an app MAY offer, such as MEM-11) binds only apps
   that offer it: adding the feature with its MUSTs is minor, while a new or stricter MUST in a feature that apps already
-  offer is major. The PR MUST add a `CHANGELOG.md` entry and keep requirement IDs stable: it MUST NOT reuse or renumber
-  an ID, and a removed rule MUST keep its ID, followed by `*Removed in X.Y.Z: <reason>.*` in place of its text, instead
-  of being deleted. New design tokens, locales and registry entries MUST be added here first, then in apps. As with apps
-  (VER-12), agents MUST create release tags only when the maintainer asks.
+  offer is major. The PR MUST add a `CHANGELOG.md` entry, with upgrade notes for a major version (SPEC-8), and keep
+  requirement IDs stable: it MUST NOT reuse or renumber an ID, and a removed rule MUST keep its ID, followed by
+  `*Removed in X.Y.Z: <reason>.*` in place of its text, instead of being deleted. New design tokens, locales and
+  registry entries MUST be added here first, then in apps. As with apps (VER-12), agents MUST create release tags only
+  when the maintainer asks.
 - **SPEC-7** **Upgrade window.** Within 90 days of each major release (its tag `vX.0.0`, not a release candidate), every
   app MUST open its upgrade PR (SPEC-3) to that version or a later one. When a major release puts an app more than one
   major behind the newest released version, the app MUST merge an upgrade that brings it within one major within 90 days
@@ -82,6 +83,19 @@ change an existing one.
   not move that deadline: an app that is already overdue stays overdue. Minor and patch releases have no deadline: an
   app MAY take them with its next upgrade. The upgrade PR MAY list new rules as `to-fix` deviations (SPEC-3, DOC-3); the
   window is about following the new version, not about meeting every rule at once.
+- **SPEC-8** **Upgrade notes.** Every major version's section of `CHANGELOG.md` MUST have `### Upgrade notes`,
+  written for the agent that makes an app's upgrade PR (SPEC-3), in this shape:
+  - One `####` group per change, headed by its name, its rule IDs and the apps it applies to:
+    `#### Footer (UI-18): every app`, `#### Local sign-in switch (IAM-13): apps with AGT sign-in and local members`.
+  - In each group, a checklist (`- [ ] `) of the steps every such app takes, in order. Each step MUST name what to
+    change: the files, symbols, settings or search strings to look for, and the rule ID where it is not the
+    group's. A step MAY have plain sub-bullets for detail.
+  - Then, where apps differ, `Per app:` and one bullet per app or set of apps (`- **AGT Dispatch:**`), each with its
+    own checklist indented under it.
+  - Prose MAY follow a checklist for context, such as the release level the change needs in an app (§21), but MUST
+    NOT hold a step. Numbered lists MUST NOT be used.
+
+  `scripts/check_spec.py` MUST check this shape for every major version from 9.0.0 on.
 
 ### 0.2 Optional features and the rule index
 
