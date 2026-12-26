@@ -85,7 +85,8 @@ change an existing one.
   window is about following the new version, not about meeting every rule at once.
 - **SPEC-8** **Upgrade notes.** Every major version's section of `CHANGELOG.md` MUST have `### Upgrade notes`,
   written for the agent that makes an app's upgrade PR (SPEC-3), in this shape:
-  - One `####` group per change, headed by its name, its rule IDs and the apps it applies to:
+  - One `####` group per change, headed by its name, its rule IDs in parentheses (a section number MAY join them)
+    and the apps it applies to:
     `#### Footer (UI-18): every app`, `#### Local sign-in switch (IAM-13): apps with AGT sign-in and local members`.
   - In each group, a checklist (`- [ ] `) of the steps every such app takes, in order. Each step MUST name what to
     change: the files, symbols, settings or search strings to look for, and the rule ID where it is not the
@@ -93,7 +94,8 @@ change an existing one.
   - Then, where apps differ, `Per app:` and one bullet per app or set of apps (`- **AGT Dispatch:**`), each with its
     own checklist indented under it.
   - Prose MAY follow a checklist for context, such as the release level the change needs in an app (§21), but MUST
-    NOT hold a step. Numbered lists MUST NOT be used.
+    NOT hold a step. Every list item at the top level and every item directly under a per-app bullet MUST be a
+    checkbox; no step MAY come before the first group or after `Per app:`. Numbered lists MUST NOT be used.
 
   `scripts/check_spec.py` MUST check this shape for every major version from 9.0.0 on.
 

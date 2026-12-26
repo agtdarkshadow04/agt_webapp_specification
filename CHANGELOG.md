@@ -323,12 +323,23 @@ Per app:
 - **AGT Dispatch, AGT Screenshot Scanner (8.1.0):**
   - [ ] Only open the PR within the 90 days.
 
+#### Spec files (SPEC-2, SPEC-3, SPEC-5, SPEC-6): every app
+
+- [ ] Replace `docs/agt-webapp-spec.md` with `agt-webapp-spec.md` from the `v9.0.0` tag, byte-identical, and update
+      its SHA-256 where the app checks it (`server/test/spec.test.ts`) (SPEC-2).
+- [ ] Add `docs/agt-webapp-rules.json`: `rules.json` from the `v9.0.0` tag, byte-identical, kept so by
+      `.gitattributes` like the pinned copy (SPEC-5).
+- [ ] Add `docs/agt-app-profile.json` with `app` (the slug, NAME-1), `specVersion` `"9.0.0"` and `features`: the
+      §0.2 tags the app has, sorted, with exactly one of `sqlite` and `postgres` (SPEC-6).
+- [ ] Update the spec version and tag in `AGENTS.md` (SPEC-3).
+
 #### AGENTS.md shape (DOC-2): every app
 
 - [ ] Move the `## Where things live` table of `AGENTS.md` to `docs/FILES.md`, and keep only the top-level folders
       and entry files in `AGENTS.md`, with a link to `docs/FILES.md`.
-- [ ] Add `## Spec` to `AGENTS.md`: move the spec version, the link to `docs/agt-webapp-spec.md` and the links to
-      `docs/agt-webapp-rules.json`, `docs/agt-app-profile.json` and `docs/agt-deviations.json` out of the overview.
+- [ ] Add `## Spec` to `AGENTS.md`: move the spec version and the link to `docs/agt-webapp-spec.md` out of the
+      overview, and add links to `docs/agt-webapp-rules.json`, `docs/agt-app-profile.json` and
+      `docs/agt-deviations.json`.
 - [ ] Cut the overview under `# Agent guide — <App Name>` to two paragraphs, and every bullet of
       `## Conventions and gotchas` that restates a spec rule to its rule ID.
 - [ ] Use exactly DOC-2's headings, in its order: rename any that differ (for example `## Branches (read first)` to
@@ -351,6 +362,8 @@ Knowledge Base), 43 KB (AGT Galactic Trivia) and 47 KB (AGT Dispatch); their fil
 - [ ] Delete a row that 9.0.0 covers.
 - [ ] Replace the table with one line linking `docs/agt-deviations.json`, and add any unmet SHOULD that `AGENTS.md`
       mentions elsewhere.
+- [ ] List every 9.0.0 rule the upgrade PR does not implement as a `to-fix` entry, and set `specVersion` to
+      `"9.0.0"` (SPEC-3).
 - [ ] Add a server test that checks the file (DOC-3: keys and types, `fixIn`, `specVersion`, rule IDs and sections
       against `docs/agt-webapp-rules.json`).
 
@@ -443,7 +456,7 @@ Per app:
 
 The default keeps today's behaviour, so an app can ship this in a minor release.
 
-#### Preferences file (§17.1): every app
+#### Preferences file (§17.1, PRF-1 to PRF-5): every app
 
 - [ ] Add **Export preferences** and **Import preferences** to the Settings dialog (`SettingsModal.tsx` or
       `DisplaySettings.tsx`), with their strings in every locale. They replace any export and import the dialog
@@ -471,7 +484,7 @@ Per app:
   - [ ] Convert the font scale; its export has no `timeZone` and its import ignores one (PRF-2, PRF-4).
   - [ ] Replace its existing export and import as above.
 
-#### Automatic snapshots (§12.4): every app
+#### Automatic snapshots (§12.4, BAK-13 to BAK-17): every app
 
 - [ ] Add the `backup.auto.*` settings to `server/config.ts` (CFG-5, CFG-6) and `config.example.yaml`.
 - [ ] Write snapshots as BAK-13 says in `server/backup.ts`, and name the pre-restore backup as a `pre-restore`
@@ -506,9 +519,12 @@ The dark theme looks as before, so for an app this is a minor release (VER-4).
 
 Per app:
 
-- **AGT Dispatch:** its embed's `theme` takes `auto`, `dark` and `light`, defaulting to `auto` instead of `dark`,
-  and keeps `transparent`. Embed codes made before keep working, but ones without `theme` now follow the viewer's
-  system.
+- **AGT Dispatch:** embed codes made before keep working, but ones without `theme` now follow the viewer's system.
+  - [ ] Make the embed's `theme` take `auto`, `dark`, `light` and its own `transparent` (EMB-1): add `auto` and
+        `light` to `EMBED_THEMES` in `src/lib/embed.ts`, make `embedOptions()` fall back to `auto` instead of `dark`,
+        and make `embedQuery()` leave `theme` out when it is `auto`, not `dark`.
+  - [ ] Offer the new values in the Embed headlines dialog (`src/components/EmbedDialog.tsx`, `THEME_LABELS`), with
+        their strings in every locale.
   - [ ] Load `/theme.js` first in `embed.html` with
         `data-query-option="theme" data-theme-map="transparent=dark"`, so `transparent` gets `data-theme="dark"` and
         the dark theme's colours before the first paint; `src/embed/main.tsx` keeps setting `data-embed-theme`.

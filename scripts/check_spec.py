@@ -257,8 +257,9 @@ if ui1 and base_css.is_file():
     if block.strip() not in base_css.read_text(encoding='utf-8'):
         problems.append('assets/css/agt-base.css does not contain the UI-1 :root block verbatim')
 
-# SPEC-8: from 9.0.0 on, a major version's upgrade notes are #### groups of `- [ ]` checklists, then `Per app:`
-# bullets that each hold their own checklist; no numbered lists.
+# SPEC-8: from 9.0.0 on, a major version's upgrade notes are #### groups, each a `- [ ]` checklist, then optionally
+# `Per app:` and `- **App:**` bullets that each hold a `  - [ ]` checklist; no numbered lists, no steps elsewhere.
+LIST_ITEM = re.compile(r'^(\s*)([-*+]|\d+[.)])\s')
 for m in re.finditer(r'^## \[(\d+)\.0\.0\][^\n]*\n(.*?)(?=^## \[|\Z)', changelog, re.M | re.S):
     if int(m.group(1)) < 9:
         continue
@@ -270,26 +271,48 @@ for m in re.finditer(r'^## \[(\d+)\.0\.0\][^\n]*\n(.*?)(?=^## \[|\Z)', changelog
     groups = re.split(r'^#### ', notes.group(1), flags=re.M)
     if len(groups) < 2:
         problems.append(f'{where}: no #### groups (SPEC-8)')
+    if any(LIST_ITEM.match(line) for line in groups[0].splitlines()):
+        problems.append(f'{where}: a list before the first #### group (SPEC-8)')
     for group in groups[1:]:
-        title = group.splitlines()[0]
-        lines = group.splitlines()[1:]
-        if not re.search(r'\(.*\): \S', title):
-            problems.append(f'{where}: group "{title}" does not name its rules and apps (SPEC-8)')
+        title, *lines = group.splitlines()
+        def bad(what, line='', title=title):
+            found = f': {line.strip()[:60]}' if line else ''
+            problems.append(f'{where}: {what} in "{title}"{found} (SPEC-8)')
+        if not re.search(r'\([^)]*\b[A-Z][A-Z0-9]*-\d+\b[^)]*\): \S', title):
+            bad('a title without rule IDs and apps')
+        per_app = False   # after the `Per app:` line
+        app = None        # the per-app bullet being read, and whether it has a checkbox
+        for line in lines:
+            item = LIST_ITEM.match(line)
+            if line == 'Per app:':
+                per_app = True
+                continue
+            if not item:
+                continue
+            indent, marker = len(item.group(1)), item.group(2)
+            if marker not in ('-',):
+                bad('a list item that is not `- `', line)
+            elif indent == 0 and line.startswith('- **'):
+                if not per_app:
+                    bad('a per-app bullet before `Per app:`', line)
+                if app and not app[1]:
+                    bad('a per-app bullet without a checklist', app[0])
+                app = [line, False]
+            elif indent == 0:
+                if not line.startswith('- [ ] '):
+                    bad('a step without a checkbox', line)
+                elif per_app:
+                    bad('a general step after `Per app:`', line)
+                app = None
+            elif indent == 2 and app:
+                if line.startswith('  - [ ] '):
+                    app[1] = True
+                else:
+                    bad('a per-app step without a checkbox', line)
+        if app and not app[1]:
+            bad('a per-app bullet without a checklist', app[0])
         if not any(line.startswith('- [ ] ') for line in lines):
-            problems.append(f'{where}: group "{title}" has no checklist (SPEC-8)')
-        for k, line in enumerate(lines):
-            if re.match(r'\s*\d+\. ', line):
-                problems.append(f'{where}: numbered list in "{title}" (SPEC-8)')
-            elif line.startswith('- ') and not line.startswith(('- [ ] ', '- **')):
-                problems.append(f'{where}: step without a checkbox in "{title}": {line[:60]} (SPEC-8)')
-            elif line.startswith('- **'):
-                rest = []
-                for nxt in lines[k + 1:]:
-                    if nxt.startswith('- ') or (nxt and not nxt.startswith(' ')):
-                        break
-                    rest.append(nxt)
-                if not any(r.startswith('  - [ ] ') for r in rest):
-                    problems.append(f'{where}: per-app item without a checklist in "{title}": {line[:60]} (SPEC-8)')
+            bad('no checklist')
 
 for problem in problems:
     print(problem)
