@@ -36,6 +36,9 @@ line. Its styles are in the base stylesheet. A new MUST for every app.
 Sets an **upgrade window** (SPEC-7, #121): within 90 days of each major release every app opens its upgrade PR, and an
 app that a major release leaves more than one major behind merges its upgrade within those 90 days.
 
+Makes **deviations data** (DOC-3, #123): every app lists the rules it does not meet in `docs/agt-deviations.json`,
+checked by a test, in place of the prose table in `AGENTS.md`.
+
 It also fixes what the spec audit found (#110) and makes every rule state its strength with MUST, MUST NOT,
 SHOULD or MAY.
 
@@ -45,6 +48,11 @@ SHOULD or MAY.
   version or a later one; an app that a major release leaves more than one major behind merges an upgrade that brings it
   within one major within 90 days of that release, and a later major release does not move that deadline. Minor and
   patch releases have no deadline (#121).
+
+- **DOC-3 Deviations file:** `docs/agt-deviations.json` is an app's only list of deviations: `specVersion` and
+  `deviations`, each with `rules`, `status` (`permanent` or `to-fix`), `fixIn` (with `to-fix` only, and then
+  required), an optional `issue`, `differs`, `reason` and optional `limits`. The PR that changes a deviation updates
+  it, a test checks it, and an agent looks a rule up in it before changing its code (#123).
 
 - **UI-17 Header buttons:**
   - **Order:** an app's own header buttons come first. The standard buttons always come last, in this order: Account
@@ -146,6 +154,10 @@ SHOULD or MAY.
   default port 8085, SQLite.
 
 ### Changed
+
+- **DOC-2, SPEC-2, SPEC-3, §0, §23:** the Deviations section of `AGENTS.md` is one link to the deviations file
+  (DOC-3); unmet SHOULDs and the reference implementation's gaps go there too, and the upgrade PR lists unimplemented
+  rules as `to-fix` entries and updates the file's `specVersion`.
 
 - **UI-7:** the header's right side is UI-17's header buttons, which replace the "row of round icon buttons", and
   the brand lockup links to the app's home view.
@@ -262,6 +274,21 @@ Upgrade window (SPEC-7): every app opens its upgrade PR to 9.0.0 within 90 days 
 Calendar and AGT Galactic Trivia follow 7.0.0, HTF Operations Log 7.0.1 and AGT Knowledge Base 7.1.0, two majors behind
 9.0.0: these four MUST also **merge** their upgrade (to 8.x or later) within those 90 days. AGT Dispatch and AGT
 Screenshot Scanner follow 8.1.0 and only open theirs.
+
+Deviations file (DOC-3), every app:
+
+1. Move each row of the **Deviations from the AGT web app spec** table in `AGENTS.md` to `docs/agt-deviations.json`:
+   the rule IDs into `rules`; "to fix" rows as `to-fix` with the release that removes them in `fixIn`, the others as
+   `permanent`; the "What differs" column into `differs` and the "Why" column into `reason`, with any limits and
+   tests in `limits`. List only the rules the row breaks, never every rule of a section it names; for text without
+   an ID (a principle, a section's introduction) use the section, as `"§1"`, and drop references to §23, which only
+   restates rules. A row that 9.0.0 covers goes (the HTF Operations Log's Discord row: §10.9). A row fixed over
+   several releases (the AGT Knowledge Base's MEM-6 row, "To fix (3.1.0 and 4.0.0)") becomes one entry per release,
+   each with its own `differs` and `fixIn`.
+2. Replace the table with one line linking the file, and add any unmet SHOULD that `AGENTS.md` mentions elsewhere.
+3. Add a test that checks the file (DOC-3: keys and types, `fixIn`, `specVersion`, rule IDs and sections).
+
+The AGT Screenshot Scanner has no deviations: its file is `{ "specVersion": "9.0.0", "deviations": [] }`.
 
 Every app:
 
