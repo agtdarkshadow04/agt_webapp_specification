@@ -94,8 +94,8 @@ change an existing one.
   - Then, where apps differ, `Per app:` and one bullet per app or set of apps (`- **AGT Dispatch:**`), each with its
     own checklist indented under it.
   - Prose MAY follow a checklist for context, such as the release level the change needs in an app (§21), but MUST
-    NOT hold a step. Every list item at the top level and every item directly under a per-app bullet MUST be a
-    checkbox. Steps MUST NOT come before the first group, and a group's general steps MUST NOT come after its
+    NOT hold a step. Every list item at the top level except a per-app bullet, and every item directly under a
+    per-app bullet, MUST be a checkbox. Steps MUST NOT come before the first group, and a group's general steps MUST NOT come after its
     `Per app:`. Numbered lists MUST NOT be used.
 
   `scripts/check_spec.py` MUST check this shape for every major version from 9.0.0 on.
