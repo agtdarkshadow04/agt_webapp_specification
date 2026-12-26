@@ -33,6 +33,9 @@ Standardizes the **footer** (UI-18, #118): every public UI ends with the same co
 tab at the bottom of the window that opens on the ten standard AGT links, then the app's own links and the copyright
 line. Its styles are in the base stylesheet. A new MUST for every app.
 
+Sets an **upgrade window** (SPEC-7, #121): within 90 days of each major release every app opens its upgrade PR, and an
+app that a major release leaves more than one major behind merges its upgrade within those 90 days.
+
 Makes **deviations data** (DOC-3, #123): every app lists the rules it does not meet in `docs/agt-deviations.json`,
 checked by a test, in place of the prose table in `AGENTS.md`.
 
@@ -43,6 +46,11 @@ It also fixes what the spec audit found (#110) and makes every rule state its st
 SHOULD or MAY.
 
 ### Added
+
+- **SPEC-7 Upgrade window:** within 90 days of each major release every app opens its upgrade PR (SPEC-3) to that
+  version or a later one; an app that a major release leaves more than one major behind merges an upgrade that brings it
+  within one major within 90 days of that release, and a later major release does not move that deadline. Minor and
+  patch releases have no deadline (#121).
 
 - **DOC-3 Deviations file:** `docs/agt-deviations.json` is an app's only list of deviations: `specVersion` and
   `deviations`, each with `rules`, `status` (`permanent` or `to-fix`), `fixIn` (with `to-fix` only, and then
@@ -270,6 +278,11 @@ From the 9.0.0 audit (#110):
 - **UI-3:** the fallback font stack MUST render Thai, Chinese, Hindi and Japanese; it said "must".
 
 ### Upgrade notes
+
+Upgrade window (SPEC-7): every app opens its upgrade PR to 9.0.0 within 90 days of 9.0.0's release. Today AGT Event
+Calendar and AGT Galactic Trivia follow 7.0.0, HTF Operations Log 7.0.1 and AGT Knowledge Base 7.1.0, two majors behind
+9.0.0: these four MUST also **merge** their upgrade (to 8.x or later) within those 90 days. AGT Dispatch and AGT
+Screenshot Scanner follow 8.1.0 and only open theirs.
 
 AGENTS.md shape (DOC-2), every app:
 

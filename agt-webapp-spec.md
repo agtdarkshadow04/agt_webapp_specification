@@ -63,8 +63,8 @@ change an existing one.
   table, which can add a tag for a feature the app already has. It MUST then either implement the new rules or list each
   unimplemented one in `docs/agt-deviations.json` with the status `to-fix` (DOC-3), and update that file's
   `specVersion`, checking every listed rule ID against the new rule index, and every listed section by its title,
-  updating the number of a section that moved. An app MAY lag behind the newest spec, but its `AGENTS.md` MUST always
-  state which version it follows.
+  updating the number of a section that moved. An app MAY lag behind the newest spec within SPEC-7's window, but its
+  `AGENTS.md` MUST always state which version it follows.
 - **SPEC-4** **Changing this spec.** A change MUST be a PR in the spec repository that changes only the spec and the
   files that go with it: `rules.json` (SPEC-5), `README.md`, `CHANGELOG.md`, `AGENTS.md`, `assets/`, `scripts/` and
   `.github/`. The PR MUST bump the spec version (separate from the apps' versions, which follow
@@ -75,7 +75,13 @@ change an existing one.
   an ID, and a removed rule MUST keep its ID, followed by `*Removed in X.Y.Z: <reason>.*` in place of its text, instead
   of being deleted. New design tokens, locales and registry entries MUST be added here first, then in apps. As with apps
   (VER-12), agents MUST create release tags only when the maintainer asks.
-
+- **SPEC-7** **Upgrade window.** Within 90 days of each major release (its tag `vX.0.0`, not a release candidate), every
+  app MUST open its upgrade PR (SPEC-3) to that version or a later one. When a major release puts an app more than one
+  major behind the newest released version, the app MUST merge an upgrade that brings it within one major within 90 days
+  of that release, and MUST NOT follow a version more than one major behind after that day. A later major release does
+  not move that deadline: an app that is already overdue stays overdue. Minor and patch releases have no deadline: an
+  app MAY take them with its next upgrade. The upgrade PR MAY list new rules as `to-fix` deviations (SPEC-3, DOC-3); the
+  window is about following the new version, not about meeting every rule at once.
 
 ### 0.2 Optional features and the rule index
 
