@@ -62,8 +62,9 @@ change an existing one.
   update `docs/agt-app-profile.json` (SPEC-6): `specVersion`, and `features` checked against the new version's §0.2
   table, which can add a tag for a feature the app already has. It MUST then either implement the new rules or list each
   unimplemented one in `docs/agt-deviations.json` with the status `to-fix` (DOC-3), and update that file's
-  `specVersion`, checking every listed rule ID against the new rule index. An app MAY lag behind the newest spec, but
-  its `AGENTS.md` MUST always state which version it follows.
+  `specVersion`, checking every listed rule ID against the new rule index, and every listed section by its title,
+  updating the number of a section that moved. An app MAY lag behind the newest spec, but its `AGENTS.md` MUST always
+  state which version it follows.
 - **SPEC-4** **Changing this spec.** A change MUST be a PR in the spec repository that changes only the spec and the
   files that go with it: `rules.json` (SPEC-5), `README.md`, `CHANGELOG.md`, `AGENTS.md`, `assets/`, `scripts/` and
   `.github/`. The PR MUST bump the spec version (separate from the apps' versions, which follow
@@ -3575,11 +3576,12 @@ Backups under concurrent writes and failures during a restore are covered by ser
   - **Checked.** The app's tests (TEST-1) MUST check the file: the exact keys and types above, `fixIn` exactly when the
     status is `to-fix`, `specVersion` equal to the profile's (SPEC-6), and every rule ID and section present in
     `docs/agt-webapp-rules.json`.
-  - **Read.** Before changing code a rule covers, an agent MUST look the rule up in the file and read each matching
-    entry whole, `limits` included, for example:
+  - **Read.** Before changing code a rule covers, an agent MUST look up in the file the rule's ID, its section (as
+    `docs/agt-webapp-rules.json` gives it) and every section that contains it, and read each matching entry whole,
+    `limits` included. For UI-5, in §15.2:
 
     ```bash
-    jq --arg id STACK-3 '.deviations[] | select(.rules | index($id))' docs/agt-deviations.json
+    jq '.deviations[] | select(.rules | any(IN("UI-5", "§15.2", "§15")))' docs/agt-deviations.json
     ```
 
   For example:
