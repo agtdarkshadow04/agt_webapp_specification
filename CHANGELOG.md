@@ -79,7 +79,7 @@ SHOULD or MAY.
   binds both is split in two.
 - **SPEC-4, the test for a new MUST:** a new or stricter MUST names a concrete case it prevents.
 - **§24 The core repository:** CORE-1 to CORE-6 (its tests, one version, packages, security fixes for the current and
-  the previous major, what it ships for apps, its licence), connection points (CON-1 to CON-10), an own list of
+  the previous major, what it ships for apps, its licence), connection points (CON-1 to CON-11), an own list of
   migrations for each owner (MIG-1 to MIG-6), and the adoption of an existing database (ADO-1 to ADO-4) with a
   `pre-adoption` snapshot the old version can restore.
 - **§25 Alerts** (ALR-1 to ALR-9): conditions with a start and an end, an **Alerts** tab, one message at the start,
@@ -219,8 +219,9 @@ SHOULD or MAY.
   app.
 - **BAK-2, BAK-7:** backup format 2 records each owner's schema version in `schemaVersions`. Format 1 still restores.
 - **DATA-3, DATA-4, DATA-5:** one list of migrations per owner, recorded in `schema_owners`.
-- **MEM-1, MEM-2, MEM-7, IAM-7:** the core's `members` table has `display_name` and `security_level`; AGT sign-in
-  keeps its columns in its own `iam_members` table; roles are stored as text without a `CHECK`.
+- **MEM-1, MEM-2, MEM-6, MEM-7, MEM-10, IAM-7:** the core's `members` table has `display_name` and `security_level`;
+  responses have `displayName`, and the audit log names members by it; AGT sign-in keeps its columns in its own
+  `iam_members` table; roles are stored as text without a `CHECK`.
 - **CFG-5, CFG-6, SEC-14, Principle 1:** the email settings, and email alerts as a fourth optional outbound request.
 - **UI-15, UI-16, UI-2:** the stylesheet, theme loader, logo and fonts come with the core instead of being copied into
   each app.

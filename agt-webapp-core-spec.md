@@ -403,7 +403,7 @@ data directory and in every backup.
   | Field | Content |
   | --- | --- |
   | `id`, `mimeType`, `sizeBytes`, `sha256`, `createdAt`, `unusedSince` | From UPL-1 |
-  | `uploader` | `{ type, id?, username? }`; `type` is `admin`, `member`, `anonymous` or `deleted_member` |
+  | `uploader` | `{ type, id?, username?, displayName? }` (the names as in MEM-6); `type` is `admin`, `member`, `anonymous` or `deleted_member` |
   | `useCount` | The number of uses |
   | `uses` | At most 20 uses, each `{ targetType, targetId, title, status?, url? }`; `url` is the content's page in the public UI, if it has one |
 
@@ -803,28 +803,29 @@ never a member, and a member is never the Admin.
   | `GET /api/member/session` | The signed-in member |
   | `POST /api/member/password` | `{ currentPassword, password }`: a local member changes their own password, which ends their other sessions; `200` the member. Required when the app has local members. An AGT member gets `409 managed_by_iam` |
 
-  A member in a response MUST have at least `{ id, username, role, authSource }` (`authSource` is `local` or
-  `agt_iam`; an AGT member's `username` is their Traveller Name), plus `securityLevel` in apps with security levels
-  (MEM-2). Every non-GET member route, sign-in included, MUST require `x-agt-request: 1` (SEC-5). The sign-in and
-  password routes MUST be rate limited with `rateLimits.login`, each route with its own counter (SEC-7). A sign-in
-  that only creates a session is not a data write; one that also changes member data (e.g. a last-sign-in time, or
-  IAM-6) is (BAK-8).
+  A member in a response MUST have at least `{ id, displayName, username, role, authSource }` (`authSource` is `local`
+  or the name of another way to sign in, CON-4, such as `agt_iam`). The UI MUST show `displayName`. `username` is a
+  local member's username; for any other member, who has none stored (IAM-7), it repeats the display name, so API
+  clients of earlier versions keep working. Apps with security levels MUST add `securityLevel` (MEM-2). Every non-GET
+  member route, sign-in included, MUST require `x-agt-request: 1` (SEC-5). The sign-in and password routes MUST be
+  rate limited with `rateLimits.login`, each route with its own counter (SEC-7). A sign-in that only creates a session
+  is not a data write; one that also changes member data (e.g. a last-sign-in time, or IAM-6) is (BAK-8).
 - **MEM-7** **The Members tab.** The admin dashboard MUST have a **Members** tab (UI-8), backed by these routes:
 
   | Route | Purpose |
   | --- | --- |
-  | `GET /api/admin/members` | Members, newest first, paginated (API-8: `limit`, `cursor`, and `q` to search usernames) |
+  | `GET /api/admin/members` | Members, newest first, paginated (API-8: `limit`, `cursor`, and `q` to search usernames and display names) |
   | `POST /api/admin/members` | `{ username, role, password }` (plus `securityLevel`, MEM-2): creates a local member; `201 { member, notices }` |
   | `PUT /api/admin/members/{id}` | `{ role, isActive }` (plus `securityLevel`): `200 { member, notices }` |
   | `POST /api/admin/members/{id}/password` | `{ password }`: sets a local member's password; `200` the member |
   | `DELETE /api/admin/members/{id}` | Deletes the member and their sessions; `204` |
 
-  Admin responses MUST add `displayName`, `authSource`, `isActive`, `createdAt` and `updatedAt`, and the extra fields
-  a way to sign in declares (CON-4): for AGT members `agtTravellerId` and `iamPermission` (IAM-7). **Ending access:**
-  setting a password, deactivating a member, and changing their role or security level MUST delete all of that
-  member's sessions in the same transaction; deleting a member MUST delete them too. The app decides what happens to
-  content a deleted member created, and its README MUST say so. An app MAY add `POST /api/admin/members/{id}/logout`,
-  which signs a member out without deactivating them (MEM-11).
+  Admin responses MUST add `isActive`, `createdAt` and `updatedAt`, and the extra fields a way to sign in declares
+  (CON-4): for AGT members `agtTravellerId` and `iamPermission` (IAM-7). **Ending access:** setting a password,
+  deactivating a member, and changing their role or security level MUST delete all of that member's sessions in the
+  same transaction; deleting a member MUST delete them too. The app decides what happens to content a deleted member
+  created, and its README MUST say so. An app MAY add `POST /api/admin/members/{id}/logout`, which signs a member out
+  without deactivating them (MEM-11).
 - **MEM-8** **Member UI.** The public UI MUST have a sign-in page (a deep link such as `?page=login`, FE-4) and, while
   a member is signed in, the account button in the header (UI-17) that shows the display name and role and offers
   **Sign out**, **Sign out on all devices** in apps with Remember me (MEM-11), **My images** in apps where members
@@ -833,10 +834,10 @@ never a member, and a member is never the Admin.
 - **MEM-9** **Backups.** The member table is data: it MUST be backed up and restored with the database, password
   hashes included (the README warns about this, BAK-2). Member sessions MUST be handled exactly like `sessions`: never
   in a backup (BAK-2) and emptied by every restore (BAK-4 step 6.1), so a restore signs every member out.
-- **MEM-10** **OpenAPI and logs.** The OpenAPI document MUST declare a third security scheme,
-  `memberSessionCookie: { type: 'apiKey', in: 'cookie', name: 'agt_<app_snake>_member_session' }`, and use it as
-  API-11's table shows. The audit log MUST record member requests with `actor_type: member` and the username as
-  `actor` (LOG-10), and member 401 and 403 responses like admin ones (LOG-11).
+- **MEM-10** **OpenAPI and logs.** The OpenAPI document MUST declare a third security scheme, `memberSessionCookie: {
+  type: 'apiKey', in: 'cookie', name: 'agt_<app_snake>_member_session' }`, and use it as API-11's table shows. The
+  audit log MUST record member requests with `actor_type: member` and the display name as `actor` (LOG-10), and member
+  401 and 403 responses like admin ones (LOG-11).
 - **MEM-11** **Remember me** (optional). An app with members MAY let members choose to stay signed in on a device.
   An app that offers it MUST follow all of this rule.
   - **Settings:** `session.rememberMe` (default `false`) and `session.rememberMeDays` (default `30`, 1–90) MUST be
@@ -1356,8 +1357,8 @@ change first.
     After the fifth failed send the row MUST be `failed` with the reason code.
   - A failure MUST NOT block, delay or undo the event that queued the message. Each event MUST send its message at
     most once: unpublishing, editing or publishing again sends nothing unless the app's README says so.
-  - A restore MUST mark every `pending` row of the restored data `failed` with the reason `restored`, so restoring an
-    old backup never sends old messages.
+  - A restore MUST mark every `pending` row of the restored data `failed` with the reason `restored` (CON-11), so
+    restoring an old backup never sends old messages.
 - **DSC-5** **The Admin's view.** `GET /api/admin/discord` (an admin read, API-11) MUST return, for each webhook, its
   name, `enabled`, `available`, `missing` (`webhookUrl`, `publicUrl`) and its outbox counts by status (`pending`,
   `sent`, `failed`). An app with a single webhook MAY return that webhook's status as the object itself, without the
@@ -1483,10 +1484,11 @@ change first.
 
 - **BAK-3** Restore MUST first run a **preview** that validates without changing anything: manifest format and
   checksums (BAK-2, BAK-7), only expected paths, size and entry limits, database integrity (`PRAGMA integrity_check`
-  on the extracted file), schema version (older → will be migrated; newer → refused), required tables, every upload
-  through the image checks, and the admin row's password hash, if there is one, through the AUTH-2 check (a hash that
-  fails it is rejected with `422 archive_rejected`, because it could never sign in). The preview MUST report counts,
-  warnings and how the backup's `config.yaml` differs from the current one.
+  on the extracted file), schema version (older → will be migrated or adopted; newer → refused), the tables that
+  belong to the backup's own schema versions (CON-7), every upload through the image checks, and the admin row's
+  password hash, if there is one, through the AUTH-2 check (a hash that fails it is rejected with `422
+  archive_rejected`, because it could never sign in). The preview MUST report counts, warnings and how the backup's
+  `config.yaml` differs from the current one.
 
   `action=restore` re-uploads the archive and MUST run the full preview validation on that upload again before it
   changes anything. It MUST NOT rely on an earlier preview, so there is no preview token or server-side state
@@ -1509,10 +1511,10 @@ change first.
      new ones into place, and reopen `context.db`. Set-aside paths are the live names plus `.restore-old-<timestamp>`
      (same timestamp format as BAK-2), for example `agt-event-calendar.sqlite.restore-old-2026-11-10T06-30-59-123Z`
      and `uploads.restore-old-…`, so they never collide with a path an earlier restore left behind.
-  5. Adopt the database if it has no owners (ADO-1), run every owner's pending migrations (MIG-3), then a **health
-     check** on the restored data: `PRAGMA integrity_check` returns `ok` and `PRAGMA foreign_key_check` returns no
-     rows; every owner's schema version is the app's (DATA-4); every table that each owner expects exists (CON-7);
-     every upload the database references exists in `uploads/`.
+  5. Adopt the database if it has no owners (ADO-1), run every owner's pending migrations (MIG-3) and restore work
+     (CON-11), then a **health check** on the restored data: `PRAGMA integrity_check` returns `ok` and `PRAGMA
+     foreign_key_check` returns no rows; every owner's schema version is the app's (DATA-4); every table that each
+     owner expects exists (CON-7); every upload the database references exists in `uploads/`.
   6. Finish, in this order:
      1. **Commit** (part of the restore): in one database transaction on the restored data, delete the dashboard
         settings whose keys `config.yaml` now locks (CFG-7) and every row of `sessions` and, in apps with members,
@@ -1654,7 +1656,7 @@ the disk: the operator copies them elsewhere (README), and the server never send
 
   | Route | Purpose |
   | --- | --- |
-  | `GET /api/admin/snapshots` | `{ snapshots: [{ name, kind, createdAt, size }], totalBytes, schedule: { enabled, intervalHours, lastAttemptAt, lastError, warning } }`, newest first. `kind` is `scheduled`, `pre-migration`, `pre-restore` or `manual`; a pre-restore backup named as before 9.0.0 (`pre-restore-backup-<timestamp>.zip`) is listed with kind `pre-restore`. `lastError` is a reason code (`insufficient_space`, `failed`) or `null`. `warning` is true while `backup.auto.enabled` is on and the last scheduled attempt failed, or the newest `scheduled` snapshot is older than twice `backup.auto.intervalHours`; with no `scheduled` snapshot at all, only a failed attempt sets it (the job takes one at its next check) |
+  | `GET /api/admin/snapshots` | `{ snapshots: [{ name, kind, createdAt, size }], totalBytes, schedule: { enabled, intervalHours, lastAttemptAt, lastError, warning } }`, newest first. `kind` is `scheduled`, `pre-migration`, `pre-adoption`, `pre-restore` or `manual`; a pre-restore backup named as before 9.0.0 (`pre-restore-backup-<timestamp>.zip`) is listed with kind `pre-restore`. `lastError` is a reason code (`insufficient_space`, `failed`) or `null`. `warning` is true while `backup.auto.enabled` is on and the last scheduled attempt failed, or the newest `scheduled` snapshot is older than twice `backup.auto.intervalHours`; with no `scheduled` snapshot at all, only a failed attempt sets it (the job takes one at its next check) |
   | `POST /api/admin/snapshots` | Takes a `manual` snapshot: `201 { snapshot }`; `409 conflict` as a backup (BAK-8); `507 insufficient_space` when BAK-13's check fails |
   | `GET /api/admin/snapshots/{name}` | Downloads it (`audit: true`, LOG-11) |
   | `DELETE /api/admin/snapshots/{name}` | Deletes it; `204`. `409 conflict` for the pre-restore backup BAK-11 names |
@@ -1835,10 +1837,10 @@ records the outcome, the server log entry records the error. The two share the r
 ### 13.7 Privacy
 
 - **LOG-23** The README MUST document what both logs contain: the audit log holds pseudonymous IP hashes, admin
-  usernames, member usernames (an AGT member's Traveller Name) and identifiers that anonymous features collect, for
-  `logs.auditRetentionDays`. Apps with AGT sign-in MUST also list what they store about AGT members (IAM-7). Public
-  forms that write to the audit log SHOULD say, in one translated sentence, that submissions are logged with a
-  pseudonymous network identifier for abuse prevention.
+  usernames, members' display names (an AGT member's is their Traveller Name) and identifiers that anonymous features
+  collect, for `logs.auditRetentionDays`. Apps with AGT sign-in MUST also list what they store about AGT members
+  (IAM-7). Public forms that write to the audit log SHOULD say, in one translated sentence, that submissions are
+  logged with a pseudonymous network identifier for abuse prevention.
 
 ## 14. Frontend architecture
 
@@ -2107,7 +2109,7 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
     | Button | Element and class | Content | Accessible name and `title` (translated, I18N-3) | Action |
     | --- | --- | --- | --- | --- |
     | Account, signed out | `<a class="header-button account-button">` to the sign-in page, or a `<button>` with that class that opens a sign-in dialog | `UserIcon` | `aria-label` and `title` "Sign in" | Opens the sign-in page (MEM-8) |
-    | Account, signed in | `<button type="button" class="header-button account-button">` | `UserIcon`, then `<span class="account-button-text">` with `<span class="account-button-name">` (the display name or username) and `<span class="account-button-role">` (the translated role), then `<span class="sr-only">` "Account" | **No `aria-label`:** the name comes from the content, "{name} {role} Account", so it starts with the visible text (WCAG 2.5.3, A11Y-1). `title` "Account: {name}, {role}" | Opens the account dialog or menu (MEM-8) |
+    | Account, signed in | `<button type="button" class="header-button account-button">` | `UserIcon`, then `<span class="account-button-text">` with `<span class="account-button-name">` (the display name) and `<span class="account-button-role">` (the translated role), then `<span class="sr-only">` "Account" | **No `aria-label`:** the name comes from the content, "{name} {role} Account", so it starts with the visible text (WCAG 2.5.3, A11Y-1). `title` "Account: {name}, {role}" | Opens the account dialog or menu (MEM-8) |
     | Bug report | `<a class="header-button bug-link" href="{site.supportUrl}" target="_blank" rel="noopener noreferrer">` | `BugIcon` | `aria-label` and `title` "Report a bug or get support" | Opens `site.supportUrl` in a new tab (SEC-13); always shown, since the setting has a default |
     | Settings | `<button type="button" class="header-button settings-button">` | `SettingsIcon` | `aria-label` and `title` "Settings" | Opens the user settings dialog (I18N-4) |
 
@@ -2633,6 +2635,7 @@ libraries.
   | Admin tabs | A tab with its component, place and badge | Discord | UI-8 |
   | Translations | Its strings in all ten locales | The Discord tab's text | I18N-2 |
   | Scheduled jobs | Name, interval, `writesData` and the function | Sending queued messages | BAK-8 |
+  | Work at startup and after a restore | See CON-11 | Discord marks restored messages as failed | CON-11 |
   | Ways to sign in | See CON-4 | AGT sign-in | CON-4 |
   | Alerts it raises | Code, start and end condition, texts | Discord gave up on a message | ALR-1 |
   | Ways to deliver alerts | A function that sends one message | Email, a private Discord channel | ALR-6 |
@@ -2650,15 +2653,34 @@ libraries.
   stop the start with one line that names the variable, never its value.
 - **CON-4** **Ways to sign in.** Local accounts are the core's own. Another way to sign in MUST give its name (the
   `auth_source`), its sign-in route (IAM-6 is the model), the display name of its members, the fields the Admin cannot
-  change for them, extra fields for the Members tab, and whether it is available now. The core MUST create the
-  session, end sessions as AUTH-4 and MEM-7 say, and refuse the sessions of a way that is not available.
+  change for them, extra fields for the Members tab, and:
+  - whether it is **available**, as a function of the effective settings and its secrets;
+  - whether it turns **local accounts off**, as a function of the same values. It MUST NOT do so while it is not
+    available itself (IAM-13);
+  - whether its remembered sessions MAY be renewed (MEM-11).
+
+  The core MUST enforce this for every way, local accounts included, without naming any library. A way is **closed**
+  while it is not available or, for local accounts, turned off:
+  - It MUST create the sessions, and end them as AUTH-4 and MEM-7 say.
+  - In every settings write it MUST work out which ways are open before and after, and delete the sessions of each way
+    that the write closes, in the same write (IAM-8, IAM-13).
+  - At startup, before the server listens, it MUST delete local members' sessions while local accounts are turned off.
+  - A session whose way is closed MUST count as no session when it is presented, and a local one MUST be deleted.
+  - While local accounts are off, `POST /api/member/login` MUST answer `403 local_sign_in_disabled`, and the sign-in
+    page and the Members tab MUST show what IAM-13 says.
 - **CON-5** **Roles and levels.** The core MUST refuse to start with an empty or repeated role. A member whose stored
   role is no longer in the list MUST have no more rights than the lowest role until the Admin sets a new one.
 - **CON-6** **Uploads.** An owner whose content shows uploads MUST give the core a function that says whether a reader
   may read one through that content, and records its uses with the core's functions (UPL-2). The core MUST ask every
   owner, and MUST answer `404 not_found` when none allows it (SEC-9): the default is closed.
-- **CON-7** **Expected tables.** Each owner MUST list its tables. The core MUST check them on a restored database
-  (BAK-3, BAK-4) and MUST refuse a backup in which one is missing.
+- **CON-7** **Expected tables.** Each owner MUST list its tables, each with the number of the migration that adds it
+  and, once one removes it or hands it over, that migration's number too. An app that adopts (ADO-1) MUST also list
+  the tables of each old schema version.
+  - The preview (BAK-3) MUST check only the tables that belong to the backup's own schema versions, and reject the
+    backup if one of those is missing. An owner the backup does not name has none, so a backup from before a library
+    or a table was added still restores (BAK-7).
+  - The full list MUST be checked only once adoption and every pending migration have run (BAK-4 step 5). A missing
+    table then fails the restore, and BAK-10 rolls it back.
 - **CON-8** **Deleted members.** When the Admin deletes a member, the core MUST run every owner's part in the same
   transaction. An owner whose table points to members MUST give one, or have a foreign key that settles it (`ON DELETE
   CASCADE` or `SET NULL`); otherwise the start MUST be refused.
@@ -2666,6 +2688,15 @@ libraries.
   `X-Frame-Options`, as EMB-2 says, for its own HTML document only. No other header, and no API route, MAY be changed.
 - **CON-10** **Stable.** A connection point MUST NOT change in a way that breaks a definition except in a major
   version of the core (CORE-2).
+- **CON-11** **Work at startup and after a restore.** An owner MAY give one function that prepares its data. The core
+  MUST run it for each owner, in the order of MIG-3, as a data write (BAK-8), and tell it which of the two it is:
+  - at **startup**, after the migrations and before the server listens. A failure MUST stop the start (SRV-8);
+  - in a **restore**, in BAK-4 step 5, after the migrations and before the health check. A failure fails the restore,
+    and BAK-10 rolls it back. Discord marks its queued messages `failed` here (DSC-4).
+
+  For generated secrets (SEC-8), the core MUST offer a function that returns an owner's secret of a given name and,
+  only in this work, creates it when it is missing. Each owner's names MUST be kept apart. The ALTCHA key is made this
+  way (ALT-2).
 
 ### 24.3 Owners and migrations
 
@@ -2676,7 +2707,9 @@ libraries.
   owners were updated never matters: a new install that runs core 1, core 2, app 1 and an old one that ran core 1, app
   1, core 2 end the same. The two exceptions are adoption (ADO-1) and a handover (MIG-5).
   - **Names.** Tables, indexes and triggers of a library MUST start with its owner name (`discord_outbox`), and the
-    app's with `app_`. Every other name belongs to the core.
+    app's with `app_`. Every other name belongs to the core, and so does `app_secrets` (SEC-8): it is older than this
+    rule, and startup looks in it for a restore marker's `id` before any migration (BAK-11). An app MUST NOT use that
+    name.
   - **Foreign keys** MAY point to an ID a lower layer has published, such as `members.id` or `uploads.id`. The core
     and libraries MUST NOT rename, retype or remove a published ID.
   - What the app or a library stores about a member or an upload MUST go in a table of its own, never in an extra
@@ -2750,6 +2783,9 @@ Every app records alerts for the Admin and lists them in the dashboard. Sending 
   as a changed password.
   - `context.alerts` MUST have `raise(code, params)` and `resolve(code)`. Raising an open condition again MUST only
     count it and update its last time.
+  - Every condition MUST be able to end. Its end MUST also cover its feature being turned off and a repair by hand,
+    because nobody can close one in the dashboard (ALR-5). At startup, the core MUST close open alerts whose code no
+    definition declares any more.
   - Alerts and their queue MUST be stored in the log store (§13), so a restore neither loses them nor brings old ones
     back, and "a restore failed" can be recorded. They are not log tables, so LOG-2 does not cover them. LOG-3
     applies. Closed alerts follow the server log's retention (LOG-16).
@@ -2759,14 +2795,14 @@ Every app records alerts for the Admin and lists them in the dashboard. Sending 
 
   | Code | Starts when | Ends when |
   | --- | --- | --- |
-  | `backup_failed` | A scheduled snapshot failed (BAK-14) | One succeeds |
-  | `low_disk_space` | A snapshot was refused or skipped for space (BAK-13) | One succeeds |
-  | `restore_failed` | A restore failed and its rollback too (BAK-11) | A recovery restore succeeds |
-  | `restore_marker_kept` | A restore marker could not be deleted (BAK-11) | It is deleted |
+  | `backup_failed` | A scheduled snapshot failed (BAK-14) | One succeeds, or `backup.auto.enabled` is turned off |
+  | `low_disk_space` | A snapshot was refused or skipped for space (BAK-13) | A snapshot succeeds, or BAK-14's check every 5 minutes, which looks at this also while the schedule is off, finds enough space again |
+  | `restore_failed` | A restore failed and its rollback too (BAK-11) | A recovery restore succeeds, or the app starts without an unfinished marker (BAK-11), as after a recovery by hand |
+  | `restore_marker_kept` | A restore marker could not be deleted (BAK-11) | It is gone, by the app or by hand; checked with BAK-14's check |
   | `admin_sign_in_failures` | 20 failed Admin sign-ins within an hour, from all addresses together | An hour passes with fewer |
   | `admin_password_changed` | The Admin's password was changed | Event |
   | `internal_errors` | 10 unexpected errors (`500`) within an hour | An hour passes with fewer |
-  | `job_failing` | A scheduled job failed three times in a row | It succeeds |
+  | `job_failing` | A scheduled job failed three times in a row | It succeeds, or its feature is turned off |
 
   A library MUST raise one when its service keeps failing, for example AGT sign-in when AGT IAM refuses the app's key,
   or Discord when it gives up on a message.
@@ -2797,10 +2833,10 @@ Every app records alerts for the Admin and lists them in the dashboard. Sending 
   reason code). It MUST NOT raise an alert that goes out through the same way.
 - **ALR-8** **The limit.** An app that is down, or refuses to start, sends nothing. The README MUST say so and tell
   operators to have an outside monitor check `GET /api/health`.
-- **ALR-9** **Tests** MUST cover: one message per condition, the daily reminder, the end message, an event, the
-  retries and their limit, no delivery inside a data write, a delivery failure that raises nothing further, a message
-  that holds no private data, alerts kept through a restore, and an alert raised and delivered while a restore has
-  failed.
+- **ALR-9** **Tests** MUST cover: one message per condition, every end in ALR-2's table, the daily reminder, the end
+  message, an event, the retries and their limit, no delivery inside a data write, a delivery failure that raises
+  nothing further, a message that holds no private data, alerts kept through a restore, and an alert raised and
+  delivered while a restore has failed.
 
 ### 25.2 Email alerts
 

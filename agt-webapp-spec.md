@@ -121,7 +121,7 @@ Some rules apply only to apps that have an optional feature. Each such feature h
 | Tag | An app has it if it … | Rules |
 | --- | --- | --- |
 | `uploads` | stores uploaded files (DATA-9) | §7.4, APP-12 |
-| `members` | has member accounts | §9.4 |
+| `members` | has member accounts | §9.4, APP-11 |
 | `iam` | offers AGT sign-in | §9.5, APP-18 |
 | `discord` | posts to Discord webhooks | §10.9, APP-16 |
 | `email` | delivers alerts by email | §25.2 |
@@ -219,7 +219,7 @@ Every other rule applies to every app, though it can still have clauses for one 
   | `localStorage` keys | `agt_<app_snake>_*` (e.g. `agt_<app_snake>_settings`) |
   | Docker Compose service / named volume | `<app>` / `<app>-data` |
   | Docker image | `agt-<app>:latest` |
-  | Database tables | The app's own: `app_<name>`; a library's: `<owner>_<name>`; every other name is the core's (MIG-2) |
+  | Database tables | The app's own: `app_<name>`; a library's: `<owner>_<name>`; every other name, and `app_secrets`, is the core's (MIG-2) |
   | Backup file / manifest `format` | `agt-<app>-backup-<timestamp>.zip` / `agt-<app>-backup` |
 
 - **NAME-3** Every app MUST use the same CSRF header: `x-agt-request: 1` (see SEC-5).
@@ -389,10 +389,10 @@ agt_<app_snake>/
 
 Each rule here is the app's half of the core rules its label names (SPEC-10). The core does the rest.
 
-- **APP-1** **Starting (SRV-1, SRV-3, SRV-8, CFG-2, CON-1, CON-2).** `server/index.ts` MUST be the app's only file
-  that reads `process.env`. It MUST pass the environment and the app's definition (§24.2) to the core, which reads the
-  config file, checks everything and listens. App code MUST read configuration, secrets and state only from the
-  `AppContext`, never from module-level variables.
+- **APP-1** **Starting (SRV-1, SRV-3, SRV-8, CFG-2, CON-1, CON-2, CON-11).** `server/index.ts` MUST be the app's only
+  file that reads `process.env`. It MUST pass the environment and the app's definition (§24.2) to the core, which
+  reads the config file, checks everything and listens. App code MUST read configuration, secrets and state only from
+  the `AppContext`, never from module-level variables.
 - **APP-2** **Routes (SRV-12, API-1, API-2, API-10, API-11, MEM-6).** Every route of the app MUST be an entry of its
   route tables in `server/<area>Routes.ts`, with every field of SRV-12 that applies: the right `auth`, `writesData`,
   complete TypeBox schemas for what goes in and out, `operationId`, `tag` and `summary`. Paths and verbs MUST follow
@@ -441,8 +441,8 @@ Each rule here is the app's half of the core rules its label names (SPEC-10). Th
   and list both in its README. A message MUST hold only what a visitor may read. A staff message about anything else
   holds at most its kind, level, category and a link.
 - **APP-17** **Alerts (ALR-1, ALR-2, ALR-4).** App code MUST raise an alert only for a problem the Admin has to act
-  on, declared in its definition with its start and end, and with text that holds no content, names, addresses,
-  secrets or raw errors.
+  on, declared in its definition with its start and an end that always comes (ALR-1), and with text that holds no
+  content, names, addresses, secrets or raw errors.
 - **APP-18** **AGT sign-in (IAM-7, IAM-12).** The app MUST give the library its default role and an example
   `iam.roleMap` for its roles, and its README MUST have the IAM-12 section.
 - **APP-19** **Calls and state in the browser (FE-2, FE-3, FE-4, FE-5).** App code MUST call the API only through the
@@ -471,15 +471,17 @@ Each rule here is the app's half of the core rules its label names (SPEC-10). Th
   MUST list the fields of its entry in the file.
 - **APP-27** **Portal codes (UI-14).** Portal codes MUST be shown only with the core's portal code component, which
   adds the hexadecimal text.
-- **APP-28** **What the README says (SEC-4, AUTH-7, BAK-2, LOG-23, UPL-7, ALR-8, MAIL-1).** The app's README MUST
-  carry the operator texts these rules ask for, in the sections of DOC-1.
+- **APP-28** **What the README and upgrade notes say (AUTH-6, AUTH-7, UPL-7, UPL-8, MEM-9, MEM-11, SEC-4, DSC-4,
+  BAK-2, BAK-4, BAK-5, BAK-11, BAK-17, LOG-17, LOG-23, ALR-8, MAIL-1).** The app's README MUST carry the operator
+  texts these rules ask for, in the sections of DOC-1, and its upgrade notes (VER-9) those of UPL-8 and BAK-17. A rule
+  of a feature the app does not have asks for nothing.
 - **APP-29** **Moving to the core (ADO-1, ADO-2, ADO-3, ADO-4, MIG-5).** An app with an existing database MUST write
   its one adoption step, keep the old migrations it starts from, and give the ADO-3 steps for going back in its
   upgrade notes. An app that gives a feature to a library MUST write the handover migration.
 - **APP-30** **Tests (API-13, TEST-4).** The app MUST test its own routes, access rules, migrations and restore checks
   with the helpers the core ships (PKG-7).
-- **APP-31** **The Markdown editor (UI-20).** An app with the editor library MUST pass it only the text, what Save and Close
-  do, and the upload function. Its own steps, such as **Submit for review**, MUST be buttons of its Title Bar.
+- **APP-31** **The Markdown editor (UI-20).** An app with the editor library MUST pass it only the text, what Save and
+  Close do, and the upload function. Its own steps, such as **Submit for review**, MUST be buttons of its Title Bar.
 
 ## 11. Optional features in app code
 
@@ -494,11 +496,12 @@ section.
   anonymous writes MUST NOT include ALTCHA.
 - **ALT-2** Server: `GET /api/altcha/challenge` MUST issue challenges with `altcha-lib` (SHA-256, cost and TTL from
   `altcha.*`). The HMAC key MUST be generated once (32 random bytes) **at startup**, after migrations and before the
-  server listens, if `app_secrets` has none, and again at the end of a restore (BAK-4 step 5) if the restored data has
-  none, and stored there (SEC-8); requests only read it, so `GET /api/altcha/challenge` never writes the main
-  database. It MUST NOT be read from `config.yaml` or the environment. Each solved challenge MUST be accepted **once**
-  (atomically insert each used challenge ID with its expiry into an `altcha_used` table and purge expired rows);
-  expired challenges MUST be rejected with `400 captcha_failed` and a message telling the user to verify again.
+  server listens, if the app has none yet, and again in a restore (BAK-4 step 5) if the restored data has none,
+  through the core's function for generated secrets (CON-11, SEC-8); requests only read it, so `GET
+  /api/altcha/challenge` never writes the main database. It MUST NOT be read from `config.yaml` or the environment.
+  Each solved challenge MUST be accepted **once** (atomically insert each used challenge ID with its expiry into an
+  `app_altcha_used` table and purge expired rows); expired challenges MUST be rejected with `400 captcha_failed` and a
+  message telling the user to verify again.
 - **ALT-3** Client: the `altcha` widget MUST be bundled and lazy-loaded only when the form opens; its
   proof-of-work worker MUST be a same-origin bundled worker (`worker-src 'self'`). It MUST be styled with the
   `--altcha-*` variables mapped to AGT tokens, and MUST NOT be loaded from a CDN.

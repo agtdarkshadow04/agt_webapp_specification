@@ -693,7 +693,8 @@ summary:focus-visible {
   color: var(--agt-orange);
 }
 
-.quiet-button[aria-pressed='true']:hover:not(:disabled) {
+.quiet-button[aria-pressed='true']:hover:not(:disabled),
+.quiet-button[aria-expanded='true']:hover:not(:disabled) {
   color: var(--agt-orange);
   background: color-mix(in srgb, var(--agt-orange) 10%, transparent);
 }
