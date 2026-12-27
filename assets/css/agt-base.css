@@ -725,7 +725,7 @@ summary:focus-visible {
   left: 50%;
   z-index: 70;
   padding: 0.28rem 0.5rem;
-  visibility: hidden;
+  display: none; /* not visibility: a hidden one would still widen the page */
   border-radius: 0.4rem;
   color: var(--bg);
   background: var(--text);
@@ -759,7 +759,7 @@ summary:focus-visible {
 }
 
 :is(:hover, :focus-visible):not([data-tooltip-hidden]) > .tooltip {
-  visibility: visible;
+  display: block;
 }
 
 /* Action Bar. */
@@ -803,7 +803,7 @@ summary:focus-visible {
   right: 0;
   z-index: 60;
   width: max-content;
-  min-width: 14rem;
+  min-width: min(14rem, calc(100vw - 1.6rem));
   max-width: calc(100vw - 1.6rem);
   max-height: min(24rem, 70vh);
   padding: 0.35rem;
@@ -1142,8 +1142,10 @@ summary:focus-visible {
   .action-bar {
     gap: 0.1rem;
   }
+}
 
-  /* The menu opens from the bar, not from its button, which may be too far left. */
+/* The menu opens from the bar, not from its button, which may be too far left. Up to 960 px, for 2x text (A11Y-6). */
+@media (max-width: 960px) {
   .action-bar .menu-anchor {
     position: static;
   }
@@ -1151,6 +1153,7 @@ summary:focus-visible {
   .action-bar .menu {
     right: 0;
     left: auto;
+    min-width: min(14rem, 100%);
     max-width: 100%;
   }
 }

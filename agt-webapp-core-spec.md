@@ -2255,6 +2255,7 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
   - **Tooltip** (`.tooltip`): every quiet icon button MUST have one with its translated name. It MUST show on hover
     and on keyboard focus, stay while the pointer is on it, and hide on Escape (WCAG 1.4.13). It is
     `aria-hidden="true"`, because the button's `aria-label` already says it, and takes the place of `title` (A11Y-3).
+    The core MUST place it with `.align-start` or `.align-end` when it would leave the window.
   - **Action Bar** (`.action-bar`, `role="toolbar"` with a translated name): one row of quiet icon buttons on a thin
     line, with thin separators between groups. Only a few main actions are buttons; the others go in its **More**
     menu. A bar that can be pinned has a **Pin action bar** button, stays in view while it is on (`.is-pinned`), and
@@ -2262,9 +2263,9 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
     third of a window at least 480 px high, and lower windows MUST NOT pin the bar.
   - **Menu** (`.menu`): a raised panel with a thin neutral border. Every entry MUST have an icon and text; groups are
     separated by a line, and dangerous actions are in `--error-text`. It follows the ARIA menu button pattern: Enter,
-    Space or Down opens it, arrows move, Escape closes it and returns focus. On phones a menu of an action bar opens
-    across from the bar's right edge, and elsewhere `.align-start` opens one from its button's left edge, so none
-    leaves the window.
+    Space or Down opens it, arrows move, Escape closes it and returns focus. On windows of 960 px and less a menu of
+    an action bar opens across from the bar's right edge, and elsewhere `.align-start` opens one from its button's
+    left edge, so none leaves the window.
   - **Chips** (`.chip`): rounded labels for status, visibility, tags and categories, with text, never colour alone. A
     tag or level with a colour of its own keeps it as the border and a 15% tint behind text in `--text` (`.chip-tag`
     with `--chip-color`, UI-1).
