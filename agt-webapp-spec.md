@@ -418,9 +418,10 @@ agt_<app_snake>/
   - The spec version the app follows MUST have the same major version as the one its core release names (CORE-2).
 - **PKG-5** **Files from the template.** Files that cannot live in a package (`Dockerfile`, `docker-compose.yml`, the
   entry pages, `.npmrc`, the CI workflow and the others the template lists) MUST start as the template's and change
-  only where the template marks a place for the app. The core's file check compares them with the template of the core
-  version the app uses and lists every difference; it MUST run in CI and list none. A new app MUST start from the
-  template's latest release tag, not from its default branch, and follow the checklist in the template's README.
+  only where the template marks a place for the app. The names of the Compose service and volume are such a place. The
+  core's file check compares them with the template of the core version the app uses and lists every difference; it
+  MUST run in CI and list none. A new app MUST start from the template's latest release tag, not from its default
+  branch, and follow the checklist in the template's README.
 - **PKG-6** **Security fixes.** The app's CI MUST compare its core version with `security.json` on the core's `main`
   on every PR and once a week, and fail when the version is affected (CORE-4). GitHub can turn off scheduled runs in a
   quiet repository, so the issue the core's release opens in the app is the main warning. A listed fix MUST be
@@ -519,10 +520,12 @@ Each rule here is the app's half of the core rules its label names (SPEC-10). Th
   BAK-2, BAK-4, BAK-5, BAK-11, BAK-17, LOG-17, LOG-23, ALR-8, MAIL-1).** The app's README MUST carry the operator
   texts these rules ask for, in the sections of DOC-1, and its upgrade notes (VER-9) those of UPL-8 and BAK-17. A rule
   of a feature the app does not have asks for nothing.
-- **APP-29** **Moving to the core (ADO-1, ADO-2, ADO-3, ADO-4, ADO-5, MIG-5).** An app with an existing database MUST
-  write its one adoption step, and another for its log store, keep the old migrations both start from, and give the
-  ADO-3 steps for going back in its upgrade notes. An app that gives a feature to a library MUST write the handover
-  migration.
+- **APP-29** **Moving to the core (ADO-1, ADO-2, ADO-3, ADO-4, ADO-5, MIG-5, CON-13).** An app with an existing database
+  MUST write its one adoption step, and another for its log store, keep the old migrations both start from, and give
+  the ADO-3 steps for going back in its upgrade notes. An app that gives a feature to a library MUST write the
+  handover migration. An app with old names MUST list them (CON-13), and MUST keep the names of its Compose service and
+  named volume, as a permanent deviation from NAME-2 and DEP-2 (DOC-3): the core cannot see another volume, so a new
+  name would start the app without its data.
 - **APP-30** **Tests (API-13, TEST-4).** The app MUST test its own routes, access rules, migrations and restore checks
   with the helpers the core ships (PKG-7).
 - **APP-31** **The Markdown editor (UI-20).** An app with the editor library MUST pass it only the text, what Save and
@@ -569,7 +572,8 @@ Each rule here is the app's half of the core rules its label names (SPEC-10). Th
 - **SRV-8** The server MUST refuse to start (exit 1, one clear log line) on an invalid config file, a database schema
   newer than the app supports, a missing required secret, an invalid setup password (AUTH-5), a failed `listen()`, a
   failed pre-migration snapshot (BAK-15), and every other case a rule sends here: a restore that was interrupted or
-  could not be rolled back (BAK-11), an invalid Discord webhook URL (DSC-1) or an invalid embed origin (EMB-2).
+  could not be rolled back (BAK-11), an invalid Discord webhook URL (DSC-1), an invalid embed origin (EMB-2) or an old
+  and a new database file side by side (CON-13).
 - **SRV-9** Static files: the server MUST register `@fastify/static` on `dist/` with `index: false` and serve `GET /`
   → `index.html`, `GET /admin` → `admin.html`, redirect `/admin/` → `/admin`, and in apps with an embed `GET /embed` →
   `embed.html` (EMB-1). Hashed files under `/assets/` MUST get `Cache-Control: public, max-age=31536000, immutable`;
@@ -3872,6 +3876,7 @@ libraries.
   | Pages and menu entries | Public pages by query parameter, header buttons, account menu entries, footer links | My articles | FE-4, UI-17, UI-18 |
   | Tables and migrations | Its numbered list | Discord's queue of messages | §24.3 |
   | Moving existing data (app only) | Its old lists of migrations, its adoption steps for the database and the log store, and its handovers | The Event Calendar's first version on the core | ADO-1, ADO-5, MIG-5 |
+  | Old names (app only) | The names it used before the core | The Event Calendar's `agt-calendar.sqlite` | CON-13 |
   | Restore checks | The tables it expects | Discord's queue exists after a restore | CON-7 |
   | Settings | `config.yaml` groups and dashboard settings | `discord.enabled` | CFG-5, CFG-6 |
   | Secrets and startup checks | The secrets it needs, and a check of them | A bad webhook URL stops the start | CON-3 |
@@ -3951,6 +3956,18 @@ libraries.
     member. Its identifiers MUST be unique and MUST NOT match MEM-3's pattern for usernames (an email address has an
     `@`). The core MUST ask it only when no username matches. It MUST make every other check itself, with the same
     answer and the same time as for an unknown username.
+- **CON-13** **Old names.** An app that used other names than NAME-2, CFG-2 or CFG-5 before it moved to the core MUST
+  list them in its definition, each with its new name: environment variables, `config.yaml` keys and the database
+  file.
+  - **Variables and keys.** The core MUST accept both names, as VER-10 says for a renamed one.
+  - **The database file.** The core MUST look for the old file before anything opens or creates the main database, and
+    only when `config.yaml` does not set `storage.databaseFile`:
+    - If only the old file exists in `storage.dataDir`, the core MUST use it under its old name, and MUST NOT rename
+      it: its `-wal` and `-shm` files belong to it, and the old version needs the name to go back (ADO-3).
+    - If both exist, the core MUST refuse to start (SRV-8) with one line that names both files and tells the operator
+      to set `storage.databaseFile` to the right one.
+  - **Tests** MUST show that an existing installation starts with its data and its settings under the old names, that
+    a new one gets the new names, and that two database files stop the start.
 
 ### 24.3 Owners and migrations
 

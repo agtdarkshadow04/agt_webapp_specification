@@ -57,6 +57,7 @@ python3 scripts/check_spec.py --write   # regenerate rules.json (SPEC-5) after c
   October) and at least every six months, check the STACK-1 versions against their maintainers' support policies.
   Raising a required version is a major spec change; open an issue for it.
 - **The core is the implementation.** Rules in the core's sections describe what `agt_webapp_core` does. When building
-  it shows that a rule is wrong, correct the rule here. A version is tagged only once a core release candidate
-  implements it (SPEC-9).
+  it shows that a rule is wrong, correct the rule here. A final version is tagged only once a core release
+  candidate implements it (SPEC-9). A release candidate of the spec, `vX.Y.Z-rc.N`, does not wait for that: it is
+  tagged on `main` when the maintainer asks, while the version is still `Unreleased` (SPEC-1), and changes no file.
 - Commit messages: short imperative sentence.

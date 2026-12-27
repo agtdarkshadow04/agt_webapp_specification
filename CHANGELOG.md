@@ -79,7 +79,7 @@ SHOULD or MAY.
   binds both is split in two.
 - **SPEC-4, the test for a new MUST:** a new or stricter MUST names a concrete case it prevents.
 - **§24 The core repository:** CORE-1 to CORE-6 (its tests, one version, packages, security fixes for the current and
-  the previous major, what it ships for apps, its licence), connection points (CON-1 to CON-12), an own list of
+  the previous major, what it ships for apps, its licence), connection points (CON-1 to CON-13), an own list of
   migrations for each owner (MIG-1 to MIG-6), and the adoption of an existing database (ADO-1 to ADO-5) with a
   `pre-adoption` snapshot the old version can restore.
 - **§25 Alerts** (ALR-1 to ALR-9): conditions with a start and an end, an **Alerts** tab, one message at the start,
@@ -407,9 +407,20 @@ Per app:
 - **AGT Dispatch:**
   - [ ] Replace its editor the same way, and delete its deviation. **Submit for review** goes in the Title Bar.
   - [ ] Hand its Discord outbox over to the library in the adoption step.
-- **AGT Event Calendar and AGT Galactic Trivia:**
-  - [ ] Keep their own features as app code: the Amplify migration and ALTCHA (§11.1), and the CSV import.
+- **AGT Event Calendar:**
+  - [ ] Keep its own features as app code: the Amplify migration and ALTCHA (§11.1).
+  - [ ] List its old names in the definition (CON-13): the database file `agt-calendar.sqlite`; `AGT_SETUP_PASSWORD`,
+    `AGT_CONFIG_FILE`, `AGT_SERVER_HOST` and `AGT_STATIC_DIR`; and the backup limits `migration.maxZipBytes`,
+    `migration.maxUncompressedBytes` and `migration.maxEntries`, now under `backup`.
+  - [ ] Keep the Compose service `calendar` and the volume `calendar-data` (APP-29), and move the NAME-2 row of its
+    deviations to that alone.
+  - [ ] Take the standard cookie name in place of `agt_session` (AUTH-8), and tell operators that the Admin signs in
+    again after the upgrade.
+- **AGT Galactic Trivia:**
+  - [ ] Keep its CSV import as app code.
 - **HTF Operations Log:**
+  - [ ] Hand its Discord outbox, `log_announcements`, over to the library in the adoption step, with the status and
+    attempts of every message, so nothing is announced twice. `first_published_at` stays with the app's logs.
   - [ ] Keep the HTF theme as a permanent deviation: `src/htf-theme.css` comes right after the core's stylesheet.
     Check it against the new parts of UI-19 in both themes.
 - **AGT Screenshot Scanner:**
