@@ -475,9 +475,10 @@ Each rule here is the app's half of the core rules its label names (SPEC-10). Th
   BAK-2, BAK-4, BAK-5, BAK-11, BAK-17, LOG-17, LOG-23, ALR-8, MAIL-1).** The app's README MUST carry the operator
   texts these rules ask for, in the sections of DOC-1, and its upgrade notes (VER-9) those of UPL-8 and BAK-17. A rule
   of a feature the app does not have asks for nothing.
-- **APP-29** **Moving to the core (ADO-1, ADO-2, ADO-3, ADO-4, MIG-5).** An app with an existing database MUST write
-  its one adoption step, keep the old migrations it starts from, and give the ADO-3 steps for going back in its
-  upgrade notes. An app that gives a feature to a library MUST write the handover migration.
+- **APP-29** **Moving to the core (ADO-1, ADO-2, ADO-3, ADO-4, ADO-5, MIG-5).** An app with an existing database MUST
+  write its one adoption step, and another for its log store, keep the old migrations both start from, and give the
+  ADO-3 steps for going back in its upgrade notes. An app that gives a feature to a library MUST write the handover
+  migration.
 - **APP-30** **Tests (API-13, TEST-4).** The app MUST test its own routes, access rules, migrations and restore checks
   with the helpers the core ships (PKG-7).
 - **APP-31** **The Markdown editor (UI-20).** An app with the editor library MUST pass it only the text, what Save and

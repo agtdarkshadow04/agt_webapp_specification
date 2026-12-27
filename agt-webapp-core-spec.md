@@ -1695,9 +1695,12 @@ records the outcome, the server log entry records the error. The two share the r
   touch them (LOG-17): a second SQLite file, `storage.logDatabaseFile` (default `logs.sqlite`, relative to `dataDir`),
   opened with the same pragmas as the main database (DATA-5).
 
-  The log store MUST have its own numbered migrations in `server/migrations/logs/NNNN_*.sql`, listed in
-  `LOG_MIGRATIONS` and run at startup like DATA-3/DATA-4. It also holds the alerts and their queue (ALR-1), and a
-  `log_meta` key-value table (the IP-hash key and the server-log "seen" marker).
+  The log store MUST have one list of numbered migrations of its own, the core's `server/migrations/logs/NNNN_*.sql`,
+  listed in `LOG_MIGRATIONS`; libraries and apps add none. The core MUST record the number of the last one in
+  `log_meta` (`schema_version`), in that migration's own transaction, and set `PRAGMA user_version` to `1000000`, as
+  in the main database (DATA-5). It MUST run them at startup and MUST refuse to start on a newer version (SRV-8). A
+  log store from before the core is adopted first (ADO-5). The log store also holds the alerts and their queue
+  (ALR-1), and a `log_meta` key-value table (the schema version, the IP-hash key and the server-log "seen" marker).
 - **LOG-2** Log tables MUST be append-only from the application's point of view: rows MUST NOT be updated, except the
   `count`/`last_at` columns of a coalesced audit entry (LOG-11), and MUST be deleted only by retention (LOG-15) or,
   for the server log only, by the admin (LOG-20). Log tables are exempt from DATA-8.
@@ -2629,6 +2632,7 @@ libraries.
   | Error codes and audit details | Its codes with their status, and `request.audit` in its handlers | `civilization_in_use` with status 409 | API-6, LOG-14 |
   | Pages and menu entries | Public pages by query parameter, header buttons, account menu entries, footer links | My articles | FE-4, UI-17, UI-18 |
   | Tables and migrations | Its numbered list | Discord's queue of messages | §24.3 |
+  | Moving existing data (app only) | Its old lists of migrations, its adoption steps for the database and the log store, and its handovers | The Event Calendar's first version on the core | ADO-1, ADO-5, MIG-5 |
   | Restore checks | The tables it expects | Discord's queue exists after a restore | CON-7 |
   | Settings | `config.yaml` groups and dashboard settings | `discord.enabled` | CFG-5, CFG-6 |
   | Secrets and startup checks | The secrets it needs, and a check of them | A bad webhook URL stops the start | CON-3 |
@@ -2770,6 +2774,25 @@ is moved to owners once, by its **adoption step**.
 - **ADO-4** **Tests.** The tests MUST show that an adopted database has the same schema as a new one; that no row or
   column was lost, from databases of several old versions; that an old backup restores; that the old version restores
   the `pre-adoption` snapshot; and that five restarts of a failing upgrade keep it.
+- **ADO-5** **The log store.** An app from before the core also has a log store with a numbered list of its own. The
+  same number means different tables in different apps, so the core MUST NOT take it for a version of its own list.
+  When the log store has a `user_version` above 0 and below `1000000`, the core MUST:
+  1. run the app's old log migrations to their last version. The app keeps those too;
+  2. run the app's log adoption step in one transaction. It reshapes the tables into the core's and records the
+     `schema_version` it starts from and `user_version` `1000000` (LOG-1);
+  3. go on with the core's own list.
+
+  - **What is kept.** Every audit and server log entry MUST keep its `id`, its order (`seq`) and its content, and
+    `log_meta` its IP-hash key (LOG-12) and "seen" marker.
+  - **When.** At startup it MUST run after the main database has been adopted and migrated, so an upgrade that fails
+    there leaves the log store as the old version knows it. Until then the core MUST hold log entries in memory, as
+    well as writing them to stdout, and add them afterwards. With a failed restore (BAK-11), which leaves the main
+    database closed, it MUST run at once, because the recovery needs the audit log and the alerts.
+  - **If it fails,** the transaction MUST be rolled back and the app MUST refuse to start (SRV-8). LOG-3 MUST NOT hide
+    this: it covers one entry that cannot be written, not a log store with the wrong tables.
+  - **Tests** MUST show, for the app's own old log stores of every version, that the adopted store has the same schema
+    as a new one, that no entry and no `log_meta` value was lost, that the same address still gives the same
+    `ip_hash`, that an entry and an alert can be written afterwards, and that a failed adoption changes nothing.
 
 ## 25. Alerts
 

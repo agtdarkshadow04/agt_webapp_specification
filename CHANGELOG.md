@@ -80,7 +80,7 @@ SHOULD or MAY.
 - **SPEC-4, the test for a new MUST:** a new or stricter MUST names a concrete case it prevents.
 - **§24 The core repository:** CORE-1 to CORE-6 (its tests, one version, packages, security fixes for the current and
   the previous major, what it ships for apps, its licence), connection points (CON-1 to CON-11), an own list of
-  migrations for each owner (MIG-1 to MIG-6), and the adoption of an existing database (ADO-1 to ADO-4) with a
+  migrations for each owner (MIG-1 to MIG-6), and the adoption of an existing database (ADO-1 to ADO-5) with a
   `pre-adoption` snapshot the old version can restore.
 - **§25 Alerts** (ALR-1 to ALR-9): conditions with a start and an end, an **Alerts** tab, one message at the start,
   one a day at most while it lasts and one at the end, and no private data in any of them. **§25.2 Email alerts**
@@ -364,7 +364,7 @@ Each group below is one change: work through its checklist in the upgrade PR (SP
 **Per app**. Start with the core: most of the other changes come with it, and the groups after it say only what is
 left for the app.
 
-#### Moving to the core (§1.1, §4, §24, PKG-1 to PKG-7, ADO-1 to ADO-4): every app
+#### Moving to the core (§1.1, §4, §24, PKG-1 to PKG-7, ADO-1 to ADO-5): every app
 
 - [ ] Install the core and the libraries for the app's features from one release of `agt_webapp_core` (PKG-1), and add
       `allow-remote=root` to `.npmrc` (PKG-3).
@@ -382,6 +382,8 @@ left for the app.
   `app.route(` and `config: { writesData`.
 - [ ] Move the app's SQL to `server/repository/<area>.ts` (APP-6), and rename its tables to `app_<name>` in the
   adoption step (MIG-2).
+- [ ] Write the log store's adoption step and its tests (ADO-5), and keep `server/migrations/logs/` for it: audit
+  entries and the IP-hash key stay.
 - [ ] Write the adoption step and its tests (ADO-1, ADO-2, ADO-4): the old list stays, and what the app stored in
   extra columns of members or uploads moves to tables of its own.
 - [ ] Run the tests the core ships for apps in `npm run check` (PKG-7).
