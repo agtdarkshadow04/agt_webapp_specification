@@ -414,11 +414,27 @@ Per app:
     `agt_event_calendar_session` and the variables `AGT_EVENT_CALENDAR_*`. The backup limits move from `migration.*` to
     `backup.*`.
   - [ ] Deprecate the old variables and keys in a 3.x minor release first, which accepts both names (VER-10).
-  - [ ] Tell operators in the app's upgrade notes to move with a backup: make one in the old version, install the new
-    version, restore it. The notes also say what a backup does not carry over: `.env` (enter its values again under the
-    new names), `config.yaml` (copy it and rename the three limits) and the server and audit logs (they start fresh;
-    the old ones stay in the volume `calendar-data`). The old volume stays until the operator has checked the new
-    installation.
+  - [ ] In the adoption step, rename the `settings` rows of the three limits to `backup.*`: an Admin can have saved them
+    in the dashboard, and then the backup holds them under the old names.
+  - [ ] Remove `altcha.hmacKey` from the `config.yaml` schema, and its SEC-8 row from the deviations.
+  - [ ] Its operators move with a backup to a new installation. This replaces two of the steps above: the log store's
+    adoption (ADO-5), because the logs start fresh, and the ADO-3 steps for going back, because a new installation has
+    no `pre-adoption` snapshot. Keep the main database's adoption step, which the restore runs (ADO-1), and list APP-29
+    as a permanent deviation for the two parts (DOC-3).
+  - [ ] Give operators these steps in the app's upgrade notes, in this order:
+    - Keep copies of `.env` and `config.yaml`. Export the audit log if it is still needed: a backup has no logs.
+    - Make a backup and download it, then stop the old installation at once, **before** checking out the new tag: `docker
+      compose down`, or `sudo systemctl stop agt-event-calendar`. Whatever is submitted after the backup is lost, and
+      the new version cannot start while the old one holds the port.
+    - Check out the new tag. In `.env`, use the new names and set a new `AGT_EVENT_CALENDAR_SETUP_PASSWORD`. In
+      `config.yaml`, rename `migration.*` to `backup.*`, delete `altcha.hmacKey` and any `storage.databaseFile`, and
+      raise `backup.maxZipBytes` if the backup is larger than 200 MB (and the other two limits to match).
+    - Start the new version, create a temporary Admin at `/admin` and restore the backup, which brings back the real
+      Admin. Then remove the setup password and restart.
+    - To go back: stop the new version, check out the old tag, put back the copies of `.env` and `config.yaml`, and
+      start the old version, which still has its data in the volume `calendar-data` (or in
+      `/var/lib/agt-event-calendar`). Changes made since the backup are lost.
+    - Delete the old data only once the new installation is checked and its logs are no longer needed.
 - **AGT Galactic Trivia:**
   - [ ] Keep its CSV import as app code.
 - **HTF Operations Log:**
