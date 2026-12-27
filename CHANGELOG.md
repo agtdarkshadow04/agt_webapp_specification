@@ -423,12 +423,13 @@ Per app:
     as a permanent deviation for the two parts (DOC-3).
   - [ ] Give operators these steps in the app's upgrade notes, in this order:
     - Keep copies of `.env` and `config.yaml`. Export the audit log if it is still needed: a backup has no logs.
-    - Make a backup and download it, then stop the old installation at once, **before** checking out the new tag: `docker
-      compose down`, or `sudo systemctl stop agt-event-calendar`. Whatever is submitted after the backup is lost, and
+    - Make a backup and download it, then stop the old installation at once, **before** checking out the new tag:
+      `docker compose down`, or `sudo systemctl stop agt-event-calendar`. Whatever is submitted after the backup is lost, and
       the new version cannot start while the old one holds the port.
     - Check out the new tag. In `.env`, use the new names and set a new `AGT_EVENT_CALENDAR_SETUP_PASSWORD`. In
-      `config.yaml`, rename `migration.*` to `backup.*`, delete `altcha.hmacKey` and any `storage.databaseFile`, and
-      raise `backup.maxZipBytes` if the backup is larger than 200 MB (and the other two limits to match).
+      `config.yaml`, rename `migration.*` to `backup.*`, delete `altcha.hmacKey` and the `storage` group (its paths
+      belong to the old installation), and raise `backup.maxZipBytes` if the backup is larger than 200 MB (and the
+      other two limits to match).
     - Start the new version, create a temporary Admin at `/admin` and restore the backup, which brings back the real
       Admin. Then remove the setup password and restart.
     - To go back: stop the new version, check out the old tag, put back the copies of `.env` and `config.yaml`, and
