@@ -79,7 +79,7 @@ SHOULD or MAY.
   binds both is split in two.
 - **SPEC-4, the test for a new MUST:** a new or stricter MUST names a concrete case it prevents.
 - **§24 The core repository:** CORE-1 to CORE-6 (its tests, one version, packages, security fixes for the current and
-  the previous major, what it ships for apps, its licence), connection points (CON-1 to CON-11), an own list of
+  the previous major, what it ships for apps, its licence), connection points (CON-1 to CON-12), an own list of
   migrations for each owner (MIG-1 to MIG-6), and the adoption of an existing database (ADO-1 to ADO-5) with a
   `pre-adoption` snapshot the old version can restore.
 - **§25 Alerts** (ALR-1 to ALR-9): conditions with a start and an end, an **Alerts** tab, one message at the start,
@@ -382,6 +382,8 @@ left for the app.
   `app.route(` and `config: { writesData`.
 - [ ] Move the app's SQL to `server/repository/<area>.ts` (APP-6), and rename its tables to `app_<name>` in the
   adoption step (MIG-2).
+- [ ] If members can sign in with an email address (AGT Knowledge Base), keep the address in a table of the app's and
+  give the core a lookup and a field for it (CON-12, MEM-3).
 - [ ] Write the log store's adoption step and its tests (ADO-5), and keep `server/migrations/logs/` for it: audit
   entries and the IP-hash key stay.
 - [ ] Write the adoption step and its tests (ADO-1, ADO-2, ADO-4): the old list stays, and what the app stored in

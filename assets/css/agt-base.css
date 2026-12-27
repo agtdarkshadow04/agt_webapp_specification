@@ -765,7 +765,9 @@ summary:focus-visible {
 /* Action Bar. */
 .action-bar {
   padding: 0.3rem 0;
+  position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.15rem;
   border-bottom: 1px solid var(--line-soft);
@@ -811,6 +813,11 @@ summary:focus-visible {
   border-radius: var(--radius-sm);
   background: var(--surface-raised);
   box-shadow: var(--shadow);
+}
+
+.menu.align-start {
+  right: auto;
+  left: 0;
 }
 
 .menu[hidden] {
@@ -1071,7 +1078,7 @@ summary:focus-visible {
   font-size: 1.28rem;
 }
 
-.article-text a {
+.article-text a:not(.button) {
   color: var(--agt-orange);
 }
 
@@ -1134,6 +1141,28 @@ summary:focus-visible {
 
   .action-bar {
     gap: 0.1rem;
+  }
+
+  /* The menu opens from the bar, not from its button, which may be too far left. */
+  .action-bar .menu-anchor {
+    position: static;
+  }
+
+  .action-bar .menu {
+    right: 0;
+    left: auto;
+    max-width: 100%;
+  }
+}
+
+/* The editor's eight buttons on one row, from 300 px (UI-12, UI-20). */
+@media (max-width: 400px) {
+  .action-bar .quiet-button {
+    width: 1.9rem;
+  }
+
+  .action-bar-separator {
+    margin-inline: 0.15rem;
   }
 }
 

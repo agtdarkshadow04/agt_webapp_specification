@@ -422,11 +422,11 @@ Each rule here is the app's half of the core rules its label names (SPEC-10). Th
 - **APP-10** **Audit details (LOG-11, LOG-14).** Every state-changing route of the app MUST set `request.audit` with
   the target and a summary: names, changed field names and counts, never field values, text or secrets. A GET route
   that downloads or exports private data MUST have `audit: true`.
-- **APP-11** **Who may do what (AUTH-9, MEM-1, MEM-2, MEM-5, MEM-7, CON-5, CON-8).** The app's definition MUST give
-  its roles from least to most powerful and say whether it uses security levels. Every member route MUST check the
-  role with `roleAtLeast()` on the server, and every read of restricted content MUST check the reader's level in the
-  query, whatever the UI hides. The definition MUST say what happens to a deleted member's content (CON-8), and the
-  README MUST too. Role and level checks MUST have tests.
+- **APP-11** **Who may do what (AUTH-9, MEM-1, MEM-2, MEM-5, MEM-7, CON-5, CON-8, CON-12).** The app's definition MUST
+  give its roles from least to most powerful and say whether it uses security levels. Every member route MUST check
+  the role with `roleAtLeast()` on the server, and every read of restricted content MUST check the reader's level in
+  the query, whatever the UI hides. The definition MUST say what happens to a deleted member's content (CON-8), and
+  the README MUST too. Role and level checks MUST have tests.
 - **APP-12** **Uploads (SEC-9, UPL-2, UPL-4, UPL-5, CON-6).** The app MUST tell the core which of its content uses
   which upload, in the same transaction as the content, and who may read it (CON-6). It MUST NOT serve an upload any
   other way.

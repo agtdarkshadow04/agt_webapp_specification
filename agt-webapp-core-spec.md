@@ -774,10 +774,10 @@ never a member, and a member is never the Admin.
   levels the column MUST stay 0, and the core MUST NOT show or return it.
 - **MEM-3** **Local credentials.** A local username MUST match `^[a-z0-9_.-]{3,64}$` and be unique (`400
   validation_failed` with field code `duplicate` otherwise). Sign-in MUST trim the entered username and lowercase it,
-  then compare it with the stored one. An app that stores members' email addresses (unique, compared ignoring case)
-  MAY also accept the email address in the username field. Local members' passwords MUST follow AUTH-2 (hashing and
-  the stored-hash check) and AUTH-3 (12–1024 characters). A wrong username, a wrong password, a deactivated member and
-  an AGT member signing in with the local form MUST all get the same `401 invalid_credentials`, and the server MUST
+  then compare it with the stored one. An app MAY also accept another identifier in the username field, such as an
+  email address, through its own lookup (CON-12). Local members' passwords MUST follow AUTH-2 (hashing and the
+  stored-hash check) and AUTH-3 (12–1024 characters). A wrong username, a wrong password, a deactivated member and an
+  AGT member signing in with the local form MUST all get the same `401 invalid_credentials`, and the server MUST
   verify against a dummy hash whenever there is no local hash to check, so timing does not tell them apart (AUTH-3).
 - **MEM-4** **Sessions.** Member sessions MUST follow AUTH-8, with their own cookie `agt_<app_snake>_member_session`
   (same attributes as the Admin cookie) and their own table (`member_sessions`), holding only the SHA-256 of each
@@ -2250,7 +2250,8 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
     (A11Y-4).
   - **Quiet icon button** (`.quiet-button`): no border or background, the icon in `--muted`, a soft fill on hover, and
     `--agt-orange` while it is on (`aria-pressed="true"`) or its menu is open. The bar's one main action adds
-    `.quiet-button-main`, a soft orange tint. Its target MUST be at least 24 px square, and 2.4 rem on phones.
+    `.quiet-button-main`, a soft orange tint. Its target MUST be at least 24 px square, and 2.4 rem on phones; in an
+    action bar on windows of 400 px and less, 1.9 rem wide.
   - **Tooltip** (`.tooltip`): every quiet icon button MUST have one with its translated name. It MUST show on hover
     and on keyboard focus, stay while the pointer is on it, and hide on Escape (WCAG 1.4.13). It is
     `aria-hidden="true"`, because the button's `aria-label` already says it, and takes the place of `title` (A11Y-3).
@@ -2261,7 +2262,9 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
     third of a window at least 480 px high, and lower windows MUST NOT pin the bar.
   - **Menu** (`.menu`): a raised panel with a thin neutral border. Every entry MUST have an icon and text; groups are
     separated by a line, and dangerous actions are in `--error-text`. It follows the ARIA menu button pattern: Enter,
-    Space or Down opens it, arrows move, Escape closes it and returns focus.
+    Space or Down opens it, arrows move, Escape closes it and returns focus. On phones a menu of an action bar opens
+    across from the bar's right edge, and elsewhere `.align-start` opens one from its button's left edge, so none
+    leaves the window.
   - **Chips** (`.chip`): rounded labels for status, visibility, tags and categories, with text, never colour alone. A
     tag or level with a colour of its own keeps it as the border and a 15% tint behind text in `--text` (`.chip-tag`
     with `--chip-color`, UI-1).
@@ -2645,6 +2648,7 @@ libraries.
   | Ways to deliver alerts | A function that sends one message | Email, a private Discord channel | ALR-6 |
   | Member roles (app only) | An ordered list | Reader, Reporter, Editor, Chief Editor | CON-5 |
   | Security levels (app only) | On or off | On in the Knowledge Base and Dispatch | CON-5 |
+  | Own fields of local members (app only) | See CON-12 | The Knowledge Base's email address, which also signs in | CON-12 |
   | Deleted members | What happens to what they made | Dispatch keeps the articles, with the name as text | CON-8 |
   | Uses and readers of uploads | See CON-6 | An image is readable at its article's level | CON-6 |
   | Response headers of one page | See CON-9 | `/embed` sets its own `frame-ancestors` | CON-9 |
@@ -2701,6 +2705,16 @@ libraries.
   For generated secrets (SEC-8), the core MUST offer a function that returns an owner's secret of a given name and,
   only in this work, creates it when it is missing. Each owner's names MUST be kept apart. The ALTCHA key is made this
   way (ALT-2).
+- **CON-12** **The app's own member fields.** The app MAY add fields of its own to local members, such as an email
+  address or a display name that differs from the username. For each it MUST give the schema, a translated label and
+  functions that read and write it.
+  - The core MUST show them in the Members tab and accept them in MEM-7's create and replace routes. It MUST call the
+    app's functions in the same transaction, so a refused field changes nothing. The values stay in a table of the
+    app's (MIG-2), except the display name, which the core stores (MEM-1).
+  - The app MAY give a **lookup** for sign-in (MEM-3): it takes what was entered and returns the ID of at most one
+    member. Its identifiers MUST be unique and MUST NOT match MEM-3's pattern for usernames (an email address has an
+    `@`). The core MUST ask it only when no username matches. It MUST make every other check itself, with the same
+    answer and the same time as for an unknown username.
 
 ### 24.3 Owners and migrations
 
@@ -2804,11 +2818,14 @@ Every app records alerts for the Admin and lists them in the dashboard. Sending 
 - **ALR-1** **What an alert is.** An alert MUST be a condition with a start and an end, not a log line. Its owner
   declares a code (`backup_failed`), what starts it and what ends it, or that it is an **event** without an end, such
   as a changed password.
-  - `context.alerts` MUST have `raise(code, params)` and `resolve(code)`. Raising an open condition again MUST only
+  - `context.alerts` MUST have `raise(code, { subject?, params? })` and `resolve(code, { subject? })`. A condition is
+    its code **and** its subject: when a code can apply to several things at once, such as jobs or webhooks, its owner
+    MUST name the one meant (`job_failing` with `upload_expiry`), so one job's success never ends another's alert. A
+    subject MUST be a fixed name from a definition, never data (ALR-4). Raising an open condition again MUST only
     count it and update its last time.
   - Every condition MUST be able to end. Its end MUST also cover its feature being turned off and a repair by hand,
-    because nobody can close one in the dashboard (ALR-5). At startup, the core MUST close open alerts whose code no
-    definition declares any more.
+    because nobody can close one in the dashboard (ALR-5). At startup, the core MUST close open alerts whose code or
+    subject no definition declares any more.
   - Alerts and their queue MUST be stored in the log store (§13), so a restore neither loses them nor brings old ones
     back, and "a restore failed" can be recorded. They are not log tables, so LOG-2 does not cover them. LOG-3
     applies. Closed alerts follow the server log's retention (LOG-16).
@@ -2825,15 +2842,15 @@ Every app records alerts for the Admin and lists them in the dashboard. Sending 
   | `admin_sign_in_failures` | 20 failed Admin sign-ins within an hour, from all addresses together | An hour passes with fewer |
   | `admin_password_changed` | The Admin's password was changed | Event |
   | `internal_errors` | 10 unexpected errors (`500`) within an hour | An hour passes with fewer |
-  | `job_failing` | A scheduled job failed three times in a row | It succeeds, or its feature is turned off |
+  | `job_failing` | A scheduled job, which is the subject, failed three times in a row | That job succeeds, or its feature is turned off |
 
   A library MUST raise one when its service keeps failing, for example AGT sign-in when AGT IAM refuses the app's key,
   or Discord when it gives up on a message.
-- **ALR-3** **No floods.** One condition MUST send one message when it starts, at most one reminder a day while it
-  lasts, and one when it ends. An event MUST send one message.
-- **ALR-4** **No private data.** A message MUST hold only the app's title, the problem, its times and count, and where
-  to look, with a link when `site.publicUrl` is set. It MUST NOT hold content, member names, IP addresses, secrets or
-  raw error text.
+- **ALR-3** **No floods.** One condition (code and subject, ALR-1) MUST send one message when it starts, at most one
+  reminder a day while it lasts, and one when it ends. An event MUST send one message.
+- **ALR-4** **No private data.** A message MUST hold only the app's title, the problem with its subject, its times and
+  count, and where to look, with a link when `site.publicUrl` is set. It MUST NOT hold content, member names, IP
+  addresses, secrets or raw error text.
 - **ALR-5** **The dashboard** MUST have an **Alerts** tab with the open alerts first, then the closed ones, and the
   state of each way to deliver, a failed delivery's reason included. While alerts are open or an event is unseen, the
   tab MUST show a badge with their count (as LOG-21). The routes:
@@ -2856,10 +2873,10 @@ Every app records alerts for the Admin and lists them in the dashboard. Sending 
   reason code). It MUST NOT raise an alert that goes out through the same way.
 - **ALR-8** **The limit.** An app that is down, or refuses to start, sends nothing. The README MUST say so and tell
   operators to have an outside monitor check `GET /api/health`.
-- **ALR-9** **Tests** MUST cover: one message per condition, every end in ALR-2's table, the daily reminder, the end
-  message, an event, the retries and their limit, no delivery inside a data write, a delivery failure that raises
-  nothing further, a message that holds no private data, alerts kept through a restore, and an alert raised and
-  delivered while a restore has failed.
+- **ALR-9** **Tests** MUST cover: one message per condition, every end in ALR-2's table, two subjects of one code that
+  start and end apart, the daily reminder, the end message, an event, the retries and their limit, no delivery inside
+  a data write, a delivery failure that raises nothing further, a message that holds no private data, alerts kept
+  through a restore, and an alert raised and delivered while a restore has failed.
 
 ### 25.2 Email alerts
 
