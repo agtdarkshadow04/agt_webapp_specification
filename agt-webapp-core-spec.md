@@ -3,69 +3,85 @@
 | | |
 | --- | --- |
 | **Spec version** | 9.0.0 |
+| **Status** | Normative, together with the [app spec](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v9.0.0/agt-webapp-spec.md), whose header, §0 and §1 apply here too |
+| **Audience** | AI coding agents and people who change the AGT core or one of its libraries. App authors read the app spec, and look up a rule here when an `APP` rule names it |
+| **Implemented by** | [`agtdarkshadow04/agt_webapp_core`](https://github.com/agtdarkshadow04/agt_webapp_core) |
+
+This document holds the detailed rules for the server, API, data, sign-in, security, backups, logs, alerts and
+appearance of AGT apps. The core and its libraries implement them once, for every app.
+
+**How to read it.**
+
+- **Who meets a rule.** "The app", "an app" and "apps" mean a running app built on the core. The core meets the rules
+  here for it; the sections for AGT sign-in (§9.5), Discord (§10.9) and email (§25.2) are met by the library of that
+  name. Where the app's own code has a part too, an `APP` rule of the app spec (§4.2) says what (SPEC-10), and
+  `rules.json` marks the rule `both`.
+- **File names.** Paths such as `server/app.ts` and `src/lib/client.ts` name modules of the core's or the library's
+  packages, not files of an app. The exceptions are the files the app spec's REPO-1 lists.
+- **Numbering.** Section numbers continue those of the app spec: a number that is missing here (0–4, 11, 18–23) is
+  there.
 
 ## 5. Server architecture
 
-- **SRV-1** `server/index.ts` MUST be the only file that reads `process.env`, the filesystem location of the config
-  file, or calls `listen()`. It MUST build an `AppContext` and pass it to `buildApp()`.
+- **SRV-1** The core's start function MUST take the app's definition (§24.2) and the environment from the app's
+  `server/index.ts`, the only file that reads `process.env`. It alone locates the config file, builds an `AppContext`,
+  passes it to `buildApp()` and calls `listen()`.
 - **SRV-2** `buildApp(context, options)` in `server/app.ts` MUST return a fully configured Fastify instance
   without listening, so tests can use `inject()`. It takes `{ logger?, staticDir? }`.
 - **SRV-3** **AppContext.** `server/context.ts` MUST export `interface AppContext` with these fields, every one
-  `readonly`, plus the app's own services and state, named in camelCase:
+  `readonly`, plus the libraries' and the app's own services and state, named in camelCase:
 
   | Field | Holds |
   | --- | --- |
   | `config` | The resolved, immutable configuration (CFG-3) |
   | `configFile` | `{ path, text }`: the config file's path and its text as read at startup, `text` `null` without one. Backups read the file's current bytes from `path` when they run, never `text` (BAK-2) |
-  | `db` | The main database handle. A restore swaps what it points at (SQLite) or closes and reopens its pool (Postgres), never the field |
+  | `db` | The main database handle. A restore swaps what it points at, never the field |
   | `logs` | The log store (§13); a restore never swaps it |
-  | `operations` | The operation lock (BAK-8; the BAK-12 implementation in Postgres apps) |
+  | `alerts` | Raises and resolves alerts (ALR-1) |
+  | `operations` | The operation lock (BAK-8) |
   | `setupPassword` | `AGT_<APP>_SETUP_PASSWORD`, or `null` when unset or empty (AUTH-5) |
   | `version` | The app version from `package.json` |
-  | `secrets` | The app's other secrets (SEC-8), each `string \| null`, named after its variable without `AGT_<APP>_`, in camelCase (`AGT_DISPATCH_IAM_API_KEY` is `secrets.iamApiKey`); `{}` if there are none |
+  | `secrets` | The app's other secrets (SEC-8), each `string \| null`, named after its variable without `AGT_<APP>_`, in camelCase (`AGT_DISPATCH_IAM_API_KEY` is `secrets.iamApiKey`); `{}` if there are none. A library sees only its own (CON-3) |
 
   Routes, services and jobs MUST read state only through the context (SRV-1), never through module-level variables.
 - **SRV-4** **Repository.** All SQL MUST live in `server/repository/*.ts`, one module per area, named after it
   (`settings.ts`, `admin.ts`, `members.ts`, `logs.ts`, …), except the migration runner in `server/db.ts`. Queries MUST
   be parameterized; never build SQL from user input. Routes and services call repository functions; they do not
-  contain SQL. SQLite repository functions are synchronous (`better-sqlite3`); Postgres ones are `async` and run
-  multi-statement writes in `withTransaction()`.
+  contain SQL. Repository functions are synchronous (`better-sqlite3`), and multi-statement writes run in
+  `db.transaction()`.
 - **SRV-5** Errors: handlers MUST throw `HttpError(statusCode, code, message, fields?)`, and one `setErrorHandler`
   MUST map every error to the error body ([API-6](#62-request-and-response-conventions)). Unexpected errors MUST be
-  logged and returned as `500 { error: "internal", message: "An unexpected server error occurred." }`, never with stack
-  traces or internal messages.
+  logged and returned as `500 { error: "internal", message: "An unexpected server error occurred." }`, never with
+  stack traces or internal messages.
 - **SRV-6** Logging uses pino as Fastify's logger, level from `server.logLevel`, and also feeds the server log
   ([§13](#13-logging)). MUST NOT log passwords, setup passwords, session tokens, cookies, HMAC keys, database
   passwords, raw client IP addresses or request bodies.
 - **SRV-7** The server MUST handle `SIGTERM` and `SIGINT`: `await app.close()`, close the database, exit 0.
 - **SRV-8** The server MUST refuse to start (exit 1, one clear log line) on an invalid config file, a database schema
   newer than the app supports, a missing required secret, an invalid setup password (AUTH-5), a failed `listen()`, a
-  failed pre-migration snapshot (BAK-15), and every other case a rule sends here: a failed restore (BAK-11), a superuser
-  database role (DATA-11), a newer control schema (BAK-12), an invalid Discord webhook URL (DSC-1) or an invalid embed
-  origin (EMB-2).
-- **SRV-9** Static files: the server MUST register `@fastify/static` on `dist/` with `index: false` and serve `GET /` →
-  `index.html`, `GET /admin` → `admin.html`, redirect `/admin/` → `/admin`, and in apps with an embed `GET /embed` →
+  failed pre-migration snapshot (BAK-15), and every other case a rule sends here: a restore that was interrupted or
+  could not be rolled back (BAK-11), an invalid Discord webhook URL (DSC-1) or an invalid embed origin (EMB-2).
+- **SRV-9** Static files: the server MUST register `@fastify/static` on `dist/` with `index: false` and serve `GET /`
+  → `index.html`, `GET /admin` → `admin.html`, redirect `/admin/` → `/admin`, and in apps with an embed `GET /embed` →
   `embed.html` (EMB-1). Hashed files under `/assets/` MUST get `Cache-Control: public, max-age=31536000, immutable`;
   everything else MUST get `no-store`.
 - **SRV-10** Unknown routes MUST return `404` with the error body, not an HTML page.
-- **SRV-11** `GET /api/health` MUST run a trivial database query and return `200 { "status": "ok" }`, or
-  `200 { "status": "maintenance" }` without querying while its process is in the `restore` state (BAK-8, BAK-12). It is public, unauthenticated,
-  not rate limited, and used by the Docker healthcheck.
+- **SRV-11** `GET /api/health` MUST run a trivial database query and return `200 { "status": "ok" }`, or `200 {
+  "status": "maintenance" }` without querying while the app is in the `restore` state (BAK-8). It is public,
+  unauthenticated, not rate limited, and used by the Docker healthcheck.
 - **SRV-12** **Route table.** Every `/api/` route MUST be one entry of `apiRoutes`, the `readonly RouteDefinition[]`
-  that `server/routes.ts` exports. `buildApp()` MUST register every entry, and MUST NOT register an `/api/` route any
-  other way. Outside it are only the static files (SRV-9) and `pageRoutes`, the app's non-API paths, which
-  `server/routes.ts` also exports (`[]` if there are none).
-  - **Areas.** Each area of the app has its service in `server/<area>.ts` and its routes in
-    `server/<area>Routes.ts`, which exports `<area>Routes: readonly RouteDefinition[]`. `server/routes.ts` defines the
-    core routes (health, public settings, the OpenAPI document, setup, the Admin's sign-in, session and password) and
-    concatenates the area tables into `apiRoutes`.
-  - **Page routes.** A non-API path, such as an image route (`/uploads/:name`, SEC-9) or an embed page (`/embed`), MUST
-    be an entry of `pageRoutes` with the same fields except the OpenAPI metadata, `schema` (only `params` and
+  that the core builds from its own tables, then each library's, then the app's (CON-1). Two entries with the same
+  method and path, or the same `operationId`, MUST stop the start. `buildApp()` MUST register every entry, and MUST
+  NOT register an `/api/` route any other way. Outside it are only the static files (SRV-9) and `pageRoutes`, the
+  non-API paths, built the same way (`[]` if there are none).
+  - **Areas.** Each area of the core, a library or the app has its service in `server/<area>.ts` and its routes in
+    `server/<area>Routes.ts`, which exports `<area>Routes: readonly RouteDefinition[]`.
+  - **Page routes.** A non-API path, such as an image route (`/uploads/:name`, SEC-9) or an embed page (`/embed`),
+    MUST be an entry of `pageRoutes` with the same fields except the OpenAPI metadata, `schema` (only `params` and
     `querystring`), `multipart` and `hide`. The authentication hook, the data-write barrier and the restore handling
-    (BAK-8, BAK-12) treat it as they treat a table entry, so an image route declared `auth: 'viewer'` sets
-    `request.member` and, since it reads the database and `uploads/`, is drained and answers `503 maintenance` during a
-    restore; a page that only sends HTML (`/embed`) is served like the static files. Page routes are not in the OpenAPI
-    document.
+    (BAK-8) treat it as they treat a table entry, so an image route declared `auth: 'viewer'` sets `request.member`
+    and, since it reads the database and `uploads/`, is drained and answers `503 maintenance` during a restore; a page
+    that only sends HTML (`/embed`) is served like the static files. Page routes are not in the OpenAPI document.
   - **Entries.** `RouteDefinition` MUST have these fields, and the app MUST NOT spread them over Fastify's route
     options instead:
 
@@ -186,6 +202,7 @@
   | 409 | `image_in_use` | A member deletes their own upload that content they cannot change still uses (UPL-5) |
   | 409 | `managed_by_iam` | A change AGT IAM owns, to an AGT member (IAM-8) |
   | 409 | `discord_unavailable` | A test message to a Discord webhook that is off or not configured (DSC-5) |
+  | 409 | `email_unavailable` | A test email while email alerts are off or not configured (MAIL-3) |
   | 409 | `fetch_unavailable`, `fetch_running` | A list fetch without a source URL, or while another fetch of it runs (FET-5) |
   | 410 | `setup_complete` | First-run setup after the admin exists |
   | 413 | `file_too_large`, `field_too_large` | Upload limit exceeded |
@@ -282,73 +299,53 @@
   route, changed semantics) MUST bump the app's major version (VER-3), after a deprecation period (VER-10), and be
   listed in `CHANGELOG.md` with an upgrade note (VER-9).
 - **API-13** A server test MUST build the app, fetch `/api/openapi.json`, and assert that: every entry of `apiRoutes`
-  (SRV-12) except `hide: true` ones appears in the document; every operation has a unique `operationId`, `tags`, a `2xx`
-  response with a schema and a `default` error response; and the document's `openapi` field is `3.1.0`. The test SHOULD
-  also assert that each operation's `security` is the API-11 value for its route (by path and method, as in the table),
-  so a route documented as public or session-only cannot silently need more or less.
+  (SRV-12) except `hide: true` ones appears in the document; every operation has a unique `operationId`, `tags`, a
+  `2xx` response with a schema and a `default` error response; and the document's `openapi` field is `3.1.0`. The test
+  SHOULD also assert that each operation's `security` is the API-11 value for its route (by path and method, as in the
+  table), so a route documented as public or session-only cannot silently need more or less.
 - **API-14** An interactive API UI (e.g. Swagger UI) is optional. If shipped, it MUST be bundled (no CDN),
   served only to a signed-in admin, and work under the unchanged CSP ([SEC-1](#101-response-headers)).
 
 ## 7. Data storage
 
-### 7.1 Choosing the engine
+### 7.1 The database engine
 
-- **DATA-1** Each app MUST support **exactly one** database engine, chosen at design time and recorded in the app
-  registry, `AGENTS.md` and `README.md`. An app MUST NOT add support for the other engine later; changing engines is a
-  major version with a documented migration path.
-- **DATA-2** An app MUST use **SQLite** unless at least one of these is true, in which case it MUST use **PostgreSQL**:
-  - expected data (excluding uploaded files) larger than ~10 GB,
-  - sustained concurrent writes from many users (more than a few writes per second), not only one admin
-    plus moderated public submissions,
-  - more than one app process or replica needs to share the data,
-  - the app needs Postgres-specific features (row-level locking under contention, `LISTEN/NOTIFY`, advanced
-    full-text search, JSONB indexing).
-
-  The app MUST write the deciding reason in `AGENTS.md`.
-
-  A SQLite app runs exactly one app process per data directory; its operation lock (BAK-8) exists only in that
-  process. A Postgres app MUST implement the shared operation lock (BAK-12) even when it runs one process, so it can
-  run several processes or replicas without code changes. All processes of a Postgres app share one data directory
-  (`dataDir`: uploads, backups, the BAK-11 marker), for example one Docker volume or a network filesystem with atomic
-  rename, and the same database.
+- **DATA-1** *Removed in 9.0.0: SQLite is the only database engine (DATA-2).*
+- **DATA-2** **SQLite.** The core MUST support SQLite and no other engine, and every app MUST store its data in it.
+  One app process owns a data directory: a second process on the same directory is not supported, so the operation
+  lock (BAK-8) lives in that process. An app that outgrows one server (more than about 10 GB without uploads, or
+  sustained concurrent writes from many users) needs a spec change first. All SQL stays in repository modules (SRV-4),
+  which keeps such a move a contained job.
 
 ### 7.2 Migrations
 
-- **DATA-3** Schema changes MUST be numbered plain-SQL files `server/migrations/NNNN_<description>.sql`, imported
-  as text (esbuild `--loader:.sql=text`) and appended to `MIGRATIONS` in `server/db.ts`. A released
-  migration MUST NOT be edited or reordered; a change MUST be a new one.
-- **DATA-4** Migrations run automatically at startup, each in its own transaction, after the pre-migration snapshot
-  (BAK-15). A database whose schema version is newer than the app supports MUST make the app refuse to start (SRV-8).
-  Restoring an older backup runs the pending migrations on it.
-- **DATA-5 (SQLite)** Apps MUST record the version in `PRAGMA user_version` and, on open, set
-  `journal_mode = WAL`, `foreign_keys = ON` and `busy_timeout = 5000`. The database file MUST live in
-  `storage.dataDir`. Apps MUST use `better-sqlite3`'s synchronous API and `db.transaction()`, and keep an
-  `EXPECTED_TABLES` list used to check restored databases.
-- **DATA-11 (PostgreSQL)** The PostgreSQL counterpart of DATA-5; until spec 5.1.0 it was also numbered DATA-5. The app
-  MUST record versions in a `schema_migrations (version integer primary key, name text not null, applied_at timestamptz
-  not null default now())` table. It MUST run all startup migrations under the migration lock, in the order BAK-12 gives
-  (**Startup**), so concurrent starts are safe. It MUST use a single `pg.Pool` and wrap multi-statement writes in a
-  `withTransaction(pool, async (client) => …)` helper that always releases the client. It MUST use `timestamptz` for
-  instants, `uuid` for IDs and `text` rather than `varchar(n)`. The app's own tables, sequences, indexes and constraints
-  MUST live in the `public` schema and nowhere else (no functions, triggers, views or extensions; BAK-3's allowlist
-  rejects them); the log store uses `logs` (LOG-1) and the operation lock `control` (BAK-12). The app connects as the
-  role `agt_<app_snake>`, which MUST NOT be a superuser and owns only the app database and its preview database; at
-  startup the app refuses to start (SRV-8) if `SELECT rolsuper FROM pg_roles WHERE rolname = current_user` is true.
+- **DATA-3** Schema changes MUST be numbered plain-SQL files `server/migrations/NNNN_<description>.sql`, imported as
+  text (esbuild `--loader:.sql=text`) in the list of the layer they belong to (MIG-1). A released migration MUST NOT
+  be edited or reordered; a change MUST be a new one.
+- **DATA-4** Migrations run automatically at startup, each in its own transaction with its owner's new version
+  (MIG-1), after the pre-migration snapshot (BAK-15). The app MUST refuse to start (SRV-8) on a database that has a
+  newer version of an owner than the app does, or an owner the app does not know and does not name as retired (a
+  library it no longer uses, whose tables then stay untouched). Restoring an older backup runs the pending migrations
+  on it.
+- **DATA-5** The core MUST record each owner's version in `schema_owners` (MIG-1) and, on open, set `journal_mode =
+  WAL`, `foreign_keys = ON` and `busy_timeout = 5000`. The database file MUST live in `storage.dataDir`. All code MUST
+  use `better-sqlite3`'s synchronous API and `db.transaction()`. `PRAGMA user_version` MUST be `1000000` in every
+  database with owners, above every number an app used before, so an older version of an app refuses it (ADO-2).
+- **DATA-11** *Removed in 9.0.0: SQLite is the only database engine (DATA-2).*
 
 ### 7.3 IDs, times and files
 
-- **DATA-6** New records MUST get `crypto.randomUUID()` (UUIDv4), stored lowercase. Incoming IDs MUST be validated with
-  a shared `isUuidV4()`. Auto-increment integers MUST NOT be used as public IDs. Legacy IDs from imports MAY be kept in
-  a separate `legacy_id` column for redirects, but MUST NOT be a key.
-- **DATA-7** Instants MUST be stored in UTC (SQLite: ISO 8601 text with `Z`; Postgres: `timestamptz`) and converted
-  to the user's time zone only in the UI.
+- **DATA-6** New records MUST get `crypto.randomUUID()` (UUIDv4), stored lowercase. Incoming IDs MUST be validated
+  with a shared `isUuidV4()`. Auto-increment integers MUST NOT be used as public IDs. Legacy IDs from imports MAY be
+  kept in a separate `legacy_id` column for redirects, but MUST NOT be a key.
+- **DATA-7** Instants MUST be stored in UTC as ISO 8601 text ending in `Z`, and converted to the user's time zone only
+  in the UI.
 - **DATA-8** Every table MUST have `created_at` and `updated_at`, except pure join or log tables.
 - **DATA-9** Uploaded files MUST be stored on disk under `storage.dataDir/<uploadsDir>` with server-generated
   names `<uuid>.<ext>`, never in the database and never under the client-supplied name. The database MUST store
   the ID, detected MIME type, size and SHA-256, plus the uploader and whether the upload is in use (UPL-1).
-- **DATA-10** All persistent state (database, log store, uploads, automatic backups) MUST live under one data directory:
-  `/app/data` in Docker (one named volume), `/var/lib/agt-<app>` for local installs. Postgres data lives in
-  its own volume or cluster.
+- **DATA-10** All persistent state (database, log store, uploads, automatic backups) MUST live under one data
+  directory: `/app/data` in the container (one named volume).
 
 ### 7.4 Uploaded files
 
@@ -373,28 +370,24 @@ data directory and in every backup.
     content write that changes them.
   - **Found by the server:** uses found in content (e.g. image URLs in Markdown) MUST be found by the server when it
     saves, never taken from the client.
-  - **Concurrent writes** (Postgres apps run writes in parallel, BAK-12): the uses reference the upload row by a
-    foreign key, and a content write that adds a use updates that upload row (clearing `unused_since`), which locks
-    it. Every delete of unused uploads (UPL-3, UPL-4's clean-up, UPL-5) checks the condition in the `DELETE`
-    statement itself (e.g. `DELETE … WHERE id = $1 AND unused_since IS NOT NULL … RETURNING`) and removes only the
-    files its `RETURNING` names, never selecting first and deleting after. A member's delete of an upload that is
-    still in use (UPL-5) first locks the upload row (`SELECT … FOR UPDATE`), then checks the uses and deletes in the
-    same transaction, so a content write that adds a use meanwhile waits for it. A content write that references an
-    upload deleted in the meantime gets `400 validation_failed` with field code `not_allowed` (SEC-9), never a `500`.
+  - **Deletes:** the uses reference the upload row by a foreign key. Every delete of unused uploads (UPL-3, UPL-4's
+    clean-up, UPL-5) MUST check the condition in the `DELETE` statement itself (e.g. `DELETE … WHERE id = ? AND
+    unused_since IS NOT NULL … RETURNING`) and remove only the files its `RETURNING` names. A member's delete of an
+    upload in use (UPL-5) MUST check the uses in the same transaction. A content write that references an upload
+    deleted in the meantime gets `400 validation_failed` with field code `not_allowed` (SEC-9), never a `500`.
   - **Content types:** the app chooses its content types (`target_type`, e.g. `event`, `article`) and names them in
     the Images tab (UPL-4).
 - **UPL-3** **Unused uploads expire.** A background job MUST run at startup and then every hour (as LOG-15).
   - **What it deletes:** it MUST delete every upload whose `unused_since` is more than **24 hours** ago. The 24 hours
     are fixed, not a setting: they give a member time to finish the content an upload is for.
-  - **Order:** it MUST delete the row first and the file after the commit (BAK-8; Postgres: the BAK-12 write procedure,
-    step 3).
+  - **Order:** it MUST delete the row first and the file after the commit (BAK-8).
   - **Lock:** the job MUST be a data write, declared when it is registered (BAK-8), so it waits during a backup and
     pauses during a restore.
   - **Log:** each run that deletes anything MUST write one `info` server log entry (source `uploads`, LOG-7) with the
     count and the total bytes.
   - **Stray files:** a crash between a commit and a file delete leaves a file that no row names. The job MAY also
     delete files in `uploadsDir` that no row names and that are older than 24 hours (so a write in progress, which
-    writes its file before its row, BAK-12, is never touched).
+    writes its file before its row, is never touched).
 - **UPL-4** **The Images tab.** The admin dashboard MUST have an **Images** tab (UI-8), backed by these routes:
 
   | Route | Purpose |
@@ -415,24 +408,24 @@ data directory and in every backup.
   | `uses` | At most 20 uses, each `{ targetType, targetId, title, status?, url? }`; `url` is the content's page in the public UI, if it has one |
 
   The Admin MUST see every upload and every use, whatever its visibility (SEC-9).
-  - **Previews elsewhere in the dashboard:** wherever the admin UI shows content with uploads (e.g. a moderation queue,
-    or a tab that reviews unpublished content), it MUST map each upload's URL to `GET /api/admin/images/{id}/file`
-    before rendering. The mapping MUST run on top of the SEC-12 `urlTransform`, never instead of it: e.g. the admin
-    wraps `markdownUrlTransform`, mapping upload URLs to `…/file` and passing every other URL through it unchanged. The
-    stored content MUST NOT be changed.
+  - **Previews elsewhere in the dashboard:** wherever the admin UI shows content with uploads (e.g. a moderation
+    queue, or a tab that reviews unpublished content), it MUST map each upload's URL to `GET
+    /api/admin/images/{id}/file` before rendering. The mapping MUST run on top of the SEC-12 `urlTransform`, never
+    instead of it: e.g. the admin wraps `markdownUrlTransform`, mapping upload URLs to `…/file` and passing every
+    other URL through it unchanged. The stored content MUST NOT be changed.
   - **The list:** the tab MUST show the summary above a list with an **Unused only** filter. Each entry MUST show:
     - the image, scaled by the browser from `…/file` with `loading="lazy"` and a translated text alternative that
       gives its type, size and time (A11Y-3); the server makes no thumbnails (STACK-1);
     - its type, size, upload time (I18N-5) and uploader;
     - its uses as links, or **Unused** with the time it expires (UPL-3).
-  - **Delete** MUST ask first (A11Y-2). The confirmation MUST say how many uses the image has and that the content will
-    show a missing image.
+  - **Delete** MUST ask first (A11Y-2). The confirmation MUST say how many uses the image has and that the content
+    will show a missing image.
   - **Remove unused images** MUST ask first. The confirmation MUST give the count and the bytes, and warn that images
     uploaded in the last 24 hours for unfinished content are removed too.
   - **Content keeps its text.** Deleting an upload MUST NOT rewrite stored Markdown (SEC-12): the image fails to load
     and shows the fallback. A structured reference (e.g. a cover image ID) MUST be emptied in the same transaction. If
-    that changes a content row, the row's `version` changes as with any other change. The README MUST say what a delete
-    does to each content type (DOC-1).
+    that changes a content row, the row's `version` changes as with any other change. The README MUST say what a
+    delete does to each content type (DOC-1).
   - **Optional routes:** an app MAY add `POST /api/admin/images`, an upload by the Admin.
     It MAY also add `PUT /api/admin/images/{id}`, which replaces the file and keeps the ID and the uses:
     - the new file passes SEC-9 and gets a new type, size and SHA-256;
@@ -457,10 +450,10 @@ data directory and in every backup.
   - **Public setting:** `GET /api/settings/public` returns `uploads: { membersManage }` (CFG-10).
   - **UI:** while the setting is on, the account menu (MEM-8) links to a **My images** page (e.g. `?page=images`,
     FE-4). The page has the list, the **Unused only** filter and **Delete** with a confirmation, as in the Images tab.
-- **UPL-6** **Audit.** Of the routes above, the hook MUST audit every non-GET route (`DELETE`, `POST`, and the optional
-  `PUT`; LOG-11). The `GET` routes, the lists and `…/file` included, MUST NOT be audited, apart from their 401, 403 and
-  429 answers, so previews never fill the audit log. `details` name the upload ID, its detected type, its size and its
-  use count, never file contents (LOG-14); a clean-up's give the count and the bytes.
+- **UPL-6** **Audit.** Of the routes above, the hook MUST audit every non-GET route (`DELETE`, `POST`, and the
+  optional `PUT`; LOG-11). The `GET` routes, the lists and `…/file` included, MUST NOT be audited, apart from their
+  401, 403 and 429 answers, so previews never fill the audit log. `details` name the upload ID, its detected type, its
+  size and its use count, never file contents (LOG-14); a clean-up's give the count and the bytes.
 - **UPL-7** **Backups and take-down.** Deleting an upload MUST NOT change existing backup archives, and restoring a
   backup made before the delete brings the upload back. The README MUST say so (DOC-1), and that removing a file for
   good (e.g. illegal content) means deleting the archives that contain it: downloaded backups and the snapshots under
@@ -481,13 +474,13 @@ data directory and in every backup.
 
   | Source | Contains | Location |
   | --- | --- | --- |
-  | `config.yaml` | Every non-secret setting an operator chooses | Docker: `./config.yaml` mounted read-only at `/app/config.yaml`. Local: `/etc/agt-<app>/config.yaml` |
-  | Process environment | Only the variables listed in CFG-2: operator secrets and first-run bootstrap values from `.env`, plus a few operational variables that the Dockerfile, systemd unit, Compose file or development and CI tooling set | `.env`: Docker `env_file: .env`, local `/etc/agt-<app>/.env` via systemd `EnvironmentFile=`. Others: where CFG-2's **Set by** column says |
+  | `config.yaml` | Every non-secret setting an operator chooses | `./config.yaml`, mounted read-only at `/app/config.yaml` |
+  | Process environment | Only the variables listed in CFG-2: operator secrets and first-run bootstrap values from `.env`, plus a few operational variables that the Dockerfile, the Compose file or development and CI tooling set | `.env`, through Compose's `env_file: .env`. Others: where CFG-2's **Set by** column says |
   | Dashboard settings | Keys listed in `EDITABLE_SETTINGS`, stored in the `settings` table | Database |
 
   An operator writes only `config.yaml`, `.env` and dashboard settings. The launcher-set variables are part of the
-  shipped Dockerfile, unit and Compose file; an operator changes them only by editing those files, and every one of
-  them is overridden by its `config.yaml` key where CFG-2 names one.
+  shipped Dockerfile and Compose file; an operator changes them only by editing those files, and every one of them is
+  overridden by its `config.yaml` key where CFG-2 names one.
 
 - **CFG-2** Environment variables MUST be this set plus app-specific secrets (see below). Everything else that is not
   secret MUST go in `config.yaml` (CFG-1), never in an environment variable. The **Set by** column separates the
@@ -496,19 +489,17 @@ data directory and in every backup.
   | Variable | Set by | Purpose |
   | --- | --- | --- |
   | `AGT_<APP>_SETUP_PASSWORD` | Operator (`.env`) | First-run setup only ([§9](#9-authentication-and-first-run)) |
-  | `AGT_<APP>_DB_PASSWORD` | Operator (`.env`) | Postgres apps only |
-  | `AGT_<APP>_CONFIG_FILE` | Dockerfile / systemd unit | Path of `config.yaml` (default `./config.yaml`) |
-  | `AGT_<APP>_DATABASE_HOST` | `docker-compose.yml` | Postgres apps only; default host when `database.host` is not in `config.yaml` |
+  | `AGT_<APP>_CONFIG_FILE` | Dockerfile | Path of `config.yaml` (default `./config.yaml`) |
   | `AGT_<APP>_SERVER_HOST` | Dockerfile | Listen address when `server.host` is not in `config.yaml` (the Dockerfile sets `0.0.0.0`; DEP-1) |
   | `AGT_<APP>_STATIC_DIR` | Development only | Override path to `dist/` |
-  | `AGT_<APP>_TEST_DATABASE_URL` | Developer / CI | Postgres apps only; database for server tests (TEST-3). Never read by the production server |
-  | `NODE_ENV` | Dockerfile / systemd unit | `production` |
+  | `NODE_ENV` | Dockerfile | `production` |
 
-  **App-specific secrets.** An app MAY add environment variables only for secrets the operator supplies (SEC-8;
-  rare, because outbound requests are limited to the optional features of Principle 1). The standard app secrets are
-  `AGT_<APP>_IAM_API_KEY`, the AGT IAM API key of apps with AGT sign-in (IAM-1), and the Discord webhook URLs of
-  apps with Discord webhooks (DSC-1). They MUST be named `AGT_<APP>_<NAME>`, put in `.env`, and each
-  listed in `.env.example` (DEP-4) and in the README's configuration reference, with what it is for.
+  **App-specific secrets.** An app MAY add environment variables only for secrets the operator supplies (SEC-8; rare,
+  because outbound requests are limited to the optional features of Principle 1). The standard app secrets are
+  `AGT_<APP>_IAM_API_KEY`, the AGT IAM API key of apps with AGT sign-in (IAM-1), the Discord webhook URLs of apps with
+  Discord webhooks (DSC-1), and `AGT_<APP>_SMTP_PASSWORD` of apps with email alerts (MAIL-1). They MUST be named
+  `AGT_<APP>_<NAME>`, put in `.env`, and each listed in `.env.example` (DEP-4) and in the README's configuration
+  reference, with what it is for.
 - **CFG-3** `config.yaml` is validated at startup against a TypeBox schema in `server/config.ts`. Every key is
   optional and has a default. Unknown keys and invalid values MUST stop the server with a message naming the
   key (e.g. `Invalid config.yaml: server.prot: Unexpected property`). A missing file means "all defaults" and
@@ -527,16 +518,10 @@ data directory and in every backup.
   #   logLevel: info             # fatal|error|warn|info|debug|trace|silent
   # storage:
   #   dataDir: data              # relative to the working directory
-  #   databaseFile: agt-<app>.sqlite   # SQLite apps; relative to dataDir
+  #   databaseFile: agt-<app>.sqlite   # relative to dataDir
   #   uploadsDir: uploads        # relative to dataDir
   #   backupsDir: backups        # relative to dataDir
-  #   logDatabaseFile: logs.sqlite     # SQLite apps; log store (LOG-1), relative to dataDir
-  # database:                    # Postgres apps only; password is AGT_<APP>_DB_PASSWORD in .env
-  #   host: localhost
-  #   port: 5432
-  #   name: agt_<app_snake>
-  #   previewName: agt_<app_snake>_preview   # scratch database for the restore preview (BAK-3)
-  #   user: agt_<app_snake>
+  #   logDatabaseFile: logs.sqlite     # log store (LOG-1), relative to dataDir
   # session:
   #   ttlHours: 12
   #   secureCookie: auto         # auto|true|false
@@ -561,6 +546,16 @@ data directory and in every backup.
   #   timeoutSeconds: 10         # 1-30 (DSC-2)
   #   <webhook>:
   #     enabled: false           # also editable in the dashboard (DSC-1); discord.enabled with one webhook
+  # email:                       # apps with email alerts (§25.2); the password is AGT_<APP>_SMTP_PASSWORD in .env
+  #   enabled: false             # also editable in the dashboard (MAIL-1)
+  #   recipients: []             # 1-10 addresses while enabled; also editable
+  #   locale: en                 # language of the messages; also editable
+  #   host:                      # the SMTP server
+  #   port: 587                  # 1-65535
+  #   encryption: starttls       # starttls|tls; none only to a loopback host (MAIL-2)
+  #   user:                      # empty: no sign-in to the SMTP server
+  #   from:                      # the sender's address
+  #   timeoutSeconds: 10         # 1-30
   # <list>:                      # apps that fetch a public list (§11.2)
   #   sourceUrl:                 # https://…; http:// only to a loopback host (FET-1)
   #   timeoutSeconds: 10         # 1-30
@@ -570,7 +565,8 @@ data directory and in every backup.
   #   allowedOrigins: []         # origins that may frame /embed, e.g. [https://*.example.org]; * = any (EMB-2)
   #
   # Keys that can also be set in the dashboard, except site.publicUrl (config file only); also iam.enabled,
-  # iam.localSignIn, session.rememberMe*, discord.*.enabled and <list>.syncIntervalHours above
+  # iam.localSignIn, session.rememberMe*, discord.*.enabled, email.enabled, email.recipients, email.locale and
+  # <list>.syncIntervalHours above
   # site:
   #   title: <App Name>
   #   supportUrl: https://www.nms-agt.com/support
@@ -604,11 +600,11 @@ data directory and in every backup.
 
 ### 8.2 Dashboard settings and precedence
 
-- **CFG-6** Every app MUST have a **Settings** tab in the admin dashboard. `server/config.ts` exports
-  `EDITABLE_SETTINGS`: a map from dotted key (`site.title`) to `{ schema, default, description }`. Only these
-  keys can be stored in the `settings` table (value as JSON). Each `schema` enforces the allowed values below;
-  a value outside them is rejected with `400 invalid_setting` (CFG-8), and the same schema validates the key in
-  `config.yaml` (CFG-3):
+- **CFG-6** Every app MUST have a **Settings** tab in the admin dashboard. `EDITABLE_SETTINGS` is a map from dotted
+  key (`site.title`) to `{ schema, default, description }`, built from the core's, each library's and the app's
+  settings (CON-1). Only these keys can be stored in the `settings` table (value as JSON). Each `schema` enforces the
+  allowed values below; a value outside them is rejected with `400 invalid_setting` (CFG-8), and the same schema
+  validates the key in `config.yaml` (CFG-3):
 
   | Key | Default | Allowed |
   | --- | --- | --- |
@@ -619,6 +615,9 @@ data directory and in every backup.
   | `iam.localSignIn` | `true` | Boolean; apps with AGT sign-in and local members (IAM-13) |
   | `discord.<webhook>.enabled`, or `discord.enabled` with one webhook | `false` | Boolean; apps with Discord webhooks (DSC-1) |
   | `<list>.syncIntervalHours` | `0` | Integer 0–168; apps that fetch a public list (FET-1) |
+  | `email.enabled` | `false` | Boolean; apps with email alerts (MAIL-1) |
+  | `email.recipients` | `[]` | 0–10 email addresses, each at most 254 characters |
+  | `email.locale` | `en` | An I18N-1 code |
   | `session.rememberMe` | `false` | Boolean; apps with Remember me (MEM-11) |
   | `session.rememberMeDays` | `30` | Integer 1–90; apps with Remember me (MEM-11) |
   | `<feature>.rateLimit.max` | `5` | Integer 1–10000 (anonymous writes, SEC-7) |
@@ -648,44 +647,44 @@ data directory and in every backup.
 - **CFG-10** Settings the public UI needs MUST be exposed through `GET /api/settings/public`, which MUST return only
   non-sensitive values (title, support URL, feature flags, limits). Apps with AGT sign-in include `iam: { signIn }`,
   plus `localSignIn` in apps with local members (IAM-13) and `url` in apps that link to AGT IAM (IAM-1, IAM-10). Apps
-  with Remember me include `rememberMe: { enabled, days }` (MEM-11). Apps where members upload include
-  `uploads: { membersManage }` (UPL-5). Apps with `site.publicUrl` (CFG-5) MAY include it as `publicUrl` when it is set.
+  with Remember me include `rememberMe: { enabled, days }` (MEM-11). Apps where members upload include `uploads: {
+  membersManage }` (UPL-5). Apps with `site.publicUrl` (CFG-5) MAY include it as `publicUrl` when it is set.
 
 ## 9. Authentication and first run
 
 ### 9.1 The admin account
 
 - **AUTH-1** An instance MUST have at most one admin account, created by first-run setup (AUTH-5), in an `admin` table
-  constrained to one row (`id INTEGER PRIMARY KEY CHECK (id = 1)` in SQLite; equivalent check in Postgres). The Admin
-  MUST always sign in with its local password, never through AGT IAM. An app MAY add member accounts as §9.4 defines
-  them; it MUST NOT have other users or self-registration. Public visitors are anonymous.
+  constrained to one row (`id INTEGER PRIMARY KEY CHECK (id = 1)`). The Admin MUST always sign in with its local
+  password, never through AGT IAM. An app MAY add member accounts as §9.4 defines them; it MUST NOT have other users
+  or self-registration. Public visitors are anonymous.
 - **AUTH-2** Passwords MUST be hashed with Node's built-in scrypt: `N = 2^15, r = 8, p = 1`, 16-byte random salt,
-  64-byte key, input normalized with NFKC, stored as `scrypt$N$r$p$<salt b64>$<hash b64>`. Plaintext passwords MUST NOT
-  be stored or logged. scrypt needs about `128 · r · (N + p + 2)` bytes, which for these parameters is just over Node's
-  default `maxmem` of 32 MiB, so a call without `maxmem` fails with `ERR_CRYPTO_INVALID_SCRYPT_PARAMS`. Every scrypt
-  call, hashing and verifying, MUST pass the fixed options `{ N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }`;
-  `maxmem` MUST NOT be computed from a stored hash.
+  64-byte key, input normalized with NFKC, stored as `scrypt$N$r$p$<salt b64>$<hash b64>`. Plaintext passwords MUST
+  NOT be stored or logged. scrypt needs about `128 · r · (N + p + 2)` bytes, which for these parameters is just over
+  Node's default `maxmem` of 32 MiB, so a call without `maxmem` fails with `ERR_CRYPTO_INVALID_SCRYPT_PARAMS`. Every
+  scrypt call, hashing and verifying, MUST pass the fixed options `{ N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024
+  }`; `maxmem` MUST NOT be computed from a stored hash.
 
   Verifying MUST first check the stored hash and reject it, **without calling scrypt**, unless all of these hold:
   - it has exactly six `$`-separated fields and the first is `scrypt`;
-  - `N`, `r` and `p` are decimal integers without sign or leading zeros, and equal a supported parameter profile.
-    The only profile is `N = 32768, r = 8, p = 1`; profiles MUST be listed in one constant in `server/passwords.ts`, and
-    a new one MUST be added only together with the code that rehashes on the next successful login;
+  - `N`, `r` and `p` are decimal integers without sign or leading zeros, and equal a supported parameter profile. The
+    only profile is `N = 32768, r = 8, p = 1`; profiles MUST be listed in one constant in `server/passwords.ts`, and a
+    new one MUST be added only together with the code that rehashes on the next successful login;
   - the salt and the hash are standard base64 that decodes to exactly 16 and 64 bytes.
 
   A stored hash that fails this check (corrupted, edited in the database, or from a crafted backup) can never verify:
-  login and the current-password check of AUTH-4 MUST return the same `401 invalid_credentials` as a wrong password, and
-  the server log MUST get an `error` (source `auth`, "The stored admin password hash is malformed or uses unsupported
-  scrypt parameters."; never the hash itself). Recovery is AUTH-7.
+  login and the current-password check of AUTH-4 MUST return the same `401 invalid_credentials` as a wrong password,
+  and the server log MUST get an `error` (source `auth`, "The stored admin password hash is malformed or uses
+  unsupported scrypt parameters."; never the hash itself). Recovery is AUTH-7.
 - **AUTH-3** Admin passwords MUST be 12–1024 characters. The admin username MUST be trimmed of surrounding whitespace
   and MUST then be 1–64 characters (`400 validation_failed` otherwise; lengths here and in AUTH-5 count Unicode code
   points, as JSON Schema `maxLength` does); it MUST be stored as entered after trimming (no case folding or other
   normalization), so login compares the trimmed input with it exactly. Secrets (setup password, usernames) MUST be
-  compared with a constant-time function that does not return early when the lengths differ: compare the SHA-256 digests
-  of both values with `crypto.timingSafeEqual`, or pad both to the longer length, compare them, and only then also
-  compare the lengths (as the reference implementation's `secretsEqual()` does). On login, the server MUST verify
-  against a dummy hash when no admin exists, so timing does not reveal whether setup has run. It MUST return the same
-  `401 invalid_credentials` for a wrong username or password.
+  compared with a constant-time function that does not return early when the lengths differ: compare the SHA-256
+  digests of both values with `crypto.timingSafeEqual`, or pad both to the longer length, compare them, and only then
+  also compare the lengths (the core's `secretsEqual()`). On login, the server MUST verify against a dummy hash when
+  no admin exists, so timing does not reveal whether setup has run. It MUST return the same `401 invalid_credentials`
+  for a wrong username or password.
 - **AUTH-4** Changing the Admin's password (`POST /api/admin/password`, which requires the current password) MUST end
   every Admin session and start a new one for the caller.
 
@@ -743,19 +742,22 @@ all of this section. Members sign in with a **local** account (a username and pa
 account ([§9.5](#95-agt-sign-in)), or either; the app chooses which, and its README MUST say so. The Admin (AUTH-1) is
 never a member, and a member is never the Admin.
 
-- **MEM-1** **Members and roles.** Members MUST live in one table (its name is the app's choice, e.g. `members`) with at
-  least: `id` (UUIDv4, DATA-6), `auth_source` (`local` or `agt_iam`), `username` (local members only), `password_hash`
-  (local members only, AUTH-2), `role`, `is_active`, `created_at` and `updated_at`, plus the AGT columns of IAM-7 when
-  the app has AGT sign-in. Roles are the app's own, an ordered list from least to most powerful (e.g. `Editor`,
-  `Moderator`), and MUST be defined once in `src/lib/api.ts` with `roleAtLeast(role, minimum)`.
+- **MEM-1** **Members and roles.** Members MUST live in the core's `members` table with: `id` (UUIDv4, DATA-6),
+  `auth_source` (`local`, or the name of another way to sign in, CON-4, such as `agt_iam`), `display_name` (what the
+  UI and the audit log show; for a local member the username, unless the app has display names of its own), `username`
+  (local members only), `password_hash` (local members only, AUTH-2), `role`, `security_level` (MEM-2), `is_active`,
+  `created_at` and `updated_at`. What the app or a library knows about a member besides goes in a table of its own
+  (MIG-2). Roles are the app's own, an ordered list from least to most powerful (e.g. `Editor`, `Moderator`) that its
+  definition gives (CON-5), checked with `roleAtLeast(role, minimum)`. They MUST be stored as text and checked in
+  code, never by a `CHECK` in the table, so a new role needs no migration.
   - The server MUST authorize every member route with `roleAtLeast()` and answer `403 forbidden` when the role is too
     low. Hiding a control in the UI is never access control.
   - There MUST be no self-registration: the Admin creates local members (MEM-7), and AGT members are created by their
     first authorized sign-in (IAM-7).
 - **MEM-2** **Security levels** (optional). An app that restricts what members read by AGT security level MUST give
   every member a `security_level`, an integer 0–5. A member at level *N* reads content whose level is at most *N*, and
-  MUST NOT be able to read anything above it; visitors read at level 0. The app's other rules (e.g. drafts) still apply.
-  The levels MUST have these names, translated in every locale (I18N-3):
+  MUST NOT be able to read anything above it; visitors read at level 0. The app's other rules (e.g. drafts) still
+  apply. The levels MUST have these names, translated in every locale (I18N-3):
 
   | Level | Name |
   | --- | --- |
@@ -768,15 +770,15 @@ never a member, and a member is never the Admin.
 
   The Admin sets a local member's level (default 0). An AGT member's level comes from AGT IAM at every sign-in
   (IAM-7), and the Admin MUST NOT be able to change it. A level the Admin changes ends all of the member's sessions
-  (MEM-7); a level AGT IAM changes at sign-in ends the member's other sessions (IAM-7). Apps without security levels
-  MUST NOT read or store them.
+  (MEM-7); a level AGT IAM changes at sign-in ends the member's other sessions (IAM-7). In an app without security
+  levels the column MUST stay 0, and the core MUST NOT show or return it.
 - **MEM-3** **Local credentials.** A local username MUST match `^[a-z0-9_.-]{3,64}$` and be unique (`400
   validation_failed` with field code `duplicate` otherwise). Sign-in MUST trim the entered username and lowercase it,
-  then compare it with the stored one. An app that stores members' email addresses (unique, compared ignoring case) MAY
-  also accept the email address in the username field. Local members' passwords MUST follow AUTH-2 (hashing and the
-  stored-hash check) and AUTH-3 (12–1024 characters). A wrong username, a wrong password, a deactivated member and an
-  AGT member signing in with the local form MUST all get the same `401 invalid_credentials`, and the server MUST verify
-  against a dummy hash whenever there is no local hash to check, so timing does not tell them apart (AUTH-3).
+  then compare it with the stored one. An app that stores members' email addresses (unique, compared ignoring case)
+  MAY also accept the email address in the username field. Local members' passwords MUST follow AUTH-2 (hashing and
+  the stored-hash check) and AUTH-3 (12–1024 characters). A wrong username, a wrong password, a deactivated member and
+  an AGT member signing in with the local form MUST all get the same `401 invalid_credentials`, and the server MUST
+  verify against a dummy hash whenever there is no local hash to check, so timing does not tell them apart (AUTH-3).
 - **MEM-4** **Sessions.** Member sessions MUST follow AUTH-8, with their own cookie `agt_<app_snake>_member_session`
   (same attributes as the Admin cookie) and their own table (`member_sessions`), holding only the SHA-256 of each
   token, the member's ID, the expiry (`session.ttlHours`; for AGT members also IAM-7) and, in apps with Remember
@@ -789,7 +791,8 @@ never a member, and a member is never the Admin.
     that serves uploads (SEC-9). It MUST read the member cookie if one is sent and set `request.member`; without a
     valid member session it MUST answer as to a visitor, never `401`. It MUST NOT read the Admin cookie. It MUST be
     used only on `GET` routes.
-  - A member route without a valid member session MUST answer `401 unauthorized`. Routes MUST NOT accept a bearer token.
+  - A member route without a valid member session MUST answer `401 unauthorized`. Routes MUST NOT accept a bearer
+    token.
   - Handlers MUST read `request.admin` or `request.member` and never inspect cookies.
 - **MEM-6** **Member routes.** Member routes MUST live under `/api/member/` (API-1):
 
@@ -800,11 +803,12 @@ never a member, and a member is never the Admin.
   | `GET /api/member/session` | The signed-in member |
   | `POST /api/member/password` | `{ currentPassword, password }`: a local member changes their own password, which ends their other sessions; `200` the member. Required when the app has local members. An AGT member gets `409 managed_by_iam` |
 
-  A member in a response MUST have at least `{ id, username, role, authSource }` (`authSource` is `local` or `agt_iam`;
-  an AGT member's `username` is their Traveller Name), plus `securityLevel` in apps with security levels (MEM-2). Every
-  non-GET member route, sign-in included, MUST require `x-agt-request: 1` (SEC-5). The sign-in and password routes MUST
-  be rate limited with `rateLimits.login`, each route with its own counter (SEC-7). A sign-in that only creates a
-  session is not a data write; one that also changes member data (e.g. a last-sign-in time, or IAM-6) is (BAK-8).
+  A member in a response MUST have at least `{ id, username, role, authSource }` (`authSource` is `local` or
+  `agt_iam`; an AGT member's `username` is their Traveller Name), plus `securityLevel` in apps with security levels
+  (MEM-2). Every non-GET member route, sign-in included, MUST require `x-agt-request: 1` (SEC-5). The sign-in and
+  password routes MUST be rate limited with `rateLimits.login`, each route with its own counter (SEC-7). A sign-in
+  that only creates a session is not a data write; one that also changes member data (e.g. a last-sign-in time, or
+  IAM-6) is (BAK-8).
 - **MEM-7** **The Members tab.** The admin dashboard MUST have a **Members** tab (UI-8), backed by these routes:
 
   | Route | Purpose |
@@ -815,20 +819,20 @@ never a member, and a member is never the Admin.
   | `POST /api/admin/members/{id}/password` | `{ password }`: sets a local member's password; `200` the member |
   | `DELETE /api/admin/members/{id}` | Deletes the member and their sessions; `204` |
 
-  Admin responses MUST add `isActive`, `createdAt` and `updatedAt`, and for AGT members `agtTravellerId` and
-  `iamPermission` (IAM-7). An app MAY add fields (e.g. a display name). **Ending access:** setting a
-  password, deactivating a member, and changing their role or security level MUST delete all of that member's
-  sessions in the same transaction; deleting a member MUST delete them too. The app decides what happens to content a
-  deleted member created, and its README MUST say so. An app MAY add `POST /api/admin/members/{id}/logout`, which signs a
-  member out without deactivating them (MEM-11).
-- **MEM-8** **Member UI.** The public UI MUST have a sign-in page (a deep link such as `?page=login`, FE-4) and, while a
-  member is signed in, the account button in the header (UI-17) that shows the username and role and offers **Sign
-  out**, **Sign out on all devices** in apps with Remember me (MEM-11), **My images** in apps where members upload
-  (UPL-5), and, for local members, **Change password**. Every member string MUST be translated (I18N-3), and every member
-  error code MUST have a string (I18N-6).
-- **MEM-9** **Backups.** The member table is data: it MUST be backed up and restored with the database, password hashes
-  included (the README warns about this, BAK-2). Member sessions MUST be handled exactly like `sessions`: never in a
-  backup (BAK-2) and emptied by every restore (BAK-4 step 6.1), so a restore signs every member out.
+  Admin responses MUST add `displayName`, `authSource`, `isActive`, `createdAt` and `updatedAt`, and the extra fields
+  a way to sign in declares (CON-4): for AGT members `agtTravellerId` and `iamPermission` (IAM-7). **Ending access:**
+  setting a password, deactivating a member, and changing their role or security level MUST delete all of that
+  member's sessions in the same transaction; deleting a member MUST delete them too. The app decides what happens to
+  content a deleted member created, and its README MUST say so. An app MAY add `POST /api/admin/members/{id}/logout`,
+  which signs a member out without deactivating them (MEM-11).
+- **MEM-8** **Member UI.** The public UI MUST have a sign-in page (a deep link such as `?page=login`, FE-4) and, while
+  a member is signed in, the account button in the header (UI-17) that shows the display name and role and offers
+  **Sign out**, **Sign out on all devices** in apps with Remember me (MEM-11), **My images** in apps where members
+  upload (UPL-5), and, for local members, **Change password**. Every member string MUST be translated (I18N-3), and
+  every member error code MUST have a string (I18N-6).
+- **MEM-9** **Backups.** The member table is data: it MUST be backed up and restored with the database, password
+  hashes included (the README warns about this, BAK-2). Member sessions MUST be handled exactly like `sessions`: never
+  in a backup (BAK-2) and emptied by every restore (BAK-4 step 6.1), so a restore signs every member out.
 - **MEM-10** **OpenAPI and logs.** The OpenAPI document MUST declare a third security scheme,
   `memberSessionCookie: { type: 'apiKey', in: 'cookie', name: 'agt_<app_snake>_member_session' }`, and use it as
   API-11's table shows. The audit log MUST record member requests with `actor_type: member` and the username as
@@ -839,8 +843,8 @@ never a member, and a member is never the Admin.
     dashboard settings (CFG-6) that `config.yaml` can also set (CFG-5, CFG-7). `GET /api/settings/public` MUST return
     `rememberMe: { enabled, days }` (CFG-10).
   - **Sign-in:** `POST /api/member/login` (MEM-6) and `POST /api/member/iam/login` (IAM-6) MUST accept an optional
-    `rememberMe` (boolean, default `false`). While `session.rememberMe` is off, the server MUST treat it as `false`. The
-    Admin's sign-in MUST NOT have such a field: Admin sessions are never remembered (AUTH-8).
+    `rememberMe` (boolean, default `false`). While `session.rememberMe` is off, the server MUST treat it as `false`.
+    The Admin's sign-in MUST NOT have such a field: Admin sessions are never remembered (AUTH-8).
   - **Sign-in page:** while `session.rememberMe` is on, a checkbox **Keep me signed in on this device** MUST sit below
     the form, for local and AGT accounts alike (IAM-10). It MUST be unchecked whenever the page opens, its choice MUST
     NOT be kept between visits, and its help text MUST say not to use it on a shared device.
@@ -868,9 +872,9 @@ never a member, and a member is never the Admin.
         sign in again.
     - When `session.rememberMeDays` becomes lower, every remembered session's expiry becomes at most the new number
       of days from now.
-  - **Ending sessions:** every change that ends access (MEM-7) and turning `iam.enabled` off (IAM-8) MUST end remembered
-    sessions like any other. A member's own password change (MEM-6) MUST keep the current session, still remembered if
-    it was.
+  - **Ending sessions:** every change that ends access (MEM-7) and turning `iam.enabled` off (IAM-8) MUST end
+    remembered sessions like any other. A member's own password change (MEM-6) MUST keep the current session, still
+    remembered if it was.
   - **Sign out on all devices** (MUST): `POST /api/member/logout` with the body `{ "allDevices": true }` MUST delete
     every session of the member, the current one included, clear the cookie and answer `204`. Without the body
     it ends only the current session, as today. It is a member write (API-11) that writes only session rows, so it
@@ -882,11 +886,11 @@ never a member, and a member is never the Admin.
     deactivating them; `204`, or `404 not_found` for an unknown member. It is an admin write (API-11) and not a
     data write (BAK-8). The Members tab (MEM-7) MUST offer it as **Sign out**, behind a confirmation, for AGT members
     too (IAM-8).
-  - **AGT members' trade-off:** the app MUST NOT call AGT IAM for an existing session, because IAM-9 leaves it no token
-    or password to do so. A traveller whose access is removed or lowered in AGT IAM therefore keeps the access they had
-    until their remembered session ends, at most the longer of `rememberMeDays` and `session.ttlHours` after their last
-    sign-in. IAM-8 still applies: turning `iam.enabled` off deletes their sessions, and while AGT sign-in is unavailable
-    they are refused.
+  - **AGT members' trade-off:** the app MUST NOT call AGT IAM for an existing session, because IAM-9 leaves it no
+    token or password to do so. A traveller whose access is removed or lowered in AGT IAM therefore keeps the access
+    they had until their remembered session ends, at most the longer of `rememberMeDays` and `session.ttlHours` after
+    their last sign-in. IAM-8 still applies: turning `iam.enabled` off deletes their sessions, and while AGT sign-in
+    is unavailable they are refused.
   - **Logging:** the sign-in's audit `details` MAY add that Remember me was chosen, and a sign-out on all devices
     MUST say so (LOG-14). Tokens and expiries MUST NOT be logged.
   - **README:** the **Members** section (DOC-1) MUST describe Remember me, its two settings, **Sign out on all
@@ -1051,47 +1055,50 @@ recorded here first.
   Only IAM decides what counts as an email address: the browser and the server MUST NOT check for one
   before calling IAM.
 - **IAM-6** **The sign-in route.** The app MUST serve `POST /api/member/iam/login` with `{ travellerName, password }`:
-  `auth: 'none'`, `x-agt-request: 1` (SEC-5), its own counter on `rateLimits.login` (SEC-7), `writesData: true` (BAK-8).
+  `auth: 'none'`, `x-agt-request: 1` (SEC-5), its own counter on `rateLimits.login` (SEC-7), `writesData: true`
+  (BAK-8).
   - **Body:** `{ travellerName, password }`, plus `rememberMe` in apps with Remember me (MEM-11).
-  - **Input:** each value MUST be 1–42 code points. Any character MUST be accepted except control characters (`\p{Cc}`),
-    so CR and LF are refused; quotes, commas, `+` and `\` are accepted. The values MUST be sent to IAM unchanged and
-    never trimmed. The browser MUST check the same rules with the shared validator (FE-6).
+  - **Input:** each value MUST be 1–42 code points. Any character MUST be accepted except control characters
+    (`\p{Cc}`), so CR and LF are refused; quotes, commas, `+` and `\` are accepted. The values MUST be sent to IAM
+    unchanged and never trimmed. The browser MUST check the same rules with the shared validator (FE-6).
   - **Order:** the route MUST take these steps in this order:
     1. `403 iam_disabled` while `iam.enabled` is off; `503 iam_unavailable` while it is on but not available
        (IAM-1).
     2. Call AGT IAM **before the data write and outside the write lock**, so a slow IAM never holds a backup or a
-       restore (BAK-8, BAK-12). How the app arranges this is its choice.
+       restore (BAK-8). How the app arranges this is its choice.
     3. Inside the data write: find or create the member (IAM-7). Refuse a deactivated member with
        `401 invalid_credentials` and change nothing.
     4. Create the session and answer `200` with the member (MEM-6).
   - **Audit:** the audit entry's `details` MUST say "AGT sign-in", and MAY add that Remember me was chosen (MEM-11),
     and nothing more (LOG-14).
-- **IAM-7** **AGT members.** An AGT member MUST have `auth_source = 'agt_iam'`, no username and no password hash, and
-  these columns: `iam_traveller_id` (unique, `traveller.agtTravellerId`), `iam_traveller_name`, `iam_permission` (the
-  last tier) and `iam_synced_at`.
-  - **Created** by their first authorized sign-in, and MUST be found by traveller ID at every later one, which refreshes
-    the name. A member the Admin deleted is created again at their next sign-in.
-  - **Role:** MUST be set again at every sign-in. `iam.roleMap` maps a tier to one of the app's roles, matched exactly as
-    IAM sends it (after trimming), case included. A tier the map does not list MUST get `iam.defaultRole`, which
+- **IAM-7** **AGT members.** An AGT member MUST have `auth_source = 'agt_iam'`, no username and no password hash, the
+  Traveller Name as display name, and one row in the library's `iam_members` table, keyed by the member's ID, with:
+  `iam_traveller_id` (unique, `traveller.agtTravellerId`), `iam_traveller_name`, `iam_permission` (the last tier) and
+  `iam_synced_at`.
+  - **Created** by their first authorized sign-in, and MUST be found by traveller ID at every later one, which
+    refreshes the name. A member the Admin deleted is created again at their next sign-in.
+  - **Role:** MUST be set again at every sign-in. `iam.roleMap` maps a tier to one of the app's roles, matched exactly
+    as IAM sends it (after trimming), case included. A tier the map does not list MUST get `iam.defaultRole`, which
     defaults to the app's least powerful role.
     - The tiers AGT IAM admins can assign are `NOACCESS`, `READ`, `WRITE`, `SUBADMIN1`, `SUBADMIN2` and `ADMIN`.
     - `config.example.yaml` MUST show a `roleMap` that uses these tier names, e.g.
       `{ WRITE: Editor, SUBADMIN1: Moderator, SUBADMIN2: Moderator, ADMIN: Moderator }`.
     - An `ADMIN` tier MUST NOT make anyone the installation Admin (AUTH-1).
-  - **Security level:** in apps with security levels, MUST be set again at every sign-in from `traveller.securityLevel`
-    (MEM-2).
+  - **Security level:** in apps with security levels, MUST be set again at every sign-in from
+    `traveller.securityLevel` (MEM-2).
   - A changed role or level MUST delete the member's other sessions, keeping only the one this sign-in creates. (When
     the Admin makes the change, MEM-7 deletes all of them.)
-  - **Session:** it MUST end at the earlier of `session.ttlHours` and `metadata.expiresIn` (IAM-4). A remembered session
-    instead ends at its MEM-11 expiry, at least `session.rememberMeDays` after the sign-in, and is never renewed
-    (MEM-11). There MUST be no automatic re-sign-in: when a session ends, the traveller signs in again.
+  - **Session:** it MUST end at the earlier of `session.ttlHours` and `metadata.expiresIn` (IAM-4). A remembered
+    session instead ends at its MEM-11 expiry, at least `session.rememberMeDays` after the sign-in, and is never
+    renewed (MEM-11). There MUST be no automatic re-sign-in: when a session ends, the traveller signs in again.
   - **What is stored:** only these columns, the role and the security level. Any other traveller field MUST have a
     stated purpose in the app's README and `AGENTS.md` (LOG-23). Traveller fields MUST NOT be logged, except the
     Traveller Name in the audit log, as the `actor` (LOG-10) or as the name of the member changed (LOG-14).
 - **IAM-8** **The Admin and AGT members.**
   - IAM owns an AGT member's name, role, security level and password. The Admin MUST only be able to activate,
-    deactivate or delete them, and sign them out where the app offers it (MEM-11). A change to anything else, or setting
-    a password, MUST answer `409 managed_by_iam`.
+    deactivate or delete them, and sign them out where the app offers it (MEM-11). The library MUST declare these
+    fields as ones the Admin cannot change (CON-4). A change to anything else, or setting a password, MUST answer `409
+    managed_by_iam`.
   - Turning `iam.enabled` off in the dashboard MUST delete every AGT member's sessions in the same write. While AGT
     sign-in is not available, for whatever reason, AGT members' sessions MUST be refused. Their accounts and content
     stay, and they can sign in again once it is back.
@@ -1100,8 +1107,8 @@ recorded here first.
   `localStorage`, not in the client state. The password MUST go only to AGT IAM, once per attempt.
 - **IAM-10** **UI.**
   - **Sign-in page:** while AGT sign-in is available and the app also has local members, a labelled radio group
-    (**Local account**, the default, and **AGT account**) MUST sit above one form. For an AGT account the fields MUST be
-    **Traveller Name** and **Password**, each with `maxLength` 42. With only one kind of account there is no choice
+    (**Local account**, the default, and **AGT account**) MUST sit above one form. For an AGT account the fields MUST
+    be **Traveller Name** and **Password**, each with `maxLength` 42. With only one kind of account there is no choice
     to show. While local sign-in is off (IAM-13), the page MUST show only the AGT form, with no radio group and no
     mention of local accounts. While AGT sign-in is unavailable, the page MUST show only the local form, or, in an app
     with only AGT accounts, a translated notice that sign-in is unavailable.
@@ -1120,8 +1127,8 @@ recorded here first.
     deactivation and deletion, and **Sign out** where the app offers it (MEM-11).
   - **Translations:** every error of IAM-5 MUST have a string in every locale (I18N-6); `app_access_denied` MUST say
     that the AGT account is not authorized for this app.
-- **IAM-11** **Tests.** Tests MUST NOT call a real AGT IAM. They MUST start a **fake AGT IAM**, a small HTTP server on a
-  loopback port that answers like the IAM-4 and IAM-5 examples, and point `iam.baseUrl` at it.
+- **IAM-11** **Tests.** Tests MUST NOT call a real AGT IAM. They MUST start a **fake AGT IAM**, a small HTTP server on
+  a loopback port that answers like the IAM-4 and IAM-5 examples, and point `iam.baseUrl` at it.
   - The server tests MUST cover: the request sent (IAM-3); every row of IAM-5's table; the timeout, a redirect and an
     oversized answer; the role map with its default; refused tiers; `expiresIn`; that nothing secret or personal
     reaches the logs (IAM-9); and that IAM is called outside the write lock (a backup completes while the fake IAM
@@ -1149,15 +1156,15 @@ recorded here first.
 
   The self-hosting guarantees (DOC-1) MUST say that the server makes no outbound request, **except** to AGT IAM while
   AGT sign-in is on.
-- **IAM-13** **Local sign-in off.** An app with AGT sign-in and local members MUST have the setting `iam.localSignIn`, a
-  dashboard setting (CFG-6), default `true`. Local members are mainly for testing; an instance whose members all use AGT
-  accounts turns it off, so nobody confuses the two kinds of account.
+- **IAM-13** **Local sign-in off.** An app with AGT sign-in and local members MUST have the setting `iam.localSignIn`,
+  a dashboard setting (CFG-6), default `true`. Local members are mainly for testing; an instance whose members all use
+  AGT accounts turns it off, so nobody confuses the two kinds of account.
   - **When it applies.** Local sign-in MUST be **off** while `iam.localSignIn` is `false` **and** AGT sign-in is
     available (IAM-1). In every other case it MUST be on, whatever the setting says: an instance never ends up with no
     way for members to sign in. The Admin's sign-in (AUTH-3) MUST NOT be affected.
   - **The server enforces it.** While local sign-in is off:
-    - `POST /api/member/login` MUST answer `403 local_sign_in_disabled` after the CSRF and rate-limit checks and before
-      it looks up the member or checks the password, so the answer says nothing about the account;
+    - `POST /api/member/login` MUST answer `403 local_sign_in_disabled` after the CSRF and rate-limit checks and
+      before it looks up the member or checks the password, so the answer says nothing about the account;
     - a local member's session MUST be deleted (below) and treated as no session, like an expired one: a member route
       answers `401 unauthorized`, and a `viewer` route answers as to a visitor (MEM-5);
     - the Admin MUST still be able to create local members and set their passwords (MEM-7).
@@ -1174,8 +1181,8 @@ recorded here first.
     again with their passwords.
   - **UI.** The sign-in page MUST show only the AGT form (IAM-10), read from `iam.localSignIn` in the public settings
     (CFG-10). The Settings tab MUST show the toggle (read-only when `config.yaml` sets it, CFG-9) with a translated
-    note that it applies only while AGT sign-in is available. While local sign-in is off, the Members tab MUST say that
-    local members cannot sign in. `local_sign_in_disabled` MUST have a string in every locale (I18N-6).
+    note that it applies only while AGT sign-in is available. While local sign-in is off, the Members tab MUST say
+    that local members cannot sign in. `local_sign_in_disabled` MUST have a string in every locale (I18N-6).
 
 ## 10. Security baseline
 
@@ -1192,8 +1199,8 @@ recorded here first.
   base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   ```
 
-- **SEC-2** Every response MUST also carry `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` (left out only on
-  an embed page's HTML document while it may be framed, EMB-2), `Referrer-Policy: strict-origin-when-cross-origin`,
+- **SEC-2** Every response MUST also carry `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` (left out only
+  on an embed page's HTML document while it may be framed, EMB-2), `Referrer-Policy: strict-origin-when-cross-origin`,
   `Cross-Origin-Opener-Policy: same-origin`.
 - **SEC-3** API and HTML responses MUST carry `Cache-Control: no-store, no-cache, must-revalidate, max-age=0`,
   `Pragma: no-cache`, `Expires: 0` (hashed `/assets/` excepted, SRV-9).
@@ -1201,31 +1208,31 @@ recorded here first.
 ### 10.2 Transport and proxies
 
 - **SEC-4** Apps MUST serve plain HTTP only and document a TLS-terminating reverse proxy (Caddy example in
-  `deploy/Caddyfile.example`). `server.trustProxy` MUST control `X-Forwarded-*` trust; default `false`. Because the app
-  itself never encrypts, a default install MUST be reachable only from the host it runs on: `server.host` MUST default
-  to `127.0.0.1` (CFG-5), and Compose MUST publish the port on `127.0.0.1` only (DEP-2). Inside the container the app
-  listens on `0.0.0.0` (`AGT_<APP>_SERVER_HOST`, DEP-1), which the loopback-only published port keeps off the network.
-  Making the app reachable from other machines is an explicit operator change, which MUST be documented in the README's
-  *TLS and reverse proxies* section together with the proxy setup (DEP-10). The server SHOULD write one `warn`
-  server-log entry (source `security`) per process, the first time a login or setup request arrives over plain HTTP from
-  a non-loopback address, saying that credentials were sent unencrypted and that a TLS proxy is needed.
+  `deploy/Caddyfile.example`). `server.trustProxy` MUST control `X-Forwarded-*` trust; default `false`. Because the
+  app itself never encrypts, a default install MUST be reachable only from the host it runs on: `server.host` MUST
+  default to `127.0.0.1` (CFG-5), and Compose MUST publish the port on `127.0.0.1` only (DEP-2). Inside the container
+  the app listens on `0.0.0.0` (`AGT_<APP>_SERVER_HOST`, DEP-1), which the loopback-only published port keeps off the
+  network. Making the app reachable from other machines is an explicit operator change, which MUST be documented in
+  the README's *TLS and reverse proxies* section together with the proxy setup (DEP-10). The server SHOULD write one
+  `warn` server-log entry (source `security`) per process, the first time a login or setup request arrives over plain
+  HTTP from a non-loopback address, saying that credentials were sent unencrypted and that a TLS proxy is needed.
 
 ### 10.3 CSRF and CORS
 
 - **SEC-5** Every state-changing request to `/api/setup`, `/api/admin/*` and `/api/member/*` (including login and
-  logout) MUST carry `x-agt-request: 1`, otherwise `403 csrf`. Combined with `SameSite=Strict` cookies and no CORS, this
-  blocks cross-site requests. The browser client MUST add the header automatically for non-GET requests.
+  logout) MUST carry `x-agt-request: 1`, otherwise `403 csrf`. Combined with `SameSite=Strict` cookies and no CORS,
+  this blocks cross-site requests. The browser client MUST add the header automatically for non-GET requests.
 - **SEC-6** Apps MUST NOT register `@fastify/cors` or send `Access-Control-Allow-*` headers.
 
 ### 10.4 Rate limits
 
 - **SEC-7** Apps MUST register `@fastify/rate-limit` with `global: false` and apply per-route limits, configurable in
-  `config.yaml`: login and password change (10 / 15 min; member sign-in, AGT sign-in and the member password change each
-  count separately with the same limits, MEM-6), setup (10 / 15 min), admin uploads (120 / 15 min), every anonymous
-  write (default 5 / 60 min, dashboard-editable), captcha challenges (60 / min, fixed, not configurable). Rate-limit
-  responses MUST use the error body with `429 rate_limited`. Limits MUST be counted per client address: apps MUST keep
-  the plugin's default key, `request.ip`, which honours `server.trustProxy` (SEC-4). Behind a proxy, a missing or wrong
-  `trustProxy` makes every client share the proxy's address and therefore one limit.
+  `config.yaml`: login and password change (10 / 15 min; member sign-in, AGT sign-in and the member password change
+  each count separately with the same limits, MEM-6), setup (10 / 15 min), admin uploads (120 / 15 min), every
+  anonymous write (default 5 / 60 min, dashboard-editable), captcha challenges (60 / min, fixed, not configurable).
+  Rate-limit responses MUST use the error body with `429 rate_limited`. Limits MUST be counted per client address:
+  apps MUST keep the plugin's default key, `request.ip`, which honours `server.trustProxy` (SEC-4). Behind a proxy, a
+  missing or wrong `trustProxy` makes every client share the proxy's address and therefore one limit.
 
 ### 10.5 Secrets
 
@@ -1233,22 +1240,22 @@ recorded here first.
 
   | Location | Holds | In backups |
   | --- | --- | --- |
-  | `.env` | Operator-supplied secrets: `AGT_<APP>_SETUP_PASSWORD`, `AGT_<APP>_DB_PASSWORD`, `AGT_<APP>_IAM_API_KEY` (IAM-1), the Discord webhook URLs (DSC-1), other `AGT_<APP>_<NAME>` secrets (CFG-2) | No (BAK-2) |
-  | `app_secrets` table (main database) | Generated secrets that belong to the data, e.g. the ALTCHA HMAC key (ALT-2), created at startup, never by a request (BAK-8) | Yes, as part of the database |
+  | `.env` | Operator-supplied secrets: `AGT_<APP>_SETUP_PASSWORD`, `AGT_<APP>_IAM_API_KEY` (IAM-1), the Discord webhook URLs (DSC-1), `AGT_<APP>_SMTP_PASSWORD` (MAIL-1), other `AGT_<APP>_<NAME>` secrets (CFG-2) | No (BAK-2) |
+  | `app_secrets` table (main database) | Generated secrets that belong to the data, e.g. the ALTCHA HMAC key (ALT-2) and the `id` of the last restore's marker (BAK-11), created at startup or by the restore, never by a request (BAK-8) | Yes, as part of the database |
   | `log_meta` table (log store) | The IP-hash key only (LOG-12) | No (LOG-17) |
 
   The admin password hash (AUTH-2) and session token hashes (AUTH-8) are stored in their own tables and are not
-  secrets in this sense, but the README MUST still warn that backups contain the password hash (BAK-2). Secrets MUST NOT
-  appear in `config.yaml` (which is copied into backups byte for byte, BAK-2), logs, API responses, the OpenAPI
+  secrets in this sense, but the README MUST still warn that backups contain the password hash (BAK-2). Secrets MUST
+  NOT appear in `config.yaml` (which is copied into backups byte for byte, BAK-2), logs, API responses, the OpenAPI
   document, error messages or the client bundle. Config keys that would hold a secret MUST NOT exist.
 
 ### 10.6 User content
 
 - **SEC-9** **Uploads.** Apps MUST accept only PNG, JPEG, WebP and GIF, detected by magic bytes, and MUST reject a
   declared `Content-Type` or extension that does not match the detected type. **SVG MUST NOT be accepted** (nor HTML,
-  PDF, etc. unless the app's purpose requires it and this spec is extended). Each image MUST be at most 10 MB, enforced
-  while streaming (`@fastify/multipart` limits). Stored files MUST be served with the detected `Content-Type`,
-  `Content-Disposition: inline` and `nosniff`.
+  PDF, etc. unless the app's purpose requires it and this spec is extended). Each image MUST be at most 10 MB,
+  enforced while streaming (`@fastify/multipart` limits). Stored files MUST be served with the detected
+  `Content-Type`, `Content-Disposition: inline` and `nosniff`.
   - **Who may read an upload:** only these readers:
     - anyone who may read some stored content that uses it (UPL-2), under the app's own visibility rules: an image
       on a published page is public, and an image on a draft is visible to whoever may see that draft;
@@ -1277,13 +1284,15 @@ recorded here first.
 
 ### 10.7 No outbound traffic
 
-- **SEC-14** The server MUST NOT make outbound network requests (no `fetch`, webhooks, update checks,
-  telemetry, avatar/image proxying, remote fonts). The exceptions are three optional features, each off by
-  default, and nothing else:
+- **SEC-14** The server MUST NOT make outbound network requests (no `fetch`, webhooks, update checks, telemetry,
+  avatar/image proxying, remote fonts). The exceptions are four optional features, each off by default, and nothing
+  else:
   - **AGT sign-in:** while it is available (IAM-1), `IamClient` sends one request to AGT IAM per sign-in attempt,
     under the rules of IAM-2 and IAM-3;
-  - **Discord webhooks:** while a webhook is available (DSC-1), `DiscordClient` posts the app's messages to it,
-    under the rules of [§10.9](#109-discord-webhooks);
+  - **Discord webhooks:** while a webhook is available (DSC-1), `DiscordClient` posts the app's messages to it, under
+    the rules of [§10.9](#109-discord-webhooks);
+  - **email alerts:** while they are on (MAIL-1), the email library sends alerts to the operator's SMTP server, under
+    the rules of [§25.2](#252-email-alerts);
   - **a fetched public list:** `ListFetcher` downloads a list from the operator's `https://` URL when the Admin
     asks or on the schedule the Admin turns on, under the rules of §11.2.
 
@@ -1301,10 +1310,11 @@ change first.
 - **DSC-1** **Configuration.** Each webhook MUST have a short lowercase name (`announcements`, `staff`), which the
   app documents.
   - The webhook URL MUST be the secret `AGT_<APP>_DISCORD_<NAME>_WEBHOOK_URL` in `.env` (CFG-2, SEC-8), with `<NAME>`
-    the name in UPPER_SNAKE_CASE, except that an app with a single webhook MAY name it `AGT_<APP>_DISCORD_WEBHOOK_URL`.
+    the name in UPPER_SNAKE_CASE, except that an app with a single webhook MAY name it
+    `AGT_<APP>_DISCORD_WEBHOOK_URL`.
   - Each webhook MUST be switched by the dashboard setting `discord.<name>.enabled` (CFG-6), default `false`, except
-    that an app with a single webhook MAY use `discord.enabled`. `discord.timeoutSeconds` (1–30, default 10) MUST be set
-    only in `config.yaml` (CFG-5).
+    that an app with a single webhook MAY use `discord.enabled`. `discord.timeoutSeconds` (1–30, default 10) MUST be
+    set only in `config.yaml` (CFG-5).
   - The URL MUST be `https://discord.com/api/webhooks/<id>/<token>` or the same on `discordapp.com`, with `<id>`
     digits and `<token>` letters, digits, `-` and `_`, and no query or fragment. `http://` MAY be used only for a
     loopback host (`localhost`, `127.0.0.0/8`, `::1`), for tests. Any other value MUST refuse startup with one line
@@ -1341,9 +1351,9 @@ change first.
     visible at the level the message needs); if not, the row MUST be deleted without sending.
   - A message MUST be sent at most **5 times in all**, the first send included. Every send counts, `rate_limited`
     included, except that an app MAY leave `rate_limited` answers out of the count. After a failed send the next one
-    MUST wait `min(3600, 60 × 2^(attempts − 1))` seconds, or on `rate_limited` Discord's `retry_after` (1–3600 seconds;
-    the `Retry-After` header, else 60), and a `rate_limited` answer leaves the rest of the run for later. After the
-    fifth failed send the row MUST be `failed` with the reason code.
+    MUST wait `min(3600, 60 × 2^(attempts − 1))` seconds, or on `rate_limited` Discord's `retry_after` (1–3600
+    seconds; the `Retry-After` header, else 60), and a `rate_limited` answer leaves the rest of the run for later.
+    After the fifth failed send the row MUST be `failed` with the reason code.
   - A failure MUST NOT block, delay or undo the event that queued the message. Each event MUST send its message at
     most once: unpublishing, editing or publishing again sends nothing unless the app's README says so.
   - A restore MUST mark every `pending` row of the restored data `failed` with the reason `restored`, so restoring an
@@ -1351,8 +1361,8 @@ change first.
 - **DSC-5** **The Admin's view.** `GET /api/admin/discord` (an admin read, API-11) MUST return, for each webhook, its
   name, `enabled`, `available`, `missing` (`webhookUrl`, `publicUrl`) and its outbox counts by status (`pending`,
   `sent`, `failed`). An app with a single webhook MAY return that webhook's status as the object itself, without the
-  name. `POST /api/admin/discord/test` (`writesData: false`, CSRF, the `adminUploads` rate limit; body `{ webhook }` in
-  apps with more than one) MUST send one test message at once and return `{ sent, error }` with the reason code, or
+  name. `POST /api/admin/discord/test` (`writesData: false`, CSRF, the `adminUploads` rate limit; body `{ webhook }`
+  in apps with more than one) MUST send one test message at once and return `{ sent, error }` with the reason code, or
   `409 discord_unavailable` when the webhook is not available. The dashboard MUST show both on a **Discord** tab or in
   the Settings tab, with the failed messages' reasons.
 - **DSC-6** **Logging.** The server log (source `discord`) MUST record each message that fails for good, with its
@@ -1363,6 +1373,9 @@ change first.
   absolute links), redirects refused, the timeout, the answer limit, the backoff and `retry_after`, the attempt limit,
   the check before sending, the outbox written in the event's transaction and sent outside it, the restore rule, and
   that no URL reaches a log, response or backup.
+- **DSC-8** **Alerts.** The Discord library MAY deliver alerts (ALR-6) to a webhook of their own, named `alerts`,
+  meant for a private channel. It MUST NOT send them to any other webhook, and its README text MUST say who can read
+  that channel. An alert MUST go through the core's queue, not through DSC-4's outbox.
 
 ## 12. Backup and restore
 
@@ -1376,29 +1389,26 @@ change first.
 
   ```text
   manifest.json        # see below
-  database.sqlite      # SQLite apps: online-backup snapshot, sessions (and member_sessions, MEM-9) deleted, VACUUMed, journal_mode DELETE
-  database.dump        # Postgres apps: pg_dump --format=custom --schema=public --no-owner --no-privileges --exclude-table-data=sessions
-                       #   (and --exclude-table-data=member_sessions in apps with members, MEM-9)
+  database.sqlite      # online-backup snapshot, sessions (and member_sessions, MEM-9) deleted, VACUUMed, journal_mode DELETE
   uploads/<uuid>.<ext> # every stored upload
   config.yaml          # the current file, byte for byte, if one exists
   ```
 
   Snapshots (BAK-13) are the same archive under the name `agt-<app>-backup-<kind>-<timestamp>.zip`.
 
-  `.env` and the log store (LOG-17) MUST NOT be included. For Postgres apps the log store is the `logs` schema of the
-  same database (LOG-1), so `pg_dump` dumps only the app's `public` schema (DATA-11), which also leaves out the
-  `control` schema of the shared operation lock (BAK-12). The README MUST warn that backups contain the admin password
+  `.env` and the log store (LOG-17) MUST NOT be included. The README MUST warn that backups contain the admin password
   hash and generated secrets and need to be stored securely, and that operators restore only backups made by an AGT
-  instance they trust: a Postgres restore runs the SQL in the dump, within the limits of BAK-3.
+  instance they trust.
 
   `manifest.json` (UTF-8 JSON) MUST have exactly these fields:
 
   | Field | Type | Value |
   | --- | --- | --- |
   | `format` | string | `agt-<app>-backup` |
-  | `formatVersion` | integer | `1` (BAK-7) |
+  | `formatVersion` | integer | `2`; `1` for a pre-adoption snapshot (ADO-3) (BAK-7) |
   | `appVersion` | string | The app's SemVer version (VER-1) |
-  | `schemaVersion` | integer | Database schema version (DATA-4) |
+  | `schemaVersions` | object | Format 2: each owner's schema version (MIG-1), by owner name |
+  | `schemaVersion` | integer | Format 1 only, in place of `schemaVersions`: the one version of a database without owners |
   | `createdAt` | string | ISO 8601 UTC, ending in `Z` (API-7) |
   | `files` | array | One `{ path, size, sha256 }` per archive entry **except `manifest.json` itself** |
 
@@ -1409,9 +1419,9 @@ change first.
   ```json
   {
     "format": "agt-event-calendar-backup",
-    "formatVersion": 1,
-    "appVersion": "2.2.0",
-    "schemaVersion": 2,
+    "formatVersion": 2,
+    "appVersion": "4.0.0",
+    "schemaVersions": { "core": 3, "iam": 1, "app": 5 },
     "createdAt": "2026-11-10T06:30:59.123Z",
     "files": [
       { "path": "database.sqlite", "size": 98304, "sha256": "<64 hex digits>" },
@@ -1422,42 +1432,37 @@ change first.
   ```
 
 - **BAK-7** **Format compatibility.** `formatVersion` MUST change only when the archive layout or the manifest changes
-  in a way an older app cannot read. An app MUST restore every `formatVersion` from `1` up to its own (older
-  database schemas are migrated, BAK-4) and MUST refuse a newer one with `422 archive_rejected`. A change that
-  makes the app write a new `formatVersion` is a MINOR app release if older backups still restore (VER-4).
+  in a way an older app cannot read. An app MUST restore every `formatVersion` from `1` up to its own (older database
+  schemas are migrated or adopted, BAK-4, ADO-1) and MUST refuse a newer one with `422 archive_rejected`. A change
+  that makes the app write a new `formatVersion` is a MINOR app release if older backups still restore (VER-4).
 
 ### 12.2 Consistency and concurrency
 
-- **BAK-8** **Operation lock.** Every app process MUST have one local lock with four states: `idle`, `backup`, `restore`
-  and `restore_failed` (BAK-11; it answers requests like `restore`). In a SQLite app it is the whole lock. In a Postgres
-  app the database enforces the lock for every process (BAK-12): the local state follows the shared state and decides
-  what requests are answered, while database locks decide which requests and writes may run.
+- **BAK-8** **Operation lock.** The app process MUST have one lock with four states: `idle`, `backup`, `restore` and
+  `restore_failed` (BAK-11; it answers requests like `restore`).
   - A backup or restore MUST start only from `idle`; otherwise it MUST return `409 conflict` ("A backup or restore is
     already running.") without doing anything. The one exception is the recovery restore of BAK-11, which starts
     from `restore_failed`. The pre-restore backup (BAK-4) runs under the restore's own lock.
   - **Draining.** Entering a state MUST wait for the requests and jobs that the state stops and that are **already in
     progress**: for `backup`, every data write (below); for `restore`, every `/api/` request, every page route that
-    reads the database or `uploads/` (SRV-12) and every background job. New ones that the state stops are held from the
-    moment the state is entered (`backup`) or refused (`restore`). The drain lasts up to 30 seconds. If something is
-    still running then, the operation MUST be abandoned: the lock returns to `idle`, nothing has changed, and the
+    reads the database or `uploads/` (SRV-12) and every background job. New ones that the state stops are held from
+    the moment the state is entered (`backup`) or refused (`restore`). The drain lasts up to 30 seconds. If something
+    is still running then, the operation MUST be abandoned: the lock returns to `idle`, nothing has changed, and the
     request gets `409 conflict` ("The server is busy. Try again."). A **data write** is any request or background job
-    that changes the main database or `uploads/`, whatever its HTTP method; session rows (login, logout, expiry purges)
-    are not data writes, because backups never contain sessions (AUTH-8) and a restore replaces them anyway. Every route
-    MUST declare it in its route table entry (`writesData: true | false`, SRV-12), and every job when it is registered;
-    the barrier MUST be applied from that declaration, never from the method. All writes to the main database and
-    `uploads/` MUST go through `withDataWrite(fn)` (`server/dataWrite.ts`), which applies the barrier (SQLite: the
-    in-flight counter; Postgres: the BAK-12 write procedure) and marks the call with `AsyncLocalStorage`. Every
-    repository and upload function that writes the main database or `uploads/` MUST check that mark and throw outside
-    it, so an undeclared write fails in tests instead of slipping past a backup. Log store writes
-    (`server/repository/logs.ts`, §13) and session writes are not data writes: they MUST NOT check the mark. Log store
-    writes run outside `withDataWrite()` (LOG-3). Session writes MAY run outside it, except where a rule ties them to a
-    data write (MEM-7, IAM-8, AUTH-4): then they run inside it, in the same transaction. Generated secrets are created
-    at startup (ALT-2, SEC-8), never by a request. SQLite apps count data writes with an in-flight counter that each
-    such request or job increments when it starts and decrements when it ends, including on error, and drain a restore
-    with a second counter of every `/api/` request (except `GET /api/health`), page route that reads the database or
-    `uploads/`, and job. Postgres apps drain through database locks instead (BAK-12), which cover every process: the
-    write lock for a backup, the activity lock and then the write lock for a restore. The process that runs the
-    operation also drains its own requests with the local counters, because its own locks never block it.
+    that changes the main database or `uploads/`, whatever its HTTP method; session rows (login, logout, expiry
+    purges) are not data writes, because backups never contain sessions (AUTH-8) and a restore replaces them anyway.
+    Every route MUST declare it in its route table entry (`writesData: true | false`, SRV-12), and every job when it
+    is registered; the barrier MUST be applied from that declaration, never from the method. All writes to the main
+    database and `uploads/` MUST go through `withDataWrite(fn)` (`server/dataWrite.ts`), which applies the barrier (an
+    in-flight counter) and marks the call with `AsyncLocalStorage`. Every repository and upload function that writes
+    the main database or `uploads/` MUST check that mark and throw outside it, so an undeclared write fails in tests
+    instead of slipping past a backup. Log store writes (`server/repository/logs.ts`, §13) and session writes are not
+    data writes: they MUST NOT check the mark. Log store writes run outside `withDataWrite()` (LOG-3). Session writes
+    MAY run outside it, except where a rule ties them to a data write (MEM-7, IAM-8, AUTH-4): then they run inside it,
+    in the same transaction. Generated secrets are created at startup (ALT-2, SEC-8), never by a request. The app
+    counts data writes with an in-flight counter that each such request or job increments when it starts and
+    decrements when it ends, including on error, and drains a restore with a second counter of every `/api/` request
+    (except `GET /api/health`), page route that reads the database or `uploads/`, and job.
   - **During `backup`:** reads proceed. A new data write MUST wait for the lock to return to `idle`, for up to 30
     seconds, and then proceed. Past 30 seconds it MUST return `503 maintenance` with `Retry-After: 10`.
   - **During `restore`:** every `/api/` request except `GET /api/health`, and every page route that reads the database
@@ -1467,319 +1472,127 @@ change first.
     MUST pause. HTML, static files and page routes that only send HTML (`/embed`) are still served.
   - Clients MUST show `503 maintenance` as a non-blocking "Maintenance in progress" notice (FE-5) and retry the
     request once after `Retry-After`; they MUST NOT treat it as a sign-out.
-- **BAK-9** **Consistent snapshot.** A backup MUST start only after the drain (BAK-8) has finished (Postgres: once the
-  backup holds the exclusive write lock, BAK-12), and MUST be created entirely while the `backup` state holds: the
-  database snapshot (SQLite `db.backup()`; Postgres `pg_dump`) and the copy of `uploads/` MUST be taken with no data
-  write in between, so every upload the snapshot references is in the archive with the content it had at that moment.
-- **BAK-12** **Shared operation lock (Postgres apps).** The processes of a Postgres app coordinate through the database.
-  They MUST use these three advisory locks, which PostgreSQL enforces across every process; the shared state row only
-  decides how requests are answered.
-
-  | Lock | Key | Held by |
-  | --- | --- | --- |
-  | Operation lock | `(0, hashtext('agt_<app_snake>_operation'))` | The backup or restore owner, exclusive, for the whole operation, so only one runs at a time |
-  | Activity lock | `(0, hashtext('agt_<app_snake>_activity'))` | Every process, **shared**, while it has any `/api/` request (except `GET /api/health`) or job in progress; the restore owner, **exclusive**, while it works |
-  | Write lock | `(0, hashtext('agt_<app_snake>_writes'))` | Every data write, **shared**, for its whole duration; the backup or restore owner, **exclusive**, while it works |
-
-  PostgreSQL grants an exclusive request only when every other session holding the lock has released it, and queues
-  new shared requests behind a waiting exclusive one. So taking the write lock exclusively drains the writes in
-  progress in every process and holds back new ones, and taking the activity lock exclusively does the same for
-  every request and job, however long a process is paused. A session's own locks never block it, so the owner's
-  process drains its own requests with its local counters (BAK-8). Locks MUST always be taken in the order operation,
-  activity, write, and released in reverse, so no two holders can wait for each other. Advisory locks belong to one
-  database; every check of `pg_locks` MUST include `database = (SELECT oid FROM pg_database WHERE datname =
-  current_database())`.
-
-  - **Control connection.** Each process MUST open one dedicated `pg.Client` (not from the pool) at startup and keep it
-    open for the life of the process. The owner holds the locks it takes on it, so they survive the pool being closed
-    and recreated during a restore (BAK-4). A follower MUST reconnect it if it drops.
-  - **Control schema.** The `control` schema MUST have its own numbered migrations in
-    `server/migrations/control/NNNN_*.sql`, listed in `CONTROL_MIGRATIONS` and recorded in
-    `control.schema_migrations` (same columns as DATA-11's `schema_migrations`). They are separate from the app's
-    migrations because a restore replaces the app's schema but never this one. `0001_operation.sql` is:
-
-    ```sql
-    CREATE TABLE control.operation (
-      id integer PRIMARY KEY CHECK (id = 1),
-      state text NOT NULL CHECK (state IN ('idle', 'backup', 'restore', 'restore_failed')),
-      generation bigint NOT NULL,
-      owner uuid,                  -- process running the operation (crypto.randomUUID() at startup)
-      started_at timestamptz,
-      pre_restore_backup text,     -- file name, set once BAK-4 step 3 has written it
-      admin_session_hash text,     -- BAK-11 recovery session: SHA-256 of the restoring admin's session token,
-      admin_username text,         --   their username,
-      admin_session_expires_at timestamptz  --   and that session's expiry (AUTH-8)
-    );
-    INSERT INTO control.operation (id, state, generation) VALUES (1, 'idle', 0);
-    ```
-
-    A later spec or app version MUST change the control schema only by adding a migration, never by editing a released
-    one. `pg_dump` excludes the `control` schema (BAK-2), and restore never touches it (BAK-4).
-  - **Startup.** Each process MUST run these steps on its control connection before it listens or runs jobs:
-    1. Take the **migration lock** `pg_advisory_lock(0, hashtext('agt_<app_snake>_migrations'))` (session level;
-       it waits for another starting process). Everything up to step 6 runs under it, so processes that start
-       together set up and migrate one at a time.
-    2. `CREATE SCHEMA IF NOT EXISTS control` and `CREATE TABLE IF NOT EXISTS control.schema_migrations (…)`, then
-       run the pending `CONTROL_MIGRATIONS`, each in its own transaction. A control schema newer than the app knows
-       stops the server (SRV-8).
-    3. Refuse to start if the BAK-11 marker file exists or `control.operation.state` is `restore_failed`.
-    4. Run the pending `LOG_MIGRATIONS` (LOG-1).
-    5. If app migrations are pending, take the pre-migration snapshot (BAK-15) as the operation owner, and finish
-       that operation. If **Starting an operation** answers `409` (another process holds the operation lock, or
-       `state` is `backup` or `restore`, e.g. a scheduled snapshot), wait a second and try again, still under the
-       migration lock; only a failure of the snapshot itself refuses startup (BAK-15), and `restore_failed` was
-       refused in step 3. Then run the pending app migrations (DATA-4, DATA-11) while holding the shared write lock with `state` `idle`
-       (as for any data write, below), so they never run during a backup or restore; if the state is not `idle`,
-       release the write lock, wait a second and try again.
-    6. Release the migration lock, read `control.operation` and set the local state (**Following**).
-  - **Activity lease and admission.** Each process MUST hold the activity lock **shared** on its control connection
-    while at least one `/api/` request (except `GET /api/health`), page route that reads the database or `uploads/`
-    (SRV-12) or job is in progress in it, counted with an in-flight counter. **Every** new request and job MUST be
-    admitted through the process's control-connection queue (calls on it are serialized), before its handler starts:
-    1. If the counter is 0, take the lease: `SET lock_timeout = '30s'`, then
-       `SELECT pg_advisory_lock_shared(0, hashtext('agt_<app_snake>_activity'))`. While a restore owner is waiting
-       for or holding the lock exclusively, this waits behind it; on a timeout the request gets `503 maintenance`
-       (a job retries later).
-    2. Read `SELECT state, admin_session_hash, admin_session_expires_at FROM control.operation WHERE id = 1`, even
-       when the lease is already held, and set the local state from it.
-    3. Admit by state:
-
-       | State | Admitted |
-       | --- | --- |
-       | `idle`, `backup` | Every request and job |
-       | `restore` | Nothing new (the restore request itself was admitted before it started the restore) |
-       | `restore_failed` | Only `GET /api/admin/session`, `POST /api/admin/restore` and the snapshot routes BAK-11 lists, from the recovery session (BAK-11): the SHA-256 of the request's session token equals `admin_session_hash` and `now()` is before `admin_session_expires_at`. The restored `sessions` table is never consulted. No job is admitted |
-
-       Anything not admitted MUST get `503 maintenance` and never reach its handler.
-    4. An admitted request or job increments the counter and decrements it when it ends, including on error. When
-       the counter returns to 0, the process runs `pg_advisory_unlock_shared(…activity)`.
-
-    A request admitted from `idle` before an owner's state update commits is in progress, and the owner's exclusive
-    request drains it; a request that reads `restore` is refused even while other requests keep the lease open,
-    because PostgreSQL grants a session's repeated request for a lock it already holds.
-
-    **Lock holds on one connection.** A backup or restore request is itself admitted under its process's lease, so
-    the owner's control connection holds the activity lock shared (the lease) and then, for a restore, exclusive.
-    PostgreSQL counts the two separately: `pg_advisory_unlock(…activity)` releases the owner's exclusive hold once,
-    at **Finishing**, and the lease's shared hold is released once, by step 4. This is the same for a normal and a
-    recovery restore.
-
-    If the control connection fails, the lease is gone: the process MUST abort every `/api/` request in progress
-    (`503 maintenance`, through an `AbortSignal` that handlers and file streams honour), pause its jobs, and
-    answer new ones with `503` until it has reconnected and taken a new lease.
-  - **Every data write** (BAK-8: requests and background jobs, through `withDataWrite()`) MUST run inside the activity
-    lease, on one client from the pool, in this order:
-    1. `SET lock_timeout = '30s'`, then `SELECT pg_advisory_lock_shared(0, hashtext('agt_<app_snake>_writes'))`. On
-       a lock timeout (SQLSTATE `55P03`) return `503 maintenance` with `Retry-After: 10` (a job retries later).
-    2. `BEGIN`, then `SELECT state FROM control.operation WHERE id = 1`, and act on it:
-       - `idle`: continue.
-       - `backup`: a backup has started but its owner does not hold the write lock yet. Roll back, unlock, wait one
-         second and go back to step 1, until the state is `idle` or 30 seconds have passed since the write started;
-         then return `503 maintenance` with `Retry-After: 10`. This keeps BAK-8's promise that a write during a
-         backup waits.
-       - `restore` or `restore_failed`: roll back, unlock and return `503 maintenance` at once.
-
-       This check inside the lock is what keeps writes out after an owner fails or before a process has seen the new
-       state.
-    3. Write new upload files, change the database, `COMMIT`, then delete the files of removed uploads.
-    4. In a `finally`: `SELECT pg_advisory_unlock_shared(…)`, `RESET lock_timeout`, and release the client
-       (`client.release(err)` destroys it after an error).
-
-    The shared lock is session-level, so it covers the file work after `COMMIT` too. If the client's connection
-    fails at any point, its lock is gone: the write MUST stop at once and touch no more upload files. Writes MUST
-    NOT write the main database or `uploads/` any other way.
-  - **Starting an operation.** The owner MUST run these steps on its control connection:
-    1. `pg_try_advisory_lock` on the operation lock; if it fails, return `409 conflict` (BAK-8).
-    2. In one transaction, `UPDATE control.operation SET state = <'backup' or 'restore'>, generation = generation +
-       1, owner = <this process>, started_at = now() WHERE id = 1 AND state = 'idle'` (a recovery restore: `WHERE
-       id = 1 AND state = 'restore_failed' AND admin_session_hash = <caller's hash>`, BAK-11). A restore also stores
-       the recovery session (BAK-11) in `admin_session_hash`, `admin_username` and `admin_session_expires_at`, so it
-       exists even if the owner dies (a recovery restore keeps the stored one). If no row was updated, return
-       `409 conflict`.
-    3. A restore takes the activity lock exclusively: `SET lock_timeout = '30s'`, `pg_advisory_lock(…activity)`.
-       Once it has it, no request or job runs in any other process.
-    4. Both take the write lock exclusively, with the same timeout. Once the owner has it, no write runs in any
-       process.
-
-    On a timeout in step 3 or 4, set `state` back to what it was (`idle`, or `restore_failed` for a recovery
-    restore) and return `409 conflict` ("The server is busy. Try again."). **Every** exit after step 1, including
-    each `409` and every error, MUST release the locks this owner took, in reverse order, in a `finally`.
-  - **Finishing.** The owner MUST set `state` to `idle` and clear `pre_restore_backup` and the three recovery session
-    columns (or set `state` to `restore_failed` and keep them, BAK-11), then release the write lock, the activity
-    lock if it holds it, and the operation lock. Requests and writes waiting for a lock then read the state: on
-    `idle` they proceed; on `restore_failed` they get `503 maintenance`.
-  - **Owner connection loss.** The owner MUST listen for `error` and `end` on its control connection. Either one during
-    an operation MUST fail it **at once**, because PostgreSQL has released its locks: kill the `pg_dump` or `pg_restore`
-    child (`SIGTERM`, then `SIGKILL` after 5 seconds), stop all file work (check an abort flag before every file
-    operation), and answer the request with `500 internal`. A backup leaves the data unchanged; a restore enters
-    `restore_failed` in that process and writes the BAK-11 marker. The owner MUST NOT continue an operation on a new
-    connection.
-  - **Following.** Every process MUST read `control.operation` at least once a second on its control connection (it MAY
-    also `LISTEN` for a `NOTIFY` from the owner) and set its local state to match, which decides the `503 maintenance`
-    answers of BAK-8 and the health status (SRV-11). A process MUST read it and set its local state **before** it starts
-    listening or running jobs (**Startup**, step 6). After a restore, each process MUST close and recreate its `pg.Pool`
-    before it serves `/api/` requests again, so no connection keeps state from the replaced schema. Polling only decides
-    the answers: the activity lock, not the poll, keeps every request out of a restore.
-  - **Owner failure.** If a process sees `state` `backup` or `restore` while no session holds the operation lock,
-    the owner died. Check with `SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted AND database =
-    (SELECT oid FROM pg_database WHERE datname = current_database()) AND classid = 0 AND objid =
-    hashtext('agt_<app_snake>_operation')::oid AND objsubid = 2` (no row: not held). Then it MUST act on the state:
-    - `backup`: nothing has changed; it sets `state` to `idle`.
-    - `restore`: the data may be half replaced; it sets `state` to `restore_failed`, writes the BAK-11 marker naming
-      `pre_restore_backup` (or `null` if step 3 had not finished), and writes a server log `error` (source `backup`).
-    It MUST use a conditional `UPDATE … WHERE generation = <seen generation>` so only one process acts. Until then,
-    writes stay out because the state is not `idle` (step 2 above).
-  - Sessions are rows in the shared database, so ending all sessions (BAK-4 step 6) ends them in every process.
+- **BAK-9** **Consistent snapshot.** A backup MUST start only after the drain (BAK-8) has finished, and MUST be
+  created entirely while the `backup` state holds: the database snapshot (`db.backup()`) and the copy of `uploads/`
+  MUST be taken with no data write in between, so every upload the snapshot references is in the archive with the
+  content it had at that moment.
+- **BAK-12** *Removed in 9.0.0: SQLite is the only database engine (DATA-2), and one process holds the whole operation
+  lock (BAK-8).*
 
 ### 12.3 Restore
 
-- **BAK-3** Restore MUST first run a **preview** that validates without changing anything: manifest format
-  and checksums (BAK-2, BAK-7), only expected paths, size and entry limits, database integrity
-  (SQLite: `PRAGMA integrity_check` on the extracted file; Postgres: the steps below), schema version (older → will
-  be migrated; newer → refused),
-  required tables, every upload through the image checks, and the admin row's password hash, if there is one,
-  through the AUTH-2 check (a hash that fails it is rejected with `422 archive_rejected`, because it could never
-  sign in). The preview MUST report counts, warnings and how the
-  backup's `config.yaml` differs from the current one.
-
-  **Postgres preview.** A Postgres dump can only be checked by restoring it, so the preview MUST do that in the preview
-  database `database.previewName` (default `agt_<app_snake>_preview`), which installation creates, owned by the app role
-  (DEP-3, DEP-6). Previews MUST run one at a time, in these steps: take
-  `pg_try_advisory_lock(0, hashtext('agt_<app_snake>_preview'))` on a pool client, else `409 conflict`.
-  1. **Allowlist.** Read the table of contents with `pg_restore --list`. Every entry MUST be one of these, or the
-     archive is rejected with `422 archive_rejected` naming the first entry that is not:
-
-     | Entry type | Allowed when |
-     | --- | --- |
-     | `SCHEMA - public`, `COMMENT - SCHEMA public` | Always; removed from the list, never restored |
-     | `TABLE`, `TABLE DATA` | Schema `public`, name in `EXPECTED_TABLES` or `schema_migrations` |
-     | `SEQUENCE`, `SEQUENCE OWNED BY`, `SEQUENCE SET`, `DEFAULT`, `CONSTRAINT`, `FK CONSTRAINT`, `INDEX` | Schema `public` |
-     | Any entry in schema `logs` or `control`, and `SCHEMA - logs` / `SCHEMA - control` | Dumps made before 6.0.0 (`logs` before 5.1.0); removed from the list with the warning that log tables are ignored |
-
-     Everything else, including `FUNCTION`, `PROCEDURE`, `TRIGGER`, `EVENT TRIGGER`, `VIEW`, `MATERIALIZED VIEW`,
-     `EXTENSION`, `ACL`, `RULE`, `POLICY`, `TYPE`, any other schema and any `OWNER` change, is rejected. Write the
-     remaining entries to a list file; restore and BAK-4 both use exactly that list.
-  2. **Empty the preview database:** `DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;` as the app role.
-  3. **Restore** with `pg_restore --dbname=<preview> --no-owner --no-privileges --exit-on-error
-     --single-transaction --use-list=<list>`, under the same size limits as the archive, and a 10-minute timeout
-     (`SIGTERM`, then `SIGKILL`).
-  4. **Check** there: `schema_migrations` gives the schema version; every table in `EXPECTED_TABLES` exists; the
-     admin row's hash passes AUTH-2; foreign keys hold (the restore re-created them); every upload the data
-     references is in the archive.
-  5. **Clean up** in a `finally` (step 2's statements) and release the lock. A process also MUST empty the preview
-     database at startup, after a preview cut short by a crash, but only while holding the same preview lock: it
-     calls `pg_try_advisory_lock` on it and, if another process holds it, skips the cleanup (that preview empties
-     the database in its own `finally`). It MUST NOT drop the preview schema without the lock.
-
-  The app role is not a superuser (DATA-11), so even a dump that passes the allowlist can only create and fill
-  tables in the two databases that role owns.
+- **BAK-3** Restore MUST first run a **preview** that validates without changing anything: manifest format and
+  checksums (BAK-2, BAK-7), only expected paths, size and entry limits, database integrity (`PRAGMA integrity_check`
+  on the extracted file), schema version (older → will be migrated; newer → refused), required tables, every upload
+  through the image checks, and the admin row's password hash, if there is one, through the AUTH-2 check (a hash that
+  fails it is rejected with `422 archive_rejected`, because it could never sign in). The preview MUST report counts,
+  warnings and how the backup's `config.yaml` differs from the current one.
 
   `action=restore` re-uploads the archive and MUST run the full preview validation on that upload again before it
   changes anything. It MUST NOT rely on an earlier preview, so there is no preview token or server-side state
   between the two requests.
 - **BAK-4** Restore MUST then run these steps in order:
   1. Validate the upload (BAK-3). On any rejection, stop: nothing has changed.
-  2. Take the `restore` lock and drain (BAK-8; Postgres apps: in every process, BAK-12). If the drain does not
-     finish within 30 seconds, return `409 conflict` ("The server is busy. Try again.") without changing anything.
-  3. Write an automatic pre-restore backup, the `pre-restore` snapshot
-     `<backupsDir>/agt-<app>-backup-pre-restore-<timestamp>.zip` (BAK-13), kept as BAK-14 says (Postgres apps: then
-     store its file name in `control.operation.pre_restore_backup`, BAK-12). Postgres apps
-     also write the **rollback list**: `pg_restore --list` of that backup's own dump, run through the BAK-3
-     allowlist, saved beside it with `.list` in place of `.zip` and deleted together with the backup.
-     A table of contents is specific to its archive (each line starts with that archive's dump IDs), so the
-     incoming archive's list can never be used for the pre-restore dump. If the pre-restore dump fails the
-     allowlist, stop with `500 internal` before step 4: nothing has changed. If BAK-13's free-space check fails,
-     stop with `507 insufficient_space` before writing anything, release the lock and return to the previous state:
-     nothing has changed. An instance on a small disk sets `backup.auto.minFreeBytes: 0` to need only the space of
-     the snapshot itself.
-  4. Replace the database and the uploads:
-     - SQLite: prepare the new files beside the live ones, checkpoint and close `context.db`, rename the live files
-       aside, rename the new ones into place, and reopen `context.db`.
-     - Set-aside paths are the live names plus `.restore-old-<timestamp>` (same timestamp format as BAK-2), for example
-       `agt-event-calendar.sqlite.restore-old-2026-11-10T06-30-59-123Z` and `uploads.restore-old-…`, so they never
-       collide with a path an earlier restore left behind.
-     - Postgres: close the `pg.Pool` (`await pool.end()`), run `pg_restore --clean --if-exists --single-transaction
-       --no-owner --no-privileges --exit-on-error --use-list=<list>` with the list the preview wrote from the
-       allowlist (BAK-3), and create a new pool. Then rename the uploads directories
-       as for SQLite.
-  5. Run pending migrations, then a **health check** on the restored data: `PRAGMA integrity_check` returns `ok`
-     and `PRAGMA foreign_key_check` returns no rows (Postgres: the restore committed, and `SELECT 1` works on the new
-     pool); the schema version is the app's (DATA-4); every table in `EXPECTED_TABLES` exists; every upload the
-     database references exists in `uploads/`.
+  2. Take the `restore` lock and drain (BAK-8). If the drain does not finish within 30 seconds, return `409 conflict`
+     ("The server is busy. Try again.") without changing anything.
+  3. Make the way back:
+     1. Write an automatic pre-restore backup, the `pre-restore` snapshot
+        `<backupsDir>/agt-<app>-backup-pre-restore-<timestamp>.zip` (BAK-13), kept as BAK-14 says. If BAK-13's
+        free-space check fails, stop with `507 insufficient_space` before writing anything, release the lock and
+        return to the previous state: nothing has changed. An instance on a small disk sets `backup.auto.minFreeBytes:
+        0` to need only the space of the snapshot itself.
+     2. Prepare the new database file and uploads directory beside the live ones, and `fsync` them.
+     3. Write the **restore marker** (BAK-11), naming that snapshot, with a new random `id` and `failedAt: null`. If
+        it cannot be written, stop with `500 internal`, delete the prepared files and return the lock to `idle`:
+        nothing has changed.
+  4. Replace the database and the uploads: checkpoint and close `context.db`, rename the live files aside, rename the
+     new ones into place, and reopen `context.db`. Set-aside paths are the live names plus `.restore-old-<timestamp>`
+     (same timestamp format as BAK-2), for example `agt-event-calendar.sqlite.restore-old-2026-11-10T06-30-59-123Z`
+     and `uploads.restore-old-…`, so they never collide with a path an earlier restore left behind.
+  5. Adopt the database if it has no owners (ADO-1), run every owner's pending migrations (MIG-3), then a **health
+     check** on the restored data: `PRAGMA integrity_check` returns `ok` and `PRAGMA foreign_key_check` returns no
+     rows; every owner's schema version is the app's (DATA-4); every table that each owner expects exists (CON-7);
+     every upload the database references exists in `uploads/`.
   6. Finish, in this order:
      1. **Commit** (part of the restore): in one database transaction on the restored data, delete the dashboard
         settings whose keys `config.yaml` now locks (CFG-7) and every row of `sessions` and, in apps with members,
-        `member_sessions` (a backup has none, so this only makes sure). If this transaction fails, the restore has failed: roll back (BAK-10).
-     2. **Clean up** (warnings only): delete the paths set aside in step 4. The restored data is live and checked by
-        now, so a failure here does not roll back: the restore still succeeds, its report lists each path left
-        behind as a warning, and a server log `warn` (source `backup`) names them. The operator deletes them by hand
-        (README Troubleshooting); an app MUST NOT delete them automatically later, because after a failed rollback
-        they may hold the only copy of the data.
-     3. **Release the lock** (BAK-8; Postgres apps: set `control.operation` to `idle` and release the advisory
-        lock, BAK-12) in a `finally`, so a failure in step 6.2 never leaves it held.
-     4. **Respond** `200` with the report (counts, the dropped locked settings, warnings) and clear the caller's
+        `member_sessions` (a backup has none, so this only makes sure), and save the marker's `id` in `app_secrets` as
+        `restore_marker_id`. If this transaction fails, the restore has failed: roll back (BAK-10).
+     2. **Delete the marker** as BAK-11 says (**Deleting it**). A failure is a warning: the restore still succeeds.
+     3. **Clean up** (warnings only): `fsync` the data directory, then delete the paths set aside in step 4. While the
+        marker is still there, keep them instead. The restored data is live and checked by now, so a failure here does
+        not roll back: the restore still succeeds, its report lists each path left behind as a warning, and a server
+        log `warn` (source `backup`) names them. The operator deletes them by hand (README Troubleshooting); an app
+        MUST NOT delete them automatically later, because after a failed rollback they may hold the only copy of the
+        data.
+     4. **Release the lock** (BAK-8) in a `finally`, so a failure in step 6.2 or 6.3 never leaves it held.
+     5. **Respond** `200` with the report (counts, the dropped locked settings, warnings) and clear the caller's
         session cookie: the restored admin account replaces the current one, so the caller signs in again.
 
-     A restore MUST report success only after step 6.1 has committed. Nothing in step 6.2 or 6.3 changes that outcome.
+     A restore MUST report success only after step 6.1 has committed. Nothing in steps 6.2 to 6.4 changes that
+     outcome.
 
   The log store MUST be left untouched, and the restore itself MUST be audited (LOG-17).
-
-  Postgres apps MUST NOT restore anything except what BAK-3's allowlist keeps: never the `logs` or `control`
-  schemas, and never the `SCHEMA - public` entry (restoring it fails with "schema public already exists"). Exclusion
-  flags are not a substitute: `--exclude-schema=logs` skips the objects in the schema but still runs
-  `DROP SCHEMA IF EXISTS logs`, which fails the restore.
-- **BAK-10** **Rollback.** If step 4, 5 or 6.1 of BAK-4 fails, the app MUST roll back before releasing the lock: SQLite
-  renames the set-aside files back and reopens them; Postgres restores the pre-restore backup's dump with `pg_restore
-  --clean --if-exists --single-transaction --no-owner --no-privileges --exit-on-error --use-list=<rollback list>` (BAK-4
-  step 3), never with the incoming archive's list; both rename the uploads back. It then MUST run the step 5 health
-  check again. If that passes, the restore request MUST return `500 internal` with the message "The restore failed and
-  was rolled back. Nothing was changed.", the lock MUST return to `idle`, and a server log `error` (source `backup`)
-  MUST record the cause. Sessions MUST be ended only by a successful restore.
-- **BAK-11** **Failed rollback.** If the rollback itself fails, or the owner of a restore fails (BAK-12), the app
-  MUST NOT serve the data:
-  - It MUST move to the `restore_failed` state (BAK-8; every `/api/` request gets `503 maintenance` as in `restore`),
-    write a server log `error` (source `backup`) naming the pre-restore backup file, and write the marker file
-    `<dataDir>/restore-failed.json` (`{ "preRestoreBackup": "<file name or null>", "failedAt": "<ISO 8601>" }`).
-    Postgres apps MUST also set `control.operation.state` to `restore_failed`, so every process moves to that state
-    (BAK-12).
-  - **Recovery session.** When a restore starts, the app MUST record the restoring admin's session: the SHA-256 of its
-    token, the username and the session's expiry (AUTH-8). SQLite apps keep it in memory; Postgres apps store it in
-    `control.operation` in the same transaction that sets `restore` (BAK-12), so it survives the owner. While the
-    restore is failed, that session, and only that one, MUST be accepted despite the maintenance state, for
-    `GET /api/admin/session` (which returns the recorded username), `POST /api/admin/restore`, and the snapshot routes
-    `GET /api/admin/snapshots`, `GET /api/admin/snapshots/{name}` and `POST /api/admin/snapshots/{name}/restore`
-    (BAK-16) only, and only until the recorded expiry; the session table restored by the failed attempt MUST NOT be
-    consulted. After the expiry, recovery is by hand (README). A successful restore MUST delete the marker file, clear
-    the recovery session and `pre_restore_backup`, and return to `idle`; so does every other normal end of a restore.
+- **BAK-10** **Rollback.** If step 4, 5 or 6.1 of BAK-4 fails, the app MUST roll back before releasing the lock: it
+  renames the set-aside files back, reopens the database and runs step 5's health check again.
+  - **If that passes,** the app MUST save the marker's `id` in the `app_secrets` of the database it put back, delete
+    the marker (BAK-11), return the lock to `idle`, answer the restore request with `500 internal` ("The restore
+    failed and was rolled back. Nothing was changed.") and write a server log `error` (source `backup`) with the
+    cause. If only saving the `id` or deleting the marker fails, the rollback still counts as successful: the app MUST
+    still try to delete the marker, and MUST name the marker file as a warning in the response's message and in the
+    server log.
+  - **If it fails,** BAK-11 applies.
+  - Sessions MUST be ended only by a successful restore.
+- **BAK-11** **The restore marker and a failed rollback.** While a restore changes the data, the file
+  `<dataDir>/restore-failed.json` MUST exist, so a restore that is cut short can never be mistaken for a healthy app.
+  - **Content:** `{ "id": "<random UUIDv4>", "preRestoreBackup": "<file name>", "failedAt": "<ISO 8601>" | null }`.
+    `failedAt` is `null` while the restore runs, and the time once a rollback has failed.
+  - **Writing it** MUST survive a power cut: write a temporary file, `fsync` it, rename it into place and `fsync` the
+    data directory. Setting `failedAt` replaces the file the same way.
+  - **Deleting it** MUST NOT come before the data is safely on disk. SQLite in WAL mode with `synchronous = NORMAL`
+    can lose a commit when the machine loses power, so the app MUST first `fsync` every directory in which the swap or
+    the rollback renamed files, and run `PRAGMA wal_checkpoint(TRUNCATE)` and check that it completed. If either
+    fails, or the delete does, the app MUST keep the marker and the set-aside files and warn, in the response and in
+    the server log (source `backup`). The saved `id` keeps such a marker from blocking a later start.
+  - **A failed rollback.** If the rollback itself fails, the app MUST NOT serve the data. It MUST move to the
+    `restore_failed` state (BAK-8; every `/api/` request gets `503 maintenance` as in `restore`), set `failedAt`, and
+    write a server log `error` (source `backup`) naming the pre-restore backup file. If `failedAt` cannot be written,
+    the marker still blocks the next start. The core MUST raise the alert ALR-2 names.
+  - **Recovery session.** When a restore starts, the app MUST record the restoring admin's session in memory: the
+    SHA-256 of its token, the username and the session's expiry (AUTH-8). While the restore is failed, that session,
+    and only that one, MUST be accepted despite the maintenance state, for `GET /api/admin/session` (which returns the
+    recorded username), `POST /api/admin/restore`, and the snapshot routes `GET /api/admin/snapshots`, `GET
+    /api/admin/snapshots/{name}` and `POST /api/admin/snapshots/{name}/restore` (BAK-16) only, and only until the
+    recorded expiry; the session table restored by the failed attempt MUST NOT be consulted. After the expiry,
+    recovery is by hand (README). Every normal end of a restore MUST clear the recovery session.
   - **Recovery restore.** A `POST /api/admin/restore` or `POST /api/admin/snapshots/{name}/restore` from the recovery
-    session while the state is `restore_failed` (Postgres: with the marker file present) is the only operation that
-    starts from that state (BAK-8). Its preview (`action=preview`) works as usual. With `action=restore` it MUST move
-    `restore_failed` to `restore` (BAK-12 **Starting an operation**, step 2, with the recovery condition) and take the
-    locks like any restore, so normal traffic never resumes in between, and then MUST run BAK-4 with these differences:
-    - Step 3 is skipped: the live data is the half-restored data, and the original pre-restore backup stays named in
-      `pre_restore_backup` and the marker file.
+    session while the state is `restore_failed` is the only operation that starts from that state (BAK-8). Its preview
+    (`action=preview`) works as usual. With `action=restore` it MUST move `restore_failed` to `restore` directly, so
+    normal traffic never resumes in between, and then MUST run BAK-4 with these differences:
+    - Of step 3, only the preparation (3.2) runs: the live data is the half-restored data, and the existing marker
+      stays as it is, naming the original pre-restore backup.
     - There is nothing to roll back to, so a failure in step 4, 5 or 6.1 skips BAK-10: the state returns to
-      `restore_failed` with the marker file, the recovery session and its expiry unchanged, and the request gets
+      `restore_failed` with the marker, the recovery session and its expiry unchanged, and the request gets
       `500 internal` ("The restore failed. The app stays in maintenance.").
-    - On success, step 6 ends as for any restore: marker file deleted, recovery session and `pre_restore_backup`
-      cleared, state `idle`, all sessions ended and the caller signed out.
-    Any other session, or the recovery session after its expiry, MUST get `503 maintenance` as before. Postgres apps
-    MUST admit the recovery session's requests through the activity lease by this same rule (BAK-12, **Activity lease
-    and admission**).
-  - **Startup.** A process MUST refuse to start (SRV-8) while the marker file exists **or** (Postgres)
-    `control.operation.state` is `restore_failed`, with a message naming the pre-restore backup and the README
-    section that explains how to restore it by hand. If only one of the two is present, it MUST also refuse, and the
-    message names the one that is missing: the app MUST NOT clear `restore_failed` because a file is absent (the
-    shared data directory may be missing or not yet mounted). Once the data is restored, the operator clears both
-    explicitly: deletes the marker file and (Postgres) runs `UPDATE control.operation SET state = 'idle',
-    pre_restore_backup = NULL, admin_session_hash = NULL, admin_username = NULL, admin_session_expires_at = NULL
-    WHERE id = 1 AND state = 'restore_failed'`, as the README's Troubleshooting section shows.
+    - On success, step 6 ends as for any restore: it saves the existing marker's `id` and deletes the marker, the
+      recovery session is cleared, the state is `idle`, all sessions are ended and the caller is signed out.
+
+    Any other session, or the recovery session after its expiry, MUST get `503 maintenance` as before.
+  - **Startup.** Before anything else opens the main database, and before any snapshot or migration, the app MUST look
+    for the marker. If there is one:
+    - **Finished:** when the database, opened read-only, holds the marker's `id` in `app_secrets`, the restore or its
+      rollback had finished. The app MUST start, log a `warn` (source `backup`) and delete the marker as **Deleting
+      it** says. Refusing here would send the operator to the pre-restore backup, which would replace good data and
+      every later edit.
+    - **Otherwise** it MUST refuse to start (SRV-8), also when the marker has no `id` or cannot be read, or when the
+      database is missing or unreadable, and it MUST NOT create a database then. The message MUST say whether a
+      restore was interrupted (`failedAt` is `null`) or a rollback failed, and name the pre-restore backup and the
+      README section that explains how to restore it by hand. Once the data is restored, the operator deletes the
+      marker.
 
 - **BAK-5** Restore MUST NEVER write `config.yaml`. If the backup contains one, the preview MUST show a line diff
   and offer it for download; the README MUST explain how to put it in place by hand.
-- **BAK-6** Postgres apps MUST run `pg_dump`/`pg_restore` as child processes, as the app role (never a superuser,
-  DATA-11), with the password in the `PGPASSWORD` environment variable of the child (never on the command line), and
-  the client version MUST be ≥ the server major version.
+- **BAK-6** *Removed in 9.0.0: SQLite is the only database engine (DATA-2).*
 
 ### 12.4 Automatic snapshots
 
@@ -1788,8 +1601,8 @@ undone without the Admin having downloaded a backup first. Snapshots protect aga
 the disk: the operator copies them elsewhere (README), and the server never sends them anywhere (Principle 1).
 
 - **BAK-13** **Snapshots.** A snapshot MUST be a backup archive exactly as BAK-2 describes (database, uploads,
-  `config.yaml`, the same manifest and `formatVersion`), written by the server to `storage.backupsDir` and restorable
-  like any backup. Its name MUST say why it was taken:
+  `config.yaml`, the same manifest and `formatVersion`, except a `pre-adoption` one, ADO-3), written by the server to
+  `storage.backupsDir` and restorable like any backup. Its name MUST say why it was taken:
   `agt-<app>-backup-<kind>-<ISO timestamp with : and . replaced by ->.zip`, for example
   `agt-event-calendar-backup-scheduled-2026-12-20T03-00-00-000Z.zip`.
 
@@ -1797,49 +1610,46 @@ the disk: the operator copies them elsewhere (README), and the server never send
   | --- | --- | --- |
   | `scheduled` | Every `backup.auto.intervalHours` while `backup.auto.enabled` is on (BAK-14) | Kept: `backup.auto.keepScheduled` |
   | `pre-migration` | At startup, before migrations change the schema version (BAK-15) | Kept: `backup.auto.keepPreMigration` |
+  | `pre-adoption` | Before an existing database is moved to the core (ADO-3) | Kept until the Admin deletes it; one per old schema version |
   | `pre-restore` | By every restore, BAK-4 step 3 | Kept: `backup.auto.keepPreRestore` |
   | `manual` | When the Admin selects **Take snapshot now** (BAK-16) | Kept: `backup.auto.keepManual` |
 
-  - **Writing.** A snapshot MUST be taken as a backup is: it enters the `backup` state and drains (BAK-8; Postgres apps
-    as the operation owner, BAK-12) and holds a consistent snapshot (BAK-9). The pre-restore snapshot is the exception:
-    it runs under the restore's own lock (BAK-8). The archive MUST be written to a temporary name in `backupsDir`
-    (ending in `.partial`) and renamed into place once complete, so a listed snapshot is always whole; a failure MUST
-    delete the temporary file. A `.partial` file exists only while its writer holds the operation lock (BAK-8), so
-    leftover ones MUST be deleted only by a process that holds it: SQLite apps at startup, before they listen; Postgres
-    apps whenever they write a snapshot, as the operation owner, before writing their own. A Postgres process MUST NOT
-    delete `.partial` files at startup without the operation lock.
+  - **Writing.** A snapshot MUST be taken as a backup is: it enters the `backup` state and drains (BAK-8) and holds a
+    consistent snapshot (BAK-9). The pre-restore snapshot is the exception: it runs under the restore's own lock
+    (BAK-8). The archive MUST be written to a temporary name in `backupsDir` (ending in `.partial`) and renamed into
+    place once complete, so a listed snapshot is always whole; a failure MUST delete the temporary file. A `.partial`
+    file exists only while its writer holds the operation lock (BAK-8), so leftover ones MUST be deleted at startup,
+    before the app listens.
   - **Permissions.** `backupsDir` MUST be created with mode `0700` and every snapshot with mode `0600`, because
     snapshots hold the password hashes and generated secrets that backups hold (BAK-2).
   - **Free space.** Before writing, the app MUST check the free space of `backupsDir`'s file system (`fs.statfs`). It
     needs at least `backup.auto.minFreeBytes` plus the size of the newest snapshot of any kind (or, if there is none,
-    the size of the database file and `uploads/`; Postgres: the uploads only). Without it, the snapshot MUST NOT
-    be written, and the app MUST NOT delete snapshots to make room.
-  - **Location.** `storage.backupsDir` MUST be set only in `config.yaml` (CFG-5), never from the dashboard or an API. In
-    Postgres apps every process MUST use the same `backupsDir`, as it uses the same `dataDir` (BAK-11).
+    the size of the database file and `uploads/`). Without it, the snapshot MUST NOT be written, and the app MUST NOT
+    delete snapshots to make room.
+  - **Location.** `storage.backupsDir` MUST be set only in `config.yaml` (CFG-5), never from the dashboard or an API.
 - **BAK-14** **Schedule and retention.**
   - **Schedule.** A background job (BAK-8, `writesData: false`) MUST check at startup, once the server listens, and
     every 5 minutes: while `backup.auto.enabled` is on and no `scheduled` snapshot in `backupsDir` is younger than
     `backup.auto.intervalHours`, it takes one. If another backup or restore is running, or the drain does not finish
-    (`409`), it tries again at the next check. Postgres apps MUST check again after taking the operation lock (BAK-12),
-    so two processes never take the same scheduled snapshot.
+    (`409`), it tries again at the next check.
   - **Retention.** After a snapshot is written, the app MUST delete the oldest snapshots **of the same kind** until at
     most the kind's `keep` setting remain. Only files that match BAK-13's pattern count, ordered by the timestamp in
-    their names (never by the file's `mtime`); old pre-restore backups (BAK-17) are neither counted nor deleted. It MUST
-    NOT delete the newest snapshot of a kind, the pre-restore backup that `restore-failed.json` or
-    `control.operation.pre_restore_backup` names (BAK-11), or any file whose name does not match BAK-13's pattern; a
-    Postgres pre-restore snapshot's `.list` file goes with it. Retention of `pre-restore` snapshots MUST run after the
-    restore has finished (BAK-4 step 6). Lowering a `keep` setting takes effect at the next snapshot of that kind.
-  - **Failures.** A scheduled snapshot that fails, or that is skipped for lack of space, MUST write a server log `error`
-    (source `backup`) with the cause and, for space, the bytes needed and free. A successful one MUST write an `info`
-    entry with its name and size. The app MUST record the outcome of the last attempt in memory for BAK-16's warning.
-- **BAK-15** **Pre-migration snapshot.** At startup, when the database has a schema version above 0 and migrations
-  are pending (DATA-4), the app MUST take a `pre-migration` snapshot **before** it runs them, whatever
-  `backup.auto.enabled` says. SQLite apps take it after opening the database and before migrating; Postgres apps in
-  BAK-12's **Startup** step 5, under the migration lock and as the operation owner (operation lock, `backup` state,
-  write lock), before running the app migrations. If it fails, for lack of space or anything else, the app MUST refuse
-  to start (SRV-8) with one line naming the cause and, for space, the bytes needed and free, and run no migration.
-  There MUST be no setting that skips it: the operator frees space and starts the app again. A new, empty database takes
-  no snapshot.
+    their names (never by the file's `mtime`); old pre-restore backups (BAK-17) are neither counted nor deleted. It
+    MUST NOT delete a `pre-adoption` snapshot (ADO-3), the newest snapshot of a kind, the pre-restore backup that
+    `restore-failed.json` names (BAK-11), or any file whose name does not match BAK-13's pattern. Retention of
+    `pre-restore` snapshots MUST run after the restore has finished (BAK-4 step 6). Lowering a `keep` setting takes
+    effect at the next snapshot of that kind.
+  - **Failures.** A scheduled snapshot that fails, or that is skipped for lack of space, MUST write a server log
+    `error` (source `backup`) with the cause and, for space, the bytes needed and free. A successful one MUST write an
+    `info` entry with its name and size. The app MUST record the outcome of the last attempt in memory for BAK-16's
+    warning.
+- **BAK-15** **Pre-migration snapshot.** At startup, when the database has owners and migrations are pending for one
+  of them (DATA-4), the app MUST take a `pre-migration` snapshot **before** it runs them, whatever
+  `backup.auto.enabled` says. It takes it after opening the database and before migrating. If it fails, for lack of
+  space or anything else, the app MUST refuse to start (SRV-8) with one line naming the cause and, for space, the
+  bytes needed and free, and run no migration. There MUST be no setting that skips it: the operator frees space and
+  starts the app again. A new, empty database takes no snapshot, and a database that is about to be adopted takes a
+  `pre-adoption` one instead (ADO-3).
 - **BAK-16** **Dashboard.** The **Backup & restore** tab MUST list the snapshots and their total size, and offer:
 
   | Route | Purpose |
@@ -1847,18 +1657,17 @@ the disk: the operator copies them elsewhere (README), and the server never send
   | `GET /api/admin/snapshots` | `{ snapshots: [{ name, kind, createdAt, size }], totalBytes, schedule: { enabled, intervalHours, lastAttemptAt, lastError, warning } }`, newest first. `kind` is `scheduled`, `pre-migration`, `pre-restore` or `manual`; a pre-restore backup named as before 9.0.0 (`pre-restore-backup-<timestamp>.zip`) is listed with kind `pre-restore`. `lastError` is a reason code (`insufficient_space`, `failed`) or `null`. `warning` is true while `backup.auto.enabled` is on and the last scheduled attempt failed, or the newest `scheduled` snapshot is older than twice `backup.auto.intervalHours`; with no `scheduled` snapshot at all, only a failed attempt sets it (the job takes one at its next check) |
   | `POST /api/admin/snapshots` | Takes a `manual` snapshot: `201 { snapshot }`; `409 conflict` as a backup (BAK-8); `507 insufficient_space` when BAK-13's check fails |
   | `GET /api/admin/snapshots/{name}` | Downloads it (`audit: true`, LOG-11) |
-  | `DELETE /api/admin/snapshots/{name}` | Deletes it and its `.list` file; `204`. `409 conflict` for the pre-restore backup BAK-11 names |
+  | `DELETE /api/admin/snapshots/{name}` | Deletes it; `204`. `409 conflict` for the pre-restore backup BAK-11 names |
   | `POST /api/admin/snapshots/{name}/restore` | `action=preview|restore` (a form or JSON body): BAK-3 and BAK-4 with the snapshot as the archive, re-read and fully checked on each request, as an uploaded archive is |
 
-  `{name}` MUST be the exact name of a file the list returns, matched against BAK-13's pattern (or the old
-  pre-restore pattern) before any file is touched; anything else, and a name with a path separator, is
-  `404 not_found`. These MUST be admin routes (API-11) with the CSRF header on every non-GET (SEC-5). They MUST declare
-  `writesData: false` (BAK-8): a snapshot is a backup, and the restore route runs under the restore lock exactly as
-  `POST /api/admin/restore` does. The tab MUST show each
-  snapshot's kind, translated, its time (I18N-5) and size, **Download**, **Restore** (the preview, then a
-  confirmation, FE-5), **Delete** (after a confirmation), **Take snapshot now**, and, while `warning` is true, a
-  translated notice that names the cause. Deleting a snapshot is how the Admin removes content for good from the
-  instance's own archives (§7.4, UPL-7).
+  `{name}` MUST be the exact name of a file the list returns, matched against BAK-13's pattern (or the old pre-restore
+  pattern) before any file is touched; anything else, and a name with a path separator, is `404 not_found`. These MUST
+  be admin routes (API-11) with the CSRF header on every non-GET (SEC-5). They MUST declare `writesData: false`
+  (BAK-8): a snapshot is a backup, and the restore route runs under the restore lock exactly as `POST
+  /api/admin/restore` does. The tab MUST show each snapshot's kind, translated, its time (I18N-5) and size,
+  **Download**, **Restore** (the preview, then a confirmation, FE-5), **Delete** (after a confirmation), **Take
+  snapshot now**, and, while `warning` is true, a translated notice that names the cause. Deleting a snapshot is how
+  the Admin removes content for good from the instance's own archives (§7.4, UPL-7).
 - **BAK-17** **Upgrading from before 9.0.0.** Pre-restore backups named `pre-restore-backup-<timestamp>.zip` MUST keep
   their names. They MUST be listed (BAK-16) and can be downloaded, restored and deleted, but retention MUST NOT delete
   them; the app's upgrade notes MUST tell the operator to remove the ones they no longer need. The first scheduled
@@ -1881,17 +1690,15 @@ records the outcome, the server log entry records the error. The two share the r
 ### 13.1 Storage
 
 - **LOG-1** Both logs MUST be stored in a **log store** separate from the app's data, so backups and restores never
-  touch them (LOG-17):
-  - SQLite apps: a second SQLite file, `storage.logDatabaseFile` (default `logs.sqlite`, relative to `dataDir`),
-    opened with the same pragmas as the main database (DATA-5).
-  - Postgres apps: a `logs` schema in the app's database.
+  touch them (LOG-17): a second SQLite file, `storage.logDatabaseFile` (default `logs.sqlite`, relative to `dataDir`),
+  opened with the same pragmas as the main database (DATA-5).
 
-  The log store MUST have its own numbered migrations in `server/migrations/logs/NNNN_*.sql`, listed in `LOG_MIGRATIONS`
-  and run at startup like DATA-3/DATA-4. It also holds a `log_meta` key-value table (the IP-hash key and the server-log
-  "seen" marker).
+  The log store MUST have its own numbered migrations in `server/migrations/logs/NNNN_*.sql`, listed in
+  `LOG_MIGRATIONS` and run at startup like DATA-3/DATA-4. It also holds the alerts and their queue (ALR-1), and a
+  `log_meta` key-value table (the IP-hash key and the server-log "seen" marker).
 - **LOG-2** Log tables MUST be append-only from the application's point of view: rows MUST NOT be updated, except the
-  `count`/`last_at` columns of a coalesced audit entry (LOG-11), and MUST be deleted only by retention (LOG-15) or, for
-  the server log only, by the admin (LOG-20). Log tables are exempt from DATA-8.
+  `count`/`last_at` columns of a coalesced audit entry (LOG-11), and MUST be deleted only by retention (LOG-15) or,
+  for the server log only, by the admin (LOG-20). Log tables are exempt from DATA-8.
 - **LOG-3** A failure to write a log entry MUST NOT fail the request or crash the server. The app MUST report it
   once to stdout (never recursively into the server log) and carry on.
 - **LOG-4** Times MUST be UTC (`at`, and `last_at` for audit entries). Every entry MUST have a UUIDv4 `id`. Both
@@ -1903,21 +1710,21 @@ records the outcome, the server log entry records the error. The two share the r
   writing through `pino.multistream` to stdout **and** to a stream that inserts entries into the log store, and pass
   it to Fastify as `loggerInstance`. stdout follows `server.logLevel`. The log store MUST receive **info and above**
   (`info`, `warn`, `error`, `fatal`), whatever `server.logLevel` is. `debug` and `trace` MUST go to stdout only.
-- **LOG-6** Per-request access logs ("incoming request", "request completed") MUST NOT be stored in the server log: they
-  describe user activity, which the audit log covers. Apps set `disableRequestLogging: true` or filter them out of the
-  log-store stream.
-- **LOG-7** A server log entry MUST have: `id`, `at`, `level`, `source`, `message`, `requestId` (when the event happened
-  while handling a request, e.g. a 500), and `details` (JSON). `source` MUST be a short stable name of the subsystem:
-  `startup`, `shutdown`, `config`, `migrations`, `retention`, `backup`, `uploads` (UPL-3), `discord` (DSC-6),
-  `fetch` (FET-6), `auth` (AUTH-2, IAM-5), `security` (SEC-4), `http` (unexpected errors while handling a request), or
-  an app-specific one. Messages MUST be English.
+- **LOG-6** Per-request access logs ("incoming request", "request completed") MUST NOT be stored in the server log:
+  they describe user activity, which the audit log covers. Apps set `disableRequestLogging: true` or filter them out
+  of the log-store stream.
+- **LOG-7** A server log entry MUST have: `id`, `at`, `level`, `source`, `message`, `requestId` (when the event
+  happened while handling a request, e.g. a 500), and `details` (JSON). `source` MUST be a short stable name of the
+  subsystem: `startup`, `shutdown`, `config`, `migrations`, `retention`, `backup`, `uploads` (UPL-3), `alerts`
+  (ALR-7), `email` (MAIL-3), `discord` (DSC-6), `fetch` (FET-6), `auth` (AUTH-2, IAM-5), `security` (SEC-4), `http`
+  (unexpected errors while handling a request), or an app-specific one. Messages MUST be English.
 - **LOG-8** At minimum the server log MUST record: startup (app version, schema versions, listen address, config file
   found or defaults used); configuration warnings (including the setup-password reminders of AUTH-6); every
   migration applied; each retention run that deleted entries (with counts); every unexpected error (5xx), with the
   error message and stack in `details`; failures of background work; shutdown.
-- **LOG-9** SRV-6 and SEC-8 apply in full: `message` and `details` MUST NOT contain passwords, setup passwords, tokens,
-  cookies, keys, database passwords or request bodies. Error details MUST contain only the error's name, message, stack
-  and the route; never the request headers or body.
+- **LOG-9** SRV-6 and SEC-8 apply in full: `message` and `details` MUST NOT contain passwords, setup passwords,
+  tokens, cookies, keys, database passwords or request bodies. Error details MUST contain only the error's name,
+  message, stack and the route; never the request headers or body.
 
 ### 13.3 Audit log
 
@@ -1927,7 +1734,7 @@ records the outcome, the server log entry records the error. The two share the r
   | --- | --- |
   | `id`, `at`, `last_at`, `count` | ID; first and last time; number of identical events (`count` is 1 unless coalesced, LOG-11) |
   | `actor_type` | `admin` (valid session), `member` (valid member session, MEM-10) or `anonymous` |
-  | `actor` | Admin and member: the username (an AGT member's Traveller Name). Anonymous: an identifier the feature already collects (e.g. the submitter's Traveller Name), else null |
+  | `actor` | Admin: the username. Member: the display name (an AGT member's Traveller Name). Anonymous: an identifier the feature already collects (e.g. the submitter's Traveller Name), else null |
   | `ip_hash` | Pseudonymous client address (LOG-12). Never the raw IP |
   | `client` | `web` when the request came from the app's own UI (LOG-13), otherwise `api` |
   | `action` | The route's OpenAPI `operationId` (e.g. `createAdminEvent`, `login`, `submitEvent`) |
@@ -1942,18 +1749,18 @@ records the outcome, the server log entry records the error. The two share the r
   - every request to a non-GET `/api/` route, whatever the client and whatever the outcome; this includes
     successful and failed setup, login and logout, anonymous submissions, and every admin change;
   - GET routes marked `audit: true` (SRV-12): sensitive reads such as backup downloads and log exports;
-  - every 401 or 403 response from an `/api/admin/` or `/api/member/` route, and every 429 response from any route, including GET
-    routes that are otherwise not audited.
+  - every 401 or 403 response from an `/api/admin/` or `/api/member/` route, and every 429 response from any route,
+    including GET routes that are otherwise not audited.
 
   Apart from those, ordinary reads (lists, details, health, the OpenAPI document) and unknown routes MUST NOT be
-  audited. Handlers add the target and details by setting `request.audit` (`{ targetType, targetId, actor, details }`);
-  the hook fills in everything else.
+  audited. Handlers add the target and details by setting `request.audit` (`{ targetType, targetId, actor, details
+  }`); the hook fills in everything else.
 
   **Coalescing.** Entries whose outcome is not `success` MUST be coalesced: if an entry with the same `action`,
   `outcome`, `status_code` and `ip_hash` was written in the last 60 seconds, increment its `count` and set `last_at`
   instead of inserting a new row. This keeps floods of failed logins or rate-limited requests from filling the log.
-- **LOG-12** **IP pseudonymization.** `ip_hash` MUST be the first 16 hex characters of HMAC-SHA256(key, address), where
-  `key` is 32 random bytes generated once and stored in `log_meta`, and `address` is `request.ip` (which honours
+- **LOG-12** **IP pseudonymization.** `ip_hash` MUST be the first 16 hex characters of HMAC-SHA256(key, address),
+  where `key` is 32 random bytes generated once and stored in `log_meta`, and `address` is `request.ip` (which honours
   `server.trustProxy`). IPv4-mapped IPv6 addresses MUST be normalized to IPv4. For IPv6, only the /64 prefix MUST be
   hashed, because clients rotate addresses inside their /64. The raw IP MUST NOT be stored or logged, in either log.
   Because the key lives in the log store, hashes stay comparable across restores.
@@ -1961,7 +1768,8 @@ records the outcome, the server log entry records the error. The two share the r
   `client: web` when it is present. This header is informational only: it is easy to forge, and MUST NOT affect
   authorization.
 - **LOG-14** `details` MUST summarize what changed, as follows, and MUST NOT contain secrets (SEC-8) or bulk content:
-  - Settings changes: each key with its old and new value.
+  - Settings changes: each key with its old and new value, except `email.recipients`, whose values are left out
+    (MAIL-3).
   - Create/replace: the resource's name or title and the changed field names, not the field values (Markdown
     bodies, descriptions and file contents are never copied into the log).
   - Uploads, imports, restores: file size, detected type and the counts from the report.
@@ -1971,8 +1779,8 @@ records the outcome, the server log entry records the error. The two share the r
 ### 13.4 Retention
 
 - **LOG-15** A retention job MUST run at startup and then every hour (`setInterval(...).unref()`). It deletes entries
-  older than the retention period, then, if a log still has more entries than its cap, deletes the oldest until it
-  is at the cap. For the audit log, the cap MUST remove the oldest `denied`, `rate_limited` and `failure` entries first,
+  older than the retention period, then, if a log still has more entries than its cap, deletes the oldest until it is
+  at the cap. For the audit log, the cap MUST remove the oldest `denied`, `rate_limited` and `failure` entries first,
   and the oldest `success` entries only when there are none left. Each run that deletes anything MUST write one server
   log entry with the counts.
 - **LOG-16** Retention MUST be configured with these dashboard-editable settings (CFG-6, config file wins):
@@ -2012,14 +1820,14 @@ records the outcome, the server log entry records the error. The two share the r
 - **LOG-19** Both tabs MUST show a table (time in the user's time zone, plus the columns of LOG-7 or LOG-10), the
   filters above, paging, and an **Export** button that downloads the current filter as JSON Lines or CSV. Clicking an
   entry MUST show its `details`. Levels and outcomes MUST use colour and text (never colour alone):
-  `error`/`fatal`/`failure` in `--agt-red`, `warn`/`denied`/`rate_limited` in `--agt-orange`. Action codes MUST be shown
-  as they are (they are stable identifiers); column and filter labels MUST be translated (I18N-3).
+  `error`/`fatal`/`failure` in `--agt-red`, `warn`/`denied`/`rate_limited` in `--agt-orange`. Action codes MUST be
+  shown as they are (they are stable identifiers); column and filter labels MUST be translated (I18N-3).
 - **LOG-20** The Server log tab MUST have a **Clear log** button that asks for confirmation. The Audit log tab MUST
   NOT have a delete or clear control.
-- **LOG-21** **Error badge.** While there are unseen `warn` or higher entries, the Server log tab MUST show a badge with
-  their count (`.admin-badge`; red when any are `error` or `fatal`), and the admin header MUST show a link to the tab.
-  Opening the tab MUST call `POST /api/admin/logs/server/seen`. The dashboard MUST poll the summary when it loads and
-  when tabs change, and MUST NOT poll in the background.
+- **LOG-21** **Error badge.** While there are unseen `warn` or higher entries, the Server log tab MUST show a badge
+  with their count (`.admin-badge`; red when any are `error` or `fatal`), and the admin header MUST show a link to the
+  tab. Opening the tab MUST call `POST /api/admin/logs/server/seen`. The dashboard MUST poll the summary when it loads
+  and when tabs change, and MUST NOT poll in the background.
 - **LOG-22** Exports MUST be generated on the server, streamed, and named
   `agt-<app>-<server|audit>-log-<timestamp>.<ext>`. CSV exports MUST neutralize spreadsheet formulas: prefix any cell
   that starts with `=`, `+`, `-`, `@`, tab or carriage return with a single quote.
@@ -2034,13 +1842,12 @@ records the outcome, the server log entry records the error. The two share the r
 
 ## 14. Frontend architecture
 
-- **FE-1** Apps MUST have two Vite entries: `index.html` (public UI, `src/main.tsx`) and `admin.html` (admin dashboard,
-  `src/admin/main.tsx`, `<meta name="robots" content="noindex">`), plus `embed.html` in an app with an embed (EMB-1).
-  All MUST set `lang`, the viewport meta, the AGT logo favicon and two theme colours,
-  `<meta name="theme-color" content="#f7f3ee" media="(prefers-color-scheme: light)">` and
-  `<meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">`. `index.html` and `admin.html` MUST
-  load `/theme.js` first (UI-2), and so MUST `embed.html` (EMB-1). The admin bundle MUST NOT be imported by the public
-  or the embed entry.
+- **FE-1** Apps MUST have two Vite entries: `index.html` (public UI, `src/main.tsx`) and `admin.html` (admin
+  dashboard, `src/admin/main.tsx`, `<meta name="robots" content="noindex">`), plus `embed.html` in an app with an
+  embed (EMB-1). All MUST set `lang`, the viewport meta, the AGT logo favicon and two theme colours, `<meta
+  name="theme-color" content="#f7f3ee" media="(prefers-color-scheme: light)">` and `<meta name="theme-color"
+  content="#0a0a0a" media="(prefers-color-scheme: dark)">`. `index.html` and `admin.html` MUST load `/theme.js` first
+  (UI-2), and so MUST `embed.html` (EMB-1). The admin bundle MUST NOT be imported by the public or the embed entry.
 - **FE-2** All API calls MUST go through `src/lib/client.ts`:
   - `apiRequest<T>(path, { method?, json?, formData?, signal? })` sends `json` as a JSON body or `formData` as a
     multipart body, and returns the parsed JSON response (`undefined` for `204`);
@@ -2056,11 +1863,11 @@ records the outcome, the server log entry records the error. The two share the r
   `agt_<app_snake>_*` keys, which MUST be read defensively (invalid JSON → defaults).
 - **FE-4** Deep links MUST use query parameters on `/` (e.g. `?event_id=<uuid>`), not paths, and MUST be rewritten
   with `history.replaceState` when normalized.
-- **FE-5** Every load and mutation MUST have visible loading, success and error states. Errors MUST show the translated
-  text of the `error` code and of each field `code`, next to their fields (I18N-6); the server's English `message` is
-  only the fallback for unknown codes. Long operations (import, restore) MUST show a preview first and require an
-  explicit confirm. `503 maintenance` MUST be shown as a non-blocking notice and retried once after `Retry-After`
-  (BAK-8).
+- **FE-5** Every load and mutation MUST have visible loading, success and error states. Errors MUST show the
+  translated text of the `error` code and of each field `code`, next to their fields (I18N-6); the server's English
+  `message` is only the fallback for unknown codes. Long operations (import, restore) MUST show a preview first and
+  require an explicit confirm. `503 maintenance` MUST be shown as a non-blocking notice and retried once after
+  `Retry-After` (BAK-8).
 - **FE-6** Forms MUST validate with the same `src/lib/validation.ts` functions the server uses, so field codes and
   messages match (I18N-6). The server remains the authority.
 - **FE-7** Icons MUST be inline React SVG components in `src/components/Icons.tsx` (`aria-hidden="true"`), never
@@ -2076,9 +1883,9 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
 ### 15.1 Tokens
 
 - **UI-1** These tokens are defined by the AGT base stylesheet (UI-16), which apps MUST import unchanged; the block
-  below is a copy of its `:root` rule for reference. The admin entry MUST import `src/styles.css` (and with it the base
-  stylesheet) before `src/admin/admin.css`. Component CSS MUST use tokens (`var(--…)`) instead of raw colours, except
-  `#fff` for text on `--agt-red-orange` (A11Y-1), so every colour follows the theme (UI-2):
+  below is a copy of its `:root` rule for reference. The admin entry MUST import `src/styles.css` (and with it the
+  base stylesheet) before `src/admin/admin.css`. Component CSS MUST use tokens (`var(--…)`) instead of raw colours,
+  except `#fff` for text on `--agt-red-orange` (A11Y-1), so every colour follows the theme (UI-2):
   - a translucent tint of a token MUST be `color-mix(in srgb, var(--token) N%, transparent)`;
   - a colour no token gives (a shadow, an overlay, a gradient) MUST be a `light-dark(<light>, <dark>)` pair, or one
     value that suits both themes; a text or border colour among them MUST meet A11Y-1 in both themes;
@@ -2111,10 +1918,13 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
     --error-text: light-dark(#b3261e, #ff8b86);      /* error notes */
     --success-text: light-dark(#1d6b43, #7bdba8);    /* success notes */
     --notice-text: light-dark(#7a5200, #ffcc66);     /* admin notices */
+    --info-text: light-dark(#075985, #7dd3fc);       /* information, e.g. a verified or pinned chip (UI-19) */
+    --code-text: light-dark(#8a2f12, #ffb79e);       /* code inside article text (UI-19) */
     --footer-bg: #ffb451;                            /* the footer bar, in both themes (UI-18) */
     --footer-text: #050505;                          /* text on --footer-bg: 11.55:1 */
     --line: light-dark(rgba(209, 4, 0, 0.25), rgba(255, 5, 0, 0.22));        /* default borders */
     --line-strong: light-dark(rgba(209, 4, 0, 0.65), rgba(255, 5, 0, 0.55)); /* emphasized and button borders */
+    --line-soft: light-dark(rgba(28, 25, 23, 0.14), rgba(247, 243, 238, 0.14)); /* neutral hairlines: action bars, menus */
     --radius-sm: 0.55rem;       /* buttons, inputs */
     --radius: 0.85rem;          /* panels, cards */
     --radius-lg: 1.15rem;       /* modals */
@@ -2137,9 +1947,9 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
   - **Stored choice.** The choice MUST be stored as `theme` (`"auto"`, `"dark"` or `"light"`, exactly) in the app's
     settings object (I18N-4), never on the server. A missing or invalid value means `auto` (FE-3). The public UI and
     the admin dashboard share it.
-  - **No flash.** Every app MUST copy `assets/js/theme.js` unmodified to `public/theme.js` (UI-15) and load it as
-    the first `<script>` in the `<head>` of `index.html` and `admin.html`, before any stylesheet, with its settings
-    key and without `async`, `defer` or `type="module"`:
+  - **No flash.** The core MUST serve `theme.js` unmodified at `/theme.js` (UI-15), and every app MUST load it as the
+    first `<script>` in the `<head>` of `index.html` and `admin.html`, before any stylesheet, with its settings key
+    and without `async`, `defer` or `type="module"`:
 
     ```html
     <script src="/theme.js" data-settings-key="agt_<app_snake>_settings"></script>
@@ -2153,18 +1963,17 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
 
 ### 15.2 Typography and assets
 
-- **UI-3** Apps MUST bundle fonts in `public/` and declare them with `@font-face` (`font-display: swap`):
-  `NMS Futura` (`/NMSFuturaProBook_Kerned.ttf`) for UI text; a monospace stack
-  (`ui-monospace, SFMono-Regular, Menlo, monospace`) for data, codes, timestamps and labels in tables;
-  `Twemoji Country Flags` (`/fonts/TwemojiCountryFlags.woff2`, `unicode-range: U+1F1E6-1F1FF`, keep its
-  CC BY 4.0 licence file) wherever flags are shown; `NMS Glyphs Mono` for portal codes (UI-14). The fallback
-  stack MUST render Thai, Chinese, Hindi and Japanese (system fonts), because NMS Futura does not cover them.
-  The community `NMS Alphabet` font (Expedition alphabet, FontStruct) is not an AGT asset: its licence prohibits
-  hosting it as a web font, so apps MUST NOT bundle it.
+- **UI-3** The core MUST bundle the fonts (UI-15) and declare them with `@font-face` (`font-display: swap`): `NMS
+  Futura` (`/NMSFuturaProBook_Kerned.ttf`) for UI text; a monospace stack (`ui-monospace, SFMono-Regular, Menlo,
+  monospace`) for data, codes, timestamps and labels in tables; `Twemoji Country Flags`
+  (`/fonts/TwemojiCountryFlags.woff2`, `unicode-range: U+1F1E6-1F1FF`, keep its CC BY 4.0 licence file) wherever flags
+  are shown; `NMS Glyphs Mono` for portal codes (UI-14). The fallback stack MUST render Thai, Chinese, Hindi and
+  Japanese (system fonts), because NMS Futura does not cover them. The community `NMS Alphabet` font (Expedition
+  alphabet, FontStruct) is not an AGT asset: its licence prohibits hosting it as a web font, so apps MUST NOT bundle
+  it.
 - **UI-14** Portal codes MUST be displayed as No Man's Sky portal glyphs using the bundled **NMS Glyphs Mono**
-  typeface, copied from the spec repository's `assets/fonts/` (UI-15) to `public/NMS-Glyphs-Mono-fixed2026.ttf` (internal
-  family name `NMS Glyphs`, style `Glyphs-Mono`). The font maps only the characters `0–9` and uppercase
-  `A–F`, one glyph per hexadecimal digit. Rules:
+  typeface, served at `/NMS-Glyphs-Mono-fixed2026.ttf` (UI-15) (internal family name `NMS Glyphs`, style
+  `Glyphs-Mono`). The font maps only the characters `0–9` and uppercase `A–F`, one glyph per hexadecimal digit. Rules:
   - It MUST be declared once and used only through the `.portal-glyphs` class, never as a general text font:
 
     ```css
@@ -2194,21 +2003,23 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
   - Glyphs inherit the text colour (`--agt-orange` by default); individual glyphs MUST NOT be recoloured.
   - Forms that accept a portal code MUST take hex input in a normal text field and MAY show a live glyph preview
     using the same class.
-- **UI-4** Headings and button labels MUST be uppercase with wide letter spacing (`0.12em`) and heavy weight;
-  body text MUST be sentence case. Headings MUST use `--heading`, body text `--text` and secondary text `--muted`.
-- **UI-5** Apps MUST use the official logo `public/AgtOfficialLogo.webp` as the favicon and in the header brand lockup
-  (decorative: `alt=""` and `aria-hidden="true"` next to visible brand text). Brand assets MUST be copied from the spec
-  repository's `assets/` (UI-15), never hotlinked.
+- **UI-4** Headings and button labels MUST be uppercase with wide letter spacing (`0.12em`) and heavy weight, except a
+  Title Bar's title and the headings inside article text (UI-19), which keep their author's capitals; body text MUST
+  be sentence case. Headings MUST use `--heading`, body text `--text` and secondary text `--muted`.
+- **UI-5** Apps MUST use the official logo `/AgtOfficialLogo.webp` as the favicon and in the header brand lockup
+  (decorative: `alt=""` and `aria-hidden="true"` next to visible brand text). Brand assets MUST come from the core
+  (UI-15), never from another site.
 - **UI-15** **Asset sources and licences.** The logo and fonts named in UI-3, UI-5 and UI-14, the base stylesheet
-  (UI-16) and the theme loader (UI-2), come from
+  (UI-16) and the theme loader (UI-2) belong to the core. Its build step MUST put them in the app's `dist/` at the
+  paths these rules name, so the app's repository has no copy. Until the core's first release their source is
   [`assets/`](https://github.com/agtdarkshadow04/agt_webapp_specification/blob/v9.0.0/assets/README.md) in the spec's
-  source repository, at the tag of the spec version the app follows. Apps MUST copy them unmodified, under the same file
-  names, and check each file against the SHA-256 in `assets/README.md`. The fonts' licences make the next two points
+  source repository, which the core copies unmodified, checking each file against the SHA-256 in `assets/README.md`.
+  Older spec tags keep their `assets/` for apps that still follow them. The fonts' licences make the next two points
   conditions of redistribution, so they are requirements:
-  - **Licence files.** Apps MUST ship, unmodified, `public/fonts/NMSFuturaProBook-OFL.txt` (OFL 1.1 requires the
-    licence to travel with the font) and, if they bundle the flag font, `public/fonts/TwemojiCountryFlags-LICENSE.md`
-    (MIT notice and CC BY 4.0 attribution), copied from `assets/licenses/` and checked against their SHA-256. They
-    are served and included in the Docker image like every other file in `public/`.
+  - **Licence files.** The core MUST ship with every app, unmodified, `/fonts/NMSFuturaProBook-OFL.txt` (OFL 1.1
+    requires the licence to travel with the font) and, if they bundle the flag font,
+    `/fonts/TwemojiCountryFlags-LICENSE.md` (MIT notice and CC BY 4.0 attribution), copied from `assets/licenses/` and
+    checked against their SHA-256. They are served and included in the Docker image like the fonts.
   - **Credits.** The README MUST have a **Credits** section (DOC-1) with one entry per bundled font, giving its
     name, everyone in its **Credit** column in `assets/README.md` (for the two No Man's Sky fonts, NMS Futura and NMS
     Glyphs Mono, their embedded authors and Hello Games), its licence with a link to the licence (or to the shipped
@@ -2229,14 +2040,14 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
   brand name, product name) on the left and the header buttons of UI-17 on the right, then
   `<main id="main-content">`, then the `site-footer` of UI-18. The brand lockup MUST link to the app's home view.
 - **UI-8** The admin layout MUST be `admin-shell` → `admin-header` (title, signed-in username, "View site" link, Sign
-  out) → `admin-main` (max width 80 rem) → `admin-tabs` (a `role="tablist"` row of `.button`s;
-  `aria-selected="true"` gets `--agt-red` border and a translucent red background; counts in `.admin-badge`)
-  → one `admin-panel` per tab (`--surface`, `--line` border, `--radius`). The standard tabs MUST come in this order:
-  resource tabs (a fetched list's tab among them, FET-6), **Moderation queue** (if anonymous writes), **Images**
-  (if uploads, UPL-4), **Members** (if members, MEM-7), **Discord** (if Discord webhooks and the app gives them a
-  tab, DSC-5), **Settings**, **Server log**, **Audit log**
-  ([§13.6](#136-admin-dashboard)), **Backup & restore**, **Account** (change password). Import/migration tabs, if
-  any, MUST go before Backup & restore.
+  out) → `admin-main` (max width 80 rem) → `admin-tabs` (a `role="tablist"` row of `.button`s; `aria-selected="true"`
+  gets `--agt-red` border and a translucent red background; counts in `.admin-badge`) → one `admin-panel` per tab
+  (`--surface`, `--line` border, `--radius`). The standard tabs MUST come in this order: resource tabs (a fetched
+  list's tab among them, FET-6), **Moderation queue** (if anonymous writes), **Images** (if uploads, UPL-4),
+  **Members** (if members, MEM-7), **Discord** (if Discord webhooks and the app gives them a tab, DSC-5), **Email**
+  (if email alerts, MAIL-3), **Settings**, **Alerts** (ALR-5), **Server log**, **Audit log**
+  ([§13.6](#136-admin-dashboard)), **Backup & restore**, **Account** (change password). Import/migration tabs, if any,
+  MUST go before Backup & restore.
 
 ### 15.4 Components
 
@@ -2250,6 +2061,14 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
   | `.field` (`> span` label, input/select/textarea), `.field-help`, `.field-error`, `[aria-invalid='true']` | Form fields |
   | `.modal-backdrop`, `.modal-header`, `.modal-close`, `.modal-scroll-region`, `.modal-toast` | Dialogs |
   | `.error-note`, `.success-note`, `.admin-notice` (`.danger`) | Inline status messages |
+  | `.notification-bar`, `.notification` (`.success`, `.warning`, `.error`), `.notification-close` | Page-level messages (UI-19) |
+  | `.quiet-button` (`.quiet-button-main`), `.tooltip` | Icon buttons without a box, and their tooltip (UI-19) |
+  | `.action-bar` (`.is-pinned`), `.action-bar-separator`, `.action-bar-spacer` | A row of quiet buttons (UI-19) |
+  | `.menu-anchor`, `.menu`, `.menu-item` (`.danger`), `.menu-separator` | A menu of actions (UI-19) |
+  | `.chips`, `.chip` (`.success`, `.info`, `.warning`, `.danger`, `.chip-tag`) | Status, visibility, tags and categories (UI-19) |
+  | `.title-bar`, `.title-bar-title`, `.title-bar-facts`, `.title-bar-fields` | The top of an article or item page (UI-19) |
+  | `.contents-pane` | A list of headings (UI-19) |
+  | `.article-text` | Rendered Markdown (SEC-12, UI-19) |
   | `.sr-only` | Visually hidden text |
 
 - **UI-10** Focus MUST be `outline: 2px solid var(--agt-orange); outline-offset: 3px` on `:focus-visible` for all
@@ -2261,18 +2080,17 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
   button icons, whose transitions UI-17 sets, and the footer's slide, which UI-18 sets. The base stylesheet (UI-16)
   disables all animation and transitions under `@media (prefers-reduced-motion: reduce)`; app CSS MUST keep its own
   animations within that override.
-- **UI-16** **Base stylesheet.** The normative CSS is the file `assets/css/agt-base.css` in the spec's source
-  repository, at the tag of the spec version the app follows. It contains the UI-1 tokens with both themes' values, the
-  UI-2 `data-theme` rules, the UI-3 and UI-14 `@font-face` rules, the UI-6 page background, the UI-9 components, the
-  UI-10 focus, selection and scrollbar styles, the UI-11 reduced-motion override, the UI-17 header buttons, the UI-18
-  footer and the `.portal-glyphs` class. Apps MUST:
-  - copy it unmodified to `src/agt-base.css` (its SHA-256 is listed in `assets/README.md`, UI-15);
-  - import it first, with `@import './agt-base.css';` as the first rule of `src/styles.css`;
-  - put app-specific rules after it, never edit it, never redefine its tokens, and never override its rules for
-    the UI-9 classes (add a modifier class for a variant instead).
+- **UI-16** **Base stylesheet.** The normative CSS is the core's stylesheet, which is the file
+  `assets/css/agt-base.css` (UI-15). It contains the UI-1 tokens with both themes' values, the UI-2 `data-theme`
+  rules, the UI-3 and UI-14 `@font-face` rules, the UI-6 page background, the UI-9 components, the UI-10 focus,
+  selection and scrollbar styles, the UI-11 reduced-motion override, the UI-17 header buttons, the UI-18 footer, the
+  UI-19 shared parts and the `.portal-glyphs` class. Apps
+  MUST:
+  - import it first in `src/styles.css`, from the core's package, so that there is no copy to edit;
+  - put app-specific rules after it, never redefine its tokens, and never override its rules for the UI-9 classes (add
+    a modifier class for a variant instead).
 
-  A change to the base stylesheet is a spec change (SPEC-4); apps pick it up when they move to the new spec
-  version.
+  A change to its look is a spec change (SPEC-4); apps pick it up when they update the core.
 - **UI-17** **Header buttons.** Every public UI MUST end its `site-header` with exactly these buttons, built and
   styled as this rule says, so they look and behave the same in every AGT app:
   - **Placement and order.** One `<div class="header-actions">`, the last child of the header and right-aligned
@@ -2305,11 +2123,15 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
       `<path d="M21 5a4 4 0 0 1-3.55 3.97" />`, `<path d="M22 13h-4" />`, `<path d="M3 21a4 4 0 0 1 3.81-4" />`,
       `<path d="M3 5a4 4 0 0 0 3.55 3.97" />`, `<path d="M6 13H2" />`, `<path d="m8 2 1.88 1.88" />`,
       `<path d="M9 7.13V6a3 3 0 1 1 6 0v1.13" />`
-    - `SettingsIcon`: `<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.09a2 2 0 0 1 1 1.74v.5a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />`,
-      `<circle cx="12" cy="12" r="3" />`
-  - **Appearance and behaviour.** The base stylesheet (UI-16) defines them, every rule scoped under
-    `.header-actions` so it outranks an app's generic rules (an `.icon` size, a `.site-header a` colour). Apps MUST NOT
-    restyle `.header-actions`, `.header-button`, `.header-button-icon`, `.account-button`, `.account-button-text`,
+    - `SettingsIcon`: `<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0
+      0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.09a2 2 0 0 1 1 1.74v.5a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73
+      2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0
+      2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2
+      2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2
+      0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />`, `<circle cx="12" cy="12" r="3" />`
+  - **Appearance and behaviour.** The base stylesheet (UI-16) defines them, every rule scoped under `.header-actions`
+    so it outranks an app's generic rules (an `.icon` size, a `.site-header a` colour). Apps MUST NOT restyle
+    `.header-actions`, `.header-button`, `.header-button-icon`, `.account-button`, `.account-button-text`,
     `.account-button-name`, `.account-button-role`, `.bug-link` or `.settings-button`, nor give the header buttons
     another look:
     - no border and no background; icons in `--agt-red`, 1.25 rem square (1.2 rem at 760 px and below); 1.2 rem
@@ -2348,8 +2170,8 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
   - **The app's own links** (MAY) come after the tenth, in the same row with the same separators: links (an app's
     own page or feed MAY open in the same tab) or `<button type="button" class="footer-link-button">`s, which look
     like the links; a button that opens a dialog follows A11Y-2. Nothing goes before the standard links.
-  - **The app's own text** (MAY): at most one `<p class="footer-note">` between the links and the copyright line,
-    e.g. a licence notice with its source code link, or a line naming the app's group.
+  - **The app's own text** (MAY): at most one `<p class="footer-note">` between the links and the copyright line, e.g.
+    a licence notice, or a line naming the app's group.
   - **The copyright line** MUST come last: `© {year} Alliance of Galactic Travellers`, one translated string with a
     `{{year}}` placeholder, filled with the browser's current year.
   - **Markup.** Exactly this structure, with every string translated (I18N-3):
@@ -2382,9 +2204,9 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
       MUST close only the dialog, the footer stays open, and focus returns to the dialog's opener (A11Y-2).
     - **Focus leaving it:** when focus lands on an element outside the footer and outside any open dialog, the footer
       MUST close without moving focus, so an open footer never hides the focused element (WCAG 2.4.11). This applies
-      however the footer was opened (keyboard or pointer), and to focus moved by script. Opening the footer never closes
-      it by itself. A dialog opened from the footer (a `footer-link-button`) leaves it open, so its opener never becomes
-      `inert`.
+      however the footer was opened (keyboard or pointer), and to focus moved by script. Opening the footer never
+      closes it by itself. A dialog opened from the footer (a `footer-link-button`) leaves it open, so its opener
+      never becomes `inert`.
     - The tab's label is visible text, so the tab MUST NOT have an `aria-label`.
   - **Icons.** `ChevronUpIcon` and `ChevronDownIcon` in `src/components/Icons.tsx` (FE-7): `<svg class="icon
     footer-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -2407,10 +2229,59 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
     - the slide is 0.3 s `ease-in-out`, the exception to UI-11's 0.15 s.
   - **Tests.** The browser tests (TEST-6) MUST check the order and addresses of the ten standard links, the tab's
     `aria-expanded`, `title` and label in both states, that no footer link is focusable while collapsed, that Escape
-    closes the footer and focuses the tab, that, however the footer was opened, moving focus to the page (e.g. Shift+Tab
-    from the tab, or a script's `focus()`) closes it and leaves focus on that element, that a dialog opened from a
-    `footer-link-button` closes on Escape with the footer still open and focus on the button, and that the last element
-    of `<main>` can be scrolled clear of the tab, at every UI-12 width and at 300 px with the 2× font scale.
+    closes the footer and focuses the tab, that, however the footer was opened, moving focus to the page (e.g.
+    Shift+Tab from the tab, or a script's `focus()`) closes it and leaves focus on that element, that a dialog opened
+    from a `footer-link-button` closes on Escape with the footer still open and focus on the button, and that the last
+    element of `<main>` can be scrolled clear of the tab, at every UI-12 width and at 300 px with the 2× font scale.
+- **UI-19** **Shared parts.** The core MUST offer these parts as components, styled only by the base stylesheet, for
+  every app and for its libraries. An app that has no use for a part leaves it out. Nothing else MAY look like one of
+  them but behave differently.
+  - **Notification Bar** (`.notification-bar`): full width directly under the header, hidden while it is empty, one
+    row per message: an icon, the text and a close button. It is green for a notification, amber for a warning and red
+    for an error, on a tint of the same colour. Page-level messages MUST go here; a field's error stays at its field,
+    and a message about a dialog stays in the dialog. Confirmations SHOULD disappear after about six seconds, but not
+    while the pointer or focus is on them; warnings and errors MUST stay until they are dismissed. The bar MUST exist
+    in the page before the first message, with `role="status"`, and a blocking error MUST have `role="alert"`
+    (A11Y-4).
+  - **Quiet icon button** (`.quiet-button`): no border or background, the icon in `--muted`, a soft fill on hover, and
+    `--agt-orange` while it is on (`aria-pressed="true"`) or its menu is open. The bar's one main action adds
+    `.quiet-button-main`, a soft orange tint. Its target MUST be at least 24 px square, and 2.4 rem on phones.
+  - **Tooltip** (`.tooltip`): every quiet icon button MUST have one with its translated name. It MUST show on hover
+    and on keyboard focus, stay while the pointer is on it, and hide on Escape (WCAG 1.4.13). It is
+    `aria-hidden="true"`, because the button's `aria-label` already says it, and takes the place of `title` (A11Y-3).
+  - **Action Bar** (`.action-bar`, `role="toolbar"` with a translated name): one row of quiet icon buttons on a thin
+    line, with thin separators between groups. Only a few main actions are buttons; the others go in its **More**
+    menu. A bar that can be pinned has a **Pin action bar** button, stays in view while it is on (`.is-pinned`), and
+    remembers the choice in the settings object (FE-3). Pinned bars and the header together MUST NOT cover more than a
+    third of a window at least 480 px high, and lower windows MUST NOT pin the bar.
+  - **Menu** (`.menu`): a raised panel with a thin neutral border. Every entry MUST have an icon and text; groups are
+    separated by a line, and dangerous actions are in `--error-text`. It follows the ARIA menu button pattern: Enter,
+    Space or Down opens it, arrows move, Escape closes it and returns focus.
+  - **Chips** (`.chip`): rounded labels for status, visibility, tags and categories, with text, never colour alone. A
+    tag or level with a colour of its own keeps it as the border and a 15% tint behind text in `--text` (`.chip-tag`
+    with `--chip-color`, UI-1).
+  - **Title Bar** (`.title-bar`): the large title, with nothing above it; then its chips; then a row of facts such as
+    authors and dates. While editing, the matching row of fields takes their place.
+  - **Contents pane** (`.contents-pane`, a `<nav>` with a translated name): the nested headings of a text, the current
+    one with `aria-current="true"`. The headings MUST come from the Markdown renderer's own parser (SEC-12), so the
+    list always matches the page. It MUST NOT show when there are no headings, starts closed on phones, and closed
+    takes no space.
+  - **Article text** (`.article-text`): the look of rendered Markdown, the same in a reader and in a preview.
+- **UI-20** **The Markdown editor.** The editor library MUST look and work the same in every app and for every role:
+  the same buttons, icons, order and menu. Only the window's size changes it. An app MUST NOT be able to add, remove
+  or replace a button.
+  - It is the Action Bar, the contents pane, a plain text area and a live preview, and nothing above them. The app
+    gives it only the text, what happens on Save and on Close, and the function that uploads an image. **Save** MUST
+    always mean "keep my work"; any other step, such as sending an article for review, is a button of the app's own
+    Title Bar.
+  - **Buttons, wide:** contents; undo, redo; heading 2, heading 3, bold, italic; link, bulleted list, image; then on
+    the right More, preview, pin action bar, close and Save. **On phones** (760 px and below): contents; bold, link,
+    image; then More, preview, close and Save. The menu holds the rest: numbered list, check list, quote, code, table,
+    button and the Markdown guide.
+  - It MUST store exactly the Markdown that the text area holds. There MUST be no visual mode.
+  - On phones it MUST show the text or the preview, switched with the preview button. Closing with unsaved changes
+    MUST ask first.
+  - Its tests MUST check undo after a formatting button in Chromium, Firefox and WebKit.
 - **UI-12** Responsive breakpoints: `1180px`, `760px`, `520px` (public) and `640px` (forms/admin). Layouts
   MUST work from 300 px wide without horizontal page scrolling; wide tables scroll inside their container.
 - **UI-13** Media MUST NOT auto-play with sound. Any ambient audio (like the AGT anthem) MUST be off until
@@ -2433,17 +2304,21 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
   | `--error-text` | 8.76 / 5.92 | 8.35 / 6.43 | 8.00 / 5.42 | 7.70 / 5.04 |
   | `--success-text` | 11.82 / 5.87 | 11.28 / 6.39 | 10.81 / 5.38 | 10.39 / 5.00 |
   | `--notice-text` | 13.28 / 6.26 | 12.66 / 6.81 | 12.13 / 5.74 | 11.67 / 5.33 |
+  | `--info-text` | 11.87 / 6.85 | 11.33 / 7.44 | 10.85 / 6.27 | 10.44 / 5.83 |
+  | `--code-text` | 11.80 / 7.62 | 11.26 / 8.28 | 10.79 / 6.98 | 10.38 / 6.48 |
   | `--agt-red` | 4.97 / 5.10 | 4.74 / 5.54 | 4.54 / 4.67 | 4.37 / 4.34: **not for text** |
 
   White text on `--agt-red-orange` (`.button-primary`) is 4.56:1 in both themes, and `--footer-text` on `--footer-bg`
-  (UI-18) is 11.55:1. `--agt-red` text MUST NOT be put on `--surface-soft` (hover and nested surfaces); use `--text`
-  with a red border or icon there instead.
-- **A11Y-2** Dialogs MUST use the shared `useDialog(dialogRef, initialFocusRef, onClose)` hook: Escape closes,
-  Tab is trapped, initial focus is set, focus returns to the opener, page scroll is locked. Dialogs MUST have
-  `role="dialog"`, `aria-modal="true"` and `aria-labelledby`. Openers MUST set `aria-haspopup="dialog"` and
-  `aria-expanded`.
-- **A11Y-3** Every icon-only button MUST have a translated `aria-label` (and matching `title`). Decorative images
-  and icons MUST be `aria-hidden="true"`.
+  (UI-18) is 11.55:1. On UI-19's tints of their own colour (8% in a notification, 10% in a chip) the status texts are
+  at least 4.6:1 on `--bg`, `--surface` and `--surface-raised`; chips MUST NOT go on `--surface-soft`. `--agt-red`
+  text MUST NOT be put on `--surface-soft` (hover and nested surfaces); use `--text` with a red border or icon there
+  instead.
+- **A11Y-2** Dialogs MUST use the core's `useDialog({ dialogRef, initialFocusRef, onClose, … })` hook, which takes
+  named options: Escape closes, Tab is trapped, initial focus is set, focus returns to the opener, page scroll is
+  locked. Dialogs MUST have `role="dialog"`, `aria-modal="true"` and `aria-labelledby`. Openers MUST set
+  `aria-haspopup="dialog"` and `aria-expanded`.
+- **A11Y-3** Every icon-only button MUST have a translated `aria-label` (and matching `title`, or a tooltip, UI-19).
+  Decorative images and icons MUST be `aria-hidden="true"`.
 - **A11Y-4** Status changes (loading, saved, errors, connection state) MUST be announced with `role="status"` /
   `aria-live="polite"`; blocking errors MUST use `role="alert"`.
 - **A11Y-5** Every input MUST have a visible label; errors MUST be linked with `aria-invalid` and
@@ -2468,44 +2343,46 @@ off-white in the light theme (UI-2). All AGT apps MUST look like one family.
   | `ja` | 日本語 (Japanese) | 🇯🇵 |
 
   `Code` is the value stored in preferences and used as a key; it is a BCP 47 language tag. Where the region matters,
-  apps MUST use the full BCP 47 tag for `<html lang>`, `Intl` formatters and the `hreflang` of links: `pt-BR` for `pt`.
-  Every other code is its own tag. Changing a stored code would reset visitors' saved preferences, so codes MUST NOT be
-  renamed. A new locale MUST be added to this table first, then to every app.
-- **I18N-2** Public strings MUST live in `src/translations.ts`: `export const LOCALES`, `type Locale`,
-  `type Translations`, one object per locale, `TRANSLATIONS: Record<Locale, Translations>`,
-  `getTranslations(locale)` (falls back to English) and `formatTranslation(template, values)` with
-  `{{name}}` placeholders. Admin strings MUST live in `src/admin/i18n.ts` with `getAdminTranslations(locale)`.
-  Brand and product names that are never translated MUST go in a `COMMON_TRANSLATIONS` object. Components MUST read
-  strings through `useI18n()` from `src/components/I18n.tsx`, whose `I18nProvider` wraps each entry's root and gives
-  `locale`, `t` (the string table), `error()` (I18N-6) and the formatters of I18N-5; admin components through
-  `useAdminI18n()` from `src/admin/context.ts`, which gives the same with the admin table.
+  apps MUST use the full BCP 47 tag for `<html lang>`, `Intl` formatters and the `hreflang` of links: `pt-BR` for
+  `pt`. Every other code is its own tag. Changing a stored code would reset visitors' saved preferences, so codes MUST
+  NOT be renamed. A new locale MUST be added to this table first, then to every app.
+- **I18N-2** Each layer brings its own strings, in every locale, and the core merges them: the core's, then each
+  library's, then the app's (CON-1). A key that two layers define MUST fail the build. An app's public strings MUST
+  live in `src/translations.ts`: `export const LOCALES`, `type Locale`, `type Translations`, one object per locale,
+  `TRANSLATIONS: Record<Locale, Translations>`, `getTranslations(locale)` (falls back to English) and
+  `formatTranslation(template, values)` with `{{name}}` placeholders. Admin strings MUST live in `src/admin/i18n.ts`
+  with `getAdminTranslations(locale)`. Brand and product names that are never translated MUST go in a
+  `COMMON_TRANSLATIONS` object. Components MUST read strings through `useI18n()` from `src/components/I18n.tsx`, whose
+  `I18nProvider` wraps each entry's root and gives `locale`, `t` (the string table), `error()` (I18N-6) and the
+  formatters of I18N-5; admin components through `useAdminI18n()` from `src/admin/context.ts`, which gives the same
+  with the admin table.
 - **I18N-3** Components MUST NOT contain hard-coded user-visible text (including `aria-label`, `title`,
   placeholders and `alt`). Tests (`src/lib/translations.test.ts`, `src/lib/adminTranslations.test.ts`) MUST
   assert that every key in English exists, non-empty, in every locale. New keys MUST be translated into all locales
   in the same change; English copies MUST NOT be left as placeholders in other locales.
 - **I18N-4** The public UI MUST have a **Settings** dialog with at least language, theme (UI-2: **Automatic**,
-  **Dark** and **Light**, as a labelled radio group or select, A11Y-5) and font scale, plus time zone (`Auto` or a fixed
-  UTC offset) if the app shows times, and **Export preferences** and **Import preferences** (PRF-1). The fixed offsets
-  MUST be exactly these 39, offered in this order, so a time zone carries over between apps (PRF-2): `-12:00`, `-11:00`,
-  `-10:00`, `-09:30`, `-09:00`, `-08:00`, `-07:00`, `-06:00`, `-05:00`, `-04:00`, `-03:30`, `-03:00`, `-02:00`,
-  `-01:00`, `+00:00`, `+01:00`, `+02:00`, `+03:00`, `+03:30`, `+04:00`, `+04:30`, `+05:00`, `+05:30`, `+05:45`,
-  `+06:00`, `+06:30`, `+07:00`, `+08:00`, `+08:45`, `+09:00`, `+09:30`, `+10:00`, `+10:30`, `+11:00`, `+12:00`,
-  `+12:45`, `+13:00`, `+13:45`, `+14:00`. An app MAY label them as it likes (e.g. `UTC+05:30`). Preferences MUST be
-  stored in `localStorage["agt_<app_snake>_settings"]` and shared by the public UI and the admin dashboard; an admin
-  preferences dialog, where an app has one, MUST offer the same theme choice. The default language MUST be English; apps
-  MUST NOT auto-detect it unless the app's AGENTS.md says so.
+  **Dark** and **Light**, as a labelled radio group or select, A11Y-5) and font scale, plus time zone (`Auto` or a
+  fixed UTC offset) if the app shows times, and **Export preferences** and **Import preferences** (PRF-1). The fixed
+  offsets MUST be exactly these 39, offered in this order, so a time zone carries over between apps (PRF-2): `-12:00`,
+  `-11:00`, `-10:00`, `-09:30`, `-09:00`, `-08:00`, `-07:00`, `-06:00`, `-05:00`, `-04:00`, `-03:30`, `-03:00`,
+  `-02:00`, `-01:00`, `+00:00`, `+01:00`, `+02:00`, `+03:00`, `+03:30`, `+04:00`, `+04:30`, `+05:00`, `+05:30`,
+  `+05:45`, `+06:00`, `+06:30`, `+07:00`, `+08:00`, `+08:45`, `+09:00`, `+09:30`, `+10:00`, `+10:30`, `+11:00`,
+  `+12:00`, `+12:45`, `+13:00`, `+13:45`, `+14:00`. An app MAY label them as it likes (e.g. `UTC+05:30`). Preferences
+  MUST be stored in `localStorage["agt_<app_snake>_settings"]` and shared by the public UI and the admin dashboard; an
+  admin preferences dialog, where an app has one, MUST offer the same theme choice. The default language MUST be
+  English; apps MUST NOT auto-detect it unless the app's AGENTS.md says so.
 - **I18N-5** Apps MUST format dates, times and numbers with `Intl` using the chosen locale and time zone. Server
   error `message`s are English (API-6); the client translates them (I18N-6).
 - **I18N-6** **Translated errors.** The client MUST show every error in the user's language:
-  - `src/translations.ts` (and `src/admin/i18n.ts` for admin-only codes) MUST have one string for every standard `error`
-    code, every standard field `code` (API-6) and every app-specific code, in all locales, with `{{param}}` placeholders
-    (I18N-2) filled from `params` by `formatTranslation()`. Field strings also MUST get the translated field label as
-    `{{field}}`. Example: `too_long` → `"{{field}} must be at most {{max}} characters."`.
+  - `src/translations.ts` (and `src/admin/i18n.ts` for admin-only codes) MUST have one string for every standard
+    `error` code, every standard field `code` (API-6) and every app-specific code, in all locales, with `{{param}}`
+    placeholders (I18N-2) filled from `params` by `formatTranslation()`. Field strings also MUST get the translated
+    field label as `{{field}}`. Example: `too_long` → `"{{field}} must be at most {{max}} characters."`.
   - `src/lib/errors.ts` MUST export `errorText(error, translations)` and `fieldErrorText(fieldError, label,
     translations)`; FE-5 MUST use only these. They fall back to the server's English `message` only for a code the
     client does not know (e.g. an older client talking to a newer server).
-  - The shared validators (FE-6) MUST return `FieldError`s with `code` and `params`, so a form shows the same translated
-    text whether the client or the server found the problem.
+  - The shared validators (FE-6) MUST return `FieldError`s with `code` and `params`, so a form shows the same
+    translated text whether the client or the server found the problem.
 
 ### 17.1 Preferences file
 
@@ -2515,17 +2392,18 @@ bookmarks), never server data or content.
 
 - **PRF-1** **Export and import.** The Settings dialog (I18N-4) MUST offer **Export preferences** and **Import
   preferences**, to everyone, signed in or not.
-  - **Export** MUST download the file of PRF-2 with the browser's current values, built in the browser: no server route.
-  - These two replace any other export or import of the Settings dialog's own values: an app MUST NOT have a second pair
-    of buttons for them. Exports of other things (e.g. the AGT Event Calendar's bookmarks CSV in its Bookmarks dialog)
-    stay where they are.
+  - **Export** MUST download the file of PRF-2 with the browser's current values, built in the browser: no server
+    route.
+  - These two replace any other export or import of the Settings dialog's own values: an app MUST NOT have a second
+    pair of buttons for them. Exports of other things (e.g. the AGT Event Calendar's bookmarks CSV in its Bookmarks
+    dialog) stay where they are.
   - **Import** MUST read a file the user picks (`<input type="file" accept="application/json,.json">`) in the browser
     and apply it (PRF-4). The file MUST NOT be uploaded.
   - Every string, notice and error of both MUST be translated in every locale (I18N-3), and status changes MUST be
     announced (A11Y-4).
-- **PRF-2** **The file.** It MUST be UTF-8 JSON, named `agt-preferences-<ISO timestamp with : and . replaced by ->.json`
-  (the timestamp as in BAK-2), for example `agt-preferences-2026-12-20T09-15-00-000Z.json`. The name carries no app
-  slug, so the file moves between apps. It MUST be one object with these fields:
+- **PRF-2** **The file.** It MUST be UTF-8 JSON, named `agt-preferences-<ISO timestamp with : and . replaced by
+  ->.json` (the timestamp as in BAK-2), for example `agt-preferences-2026-12-20T09-15-00-000Z.json`. The name carries
+  no app slug, so the file moves between apps. It MUST be one object with these fields:
 
   | Field | Type | Value |
   | --- | --- | --- |
@@ -2570,11 +2448,12 @@ bookmarks), never server data or content.
   `src/lib/` with `node:test` tests (FE-8), for every value of the four shared keys.
 - **PRF-4** **Import rules.** Import MUST follow these steps:
   1. A file larger than 256 KiB, one that is not valid JSON or not an object, or whose `format` is not
-     `agt-preferences` (except the older files below), is refused with a translated error and changes nothing. A `formatVersion` newer than the
-     app knows is refused the same way; an older one is read by the rules of its version. **Older files:** an app
-     that exported its settings in its own format before spec 9.0.0 (an object without `format`, e.g.
-     `{ fontScale: '1x', locale, timeZone: 'UTC+05:30', anthem }`) keeps importing those files: their old field names and values are converted as PRF-3 does, then applied by
-     steps 2 to 5, so one invalid value is skipped instead of refusing the file and files people saved still work; it no longer writes them.
+     `agt-preferences` (except the older files below), is refused with a translated error and changes nothing. A
+     `formatVersion` newer than the app knows is refused the same way; an older one is read by the rules of its
+     version. **Older files:** an app that exported its settings in its own format before spec 9.0.0 (an object
+     without `format`, e.g. `{ fontScale: '1x', locale, timeZone: 'UTC+05:30', anthem }`) keeps importing those files:
+     their old field names and values are converted as PRF-3 does, then applied by steps 2 to 5, so one invalid value
+     is skipped instead of refusing the file and files people saved still work; it no longer writes them.
   2. Each shared key and each field of the app's own entry that is present and valid replaces the current value.
      A field that is missing keeps the current value; one that is invalid is skipped. Unknown fields, `createdAt`,
      and other apps' entries are ignored. A list replaces the current list; its invalid items are dropped.
@@ -2587,14 +2466,38 @@ bookmarks), never server data or content.
   5. The UI applies the new language, time zone, font scale and theme at once, without a reload (UI-2).
 
   The validators of the shared keys and the app's entry MUST be the ones the Settings dialog uses (FE-6); a value the
-  dialog cannot offer is invalid. An app without a time zone setting MUST ignore `timeZone`, like an unknown field, and
-  not name it as skipped.
-- **PRF-5** **Tests.** `node:test` tests MUST cover the conversion (PRF-3) and every import rule of PRF-4: a valid file,
-  each refused file, invalid and unknown fields, another app's entry, and `member` for a visitor and for a member.
-  The browser tests (TEST-6) MUST export a file, change the settings, import it again, and check that the settings
-  are back; and import a file with an invalid field and check the notice.
+  dialog cannot offer is invalid. An app without a time zone setting MUST ignore `timeZone`, like an unknown field,
+  and not name it as skipped.
+- **PRF-5** **Tests.** `node:test` tests MUST cover the conversion (PRF-3) and every import rule of PRF-4: a valid
+  file, each refused file, invalid and unknown fields, another app's entry, and `member` for a visitor and for a
+  member. The browser tests (TEST-6) MUST export a file, change the settings, import it again, and check that the
+  settings are back; and import a file with an invalid field and check the notice.
 
 ## 24. The core repository
+
+- **CORE-1** **Tests.** The core's own tests MUST cover every rule of this document that it implements, once for all
+  apps: `node:test` tests, and browser tests (as TEST-6) of its components, dashboard tabs and layouts in the
+  template, in both themes. TEST-1, TEST-2, TEST-3 and TEST-5 apply to its repository too, as do SPEC-2 (both
+  documents), SPEC-3, SPEC-9, §3, §21 and §22.
+- **CORE-2** **One version.** `agt_webapp_core` MUST release the core and every library together under one version
+  number, as packages attached to a GitHub release, and name the spec version they implement. §21 applies with app
+  authors as its users: a change that makes an app change its code, an option, a connection point, a published ID or a
+  class name is major. Before 1.0.0 nothing built on it runs on a live instance.
+- **CORE-3** **Packages.** A library MUST name the core, React and every other package it shares with the app as peer
+  dependencies, never as normal ones, so an app loads one copy of each. A package MUST export only what an app may
+  use, with its types, and MUST work under the exact CSP of SEC-1.
+- **CORE-4** **Security fixes** MUST go to the current and the previous major version of the core. The previous one
+  gets them on a branch of its own and keeps following its own spec version.
+  - A fix for the previous major MUST NOT carry a migration, because its number would collide with the current major's
+    list. If one is unavoidable, the fix ships only in the current major, and the advisory says so.
+  - Each fix MUST get a GitHub security advisory, an entry with the affected versions in `security.json` on the core's
+    `main`, and an issue in every app that uses an affected version. `npm audit` does not see these packages.
+  - Apps that are not on the core yet MUST be checked for the same flaw, and each affected one gets an issue.
+- **CORE-5** **What it ships for apps.** Besides the packages, a release MUST bring the tests an app runs against its
+  own definition (PKG-7), the test helpers (TEST-3), the template file check (PKG-5) and the `security.json` check
+  (PKG-6).
+- **CORE-6** **Where its code comes from.** The core is under the MIT licence. Code taken from an app MUST come from
+  one whose licence allows it; the AGT Screenshot Scanner's is AGPL, so nothing MAY be taken from it.
 
 ### 24.1 Tests
 
@@ -2636,7 +2539,7 @@ bookmarks), never server data or content.
       through the API while `config.yaml` sets it (CFG-8);
     - the upgrade migration starts the 24 hours at the upgrade (UPL-8);
     - a delete of unused uploads that races a content write adding a use leaves the upload and its file in place, and
-      a content write that references a deleted upload gets `400` (UPL-2; Postgres apps with two connections);
+      a content write that references a deleted upload gets `400` (UPL-2);
     - a member's delete of an image in use only in their own content, racing another member's write that adds a use,
       either refuses with `409 image_in_use` or refuses that write with `400 validation_failed` and field code
       `not_allowed`, never content using a deleted image (UPL-2, UPL-5);
@@ -2649,12 +2552,11 @@ bookmarks), never server data or content.
     `0600`; retention keeps the newest `keep` files of each kind and never the newest, the pre-restore backup BAK-11
     names, an old-style pre-restore file or another file; too little space skips the snapshot with a server log
     `error` and the `warning`; a pending migration takes a pre-migration snapshot first, and a failed one refuses
-    startup without migrating; the snapshot routes reject names that are not listed snapshots; restoring a
-    snapshot runs the full preview; a restore whose pre-restore snapshot fails the free-space check answers
-    `507 insufficient_space` and changes nothing; retention ignores old-style pre-restore files; in
-    `restore_failed` the recovery session lists, downloads and restores the pre-restore snapshot; Postgres apps: two
-    processes take one scheduled snapshot, a process that starts while another takes a snapshot waits, then
-    snapshots and migrates, and a starting process leaves another process's `.partial` file alone;
+    startup without migrating; the snapshot routes reject names that are not listed snapshots; restoring a snapshot
+    runs the full preview; a restore whose pre-restore snapshot fails the free-space check answers `507
+    insufficient_space` and changes nothing; retention ignores old-style pre-restore files; in `restore_failed` the
+    recovery session lists, downloads and restores the pre-restore snapshot; a leftover `.partial` file is deleted at
+    startup;
   - backup format: the manifest has exactly the BAK-2 fields, lists every entry but itself, and uses safe relative
     paths; an archive with an unlisted entry, a missing listed entry, a `..` path or a newer `formatVersion` is
     rejected (BAK-2, BAK-7);
@@ -2669,64 +2571,23 @@ bookmarks), never server data or content.
     the 30-second drain makes the backup return `409 conflict` and change nothing (use an injectable clock or a
     shorter test limit); a second backup or restore gets `409 conflict`; during a restore every `/api/` route except
     health returns `503 maintenance` with `Retry-After`, and health returns `{ "status": "maintenance" }`;
-  - Postgres apps, two processes (BAK-12): run a second app instance against the same database and data directory
-    (a second `buildApp()` with its own pool and control connection, or a second process):
-    - a backup started on one makes writes on the other wait and includes a write the other had in progress (held
-      open by a test hook); a write held open past 30 seconds makes the backup return `409 conflict`;
-    - a follower paused (test hook) for longer than its poll interval with a write in progress cannot write into a
-      snapshot: the backup waits for it or gives up with `409`;
-    - a backup or restore on one gets `409 conflict` while the other runs one;
-    - a restore started on one waits for, or gives up with `409` and nothing changed on, each of these in the other
-      (activity lock): a deliberately held read, a job that does not write, an upload download held open, and a new
-      request arriving before the other process has polled the new state; during a backup, reads in the other
-      process keep working;
-    - closing a follower's control connection aborts its requests in progress with `503` and it serves `/api/`
-      again only after taking a new lease;
-    - admission: with one long request holding process B's lease, commit `restore` from process A and send B a
-      second request before B polls: its handler never starts and it gets `503`; the first request finishes or the
-      restore gives up with `409` after 30 seconds;
-    - recovery admission: enter `restore_failed` with no lease held anywhere, then with the recovery session call
-      `GET /api/admin/session`, preview and restore successfully, each through the activity lease; another session
-      gets `503` throughout; afterwards no advisory lock is held (`pg_locks`);
-    - backup start: a test hook pauses the owner between setting `backup` and taking the write lock; a write issued
-      in that gap waits and succeeds after the backup, which contains all of it or none;
-    - during a restore on one, the other returns `503 maintenance` and health `maintenance`, and afterwards serves
-      the restored data with a new pool and no sessions;
-    - a process started while a backup or restore runs serves no writes until it finishes, and runs no app
-      migration until it finishes;
-    - two processes started at the same moment on an empty database both start, and `CONTROL_MIGRATIONS`,
-      `LOG_MIGRATIONS` and the app migrations each ran once; a control schema newer than the app stops startup;
-    - closing the owner's control connection mid-backup or mid-restore stops the owner's own work (no file written
-      after the close, the child process killed), returns the other process to `idle` (backup) or puts it in
-      `restore_failed` with the marker file written (restore), and no write runs in between;
-    - the same advisory key held in another database of the same server is ignored;
   - recovery restore (BAK-11): force a rollback failure, then with the recovery session preview and restore a known
-    good archive: the app returns to `idle`, and the marker file and (Postgres) the recovery state are cleared only
-    after success; a recovery restore that fails leaves `restore_failed`, the marker and the recovery session as
-    they were; another session cannot start one; a normal backup or restore during `restore_failed` gets `409`;
-    Postgres: after a `409` because the state was not `idle`, the operation lock is free again, and a recovery
-    restore started from a different process than the one that failed works;
+    good archive: the app returns to `idle`, and the marker file is deleted only after success, with its `id` saved; a
+    recovery restore that fails leaves `restore_failed`, the marker and the recovery session as they were; another
+    session cannot start one; a normal backup or restore during `restore_failed` gets `409`;
   - recovery (BAK-11): after a failed rollback the restoring admin's session works for `GET /api/admin/session`
     (returning their username) and `POST /api/admin/restore` only, and stops working at its expiry; any other session
-    gets `503`; Postgres apps: when the owner dies mid-restore, the other process accepts the recovery session it
-    stored at the start; startup refuses with the marker file and the state, with only the marker file, and with
-    only `restore_failed` in the state;
-  - failure (BAK-10, BAK-11): a failure injected after the swap, and one injected into the step 6.1 transaction,
-    each roll back and leave the data, the settings and the sessions as they were; a failure injected into deleting
-    the set-aside paths still returns `200`, lists the paths as warnings and releases the lock; a failure injected into the rollback leaves the app in maintenance with `restore-failed.json`
-    written, and a restart then refuses to start;
-  - Postgres apps: a backup's dump has entries only in `public`, and a restore, including one from a dump that does
-    contain the `logs` schema, leaves the log rows and `log_meta` unchanged (BAK-2, BAK-4, LOG-17);
-  - Postgres preview (BAK-3): dumps that contain a function, a trigger, a view, an extension, an event trigger, an
-    unexpected schema, an unknown table or an ACL entry are each rejected with `422` before anything is restored; a
-    dump with a newer schema version, a missing table or a bad admin hash is rejected after the preview restore; the
-    preview database is empty after every preview, including a failed or timed-out one; a second preview at the same
-    time gets `409`; the live data is unchanged by any preview; a process started while a preview is paused (test
-    hook) leaves the preview database alone, the preview completes, and the database is empty afterwards;
-  - Postgres rollback (BAK-10): with an incoming archive whose dump IDs and schema version differ from the live
-    database, a failure injected after the live restore rolls back to exactly the original rows and uploads, using
-    the rollback list written in BAK-4 step 3; the list is deleted with its pre-restore backup;
-  - Postgres role (DATA-11): the app refuses to start when connected as a superuser;
+    gets `503`;
+  - failure (BAK-10, BAK-11): a failure injected after the swap, and one injected into the step 6.1 transaction, each
+    roll back and leave the data, the settings and the sessions as they were; a failure injected into deleting the
+    set-aside paths still returns `200`, lists the paths as warnings and releases the lock; a failure injected into
+    the rollback leaves the app in maintenance with `failedAt` set in `restore-failed.json`, and a restart then
+    refuses to start;
+  - the restore marker (BAK-4, BAK-11): the process killed between the two renames of step 4 refuses to start and
+    creates no database; killed after step 6.1 but before the marker is deleted, it starts, keeps the restored data
+    and deletes the marker; a marker that cannot be written stops the restore with nothing changed; one that cannot be
+    deleted leaves the restore successful with a warning and does not block the next start; a marker without an `id`,
+    and one beside a missing database, each refuse startup;
   - migrations from an empty database and from each released schema version;
   - translation completeness for public and admin strings, including a string in every locale for every standard
     and app-specific `error` code and field `code` (I18N-6);
@@ -2750,3 +2611,224 @@ bookmarks), never server data or content.
     - clearing the server log works and is audited, and no route can delete audit entries;
     - the warnings/errors summary and the "seen" marker;
     - CSV exports neutralize formula-like cells.
+
+### 24.2 Connection points
+
+Libraries and app code plug into the core in the same places. Each part above the core (a library, or the app) is one
+**owner** with one **definition**, an object that holds everything it brings. The app's definition also names its
+libraries.
+
+- **CON-1** **The definition.** A definition MUST be able to bring each of these, and the core MUST accept them in no
+  other way:
+
+  | Connection point | What the owner gives | Example | Rules |
+  | --- | --- | --- | --- |
+  | API and page routes | Its route tables | Discord's test message | SRV-12 |
+  | Error codes and audit details | Its codes with their status, and `request.audit` in its handlers | `civilization_in_use` with status 409 | API-6, LOG-14 |
+  | Pages and menu entries | Public pages by query parameter, header buttons, account menu entries, footer links | My articles | FE-4, UI-17, UI-18 |
+  | Tables and migrations | Its numbered list | Discord's queue of messages | §24.3 |
+  | Restore checks | The tables it expects | Discord's queue exists after a restore | CON-7 |
+  | Settings | `config.yaml` groups and dashboard settings | `discord.enabled` | CFG-5, CFG-6 |
+  | Secrets and startup checks | The secrets it needs, and a check of them | A bad webhook URL stops the start | CON-3 |
+  | Admin tabs | A tab with its component, place and badge | Discord | UI-8 |
+  | Translations | Its strings in all ten locales | The Discord tab's text | I18N-2 |
+  | Scheduled jobs | Name, interval, `writesData` and the function | Sending queued messages | BAK-8 |
+  | Ways to sign in | See CON-4 | AGT sign-in | CON-4 |
+  | Alerts it raises | Code, start and end condition, texts | Discord gave up on a message | ALR-1 |
+  | Ways to deliver alerts | A function that sends one message | Email, a private Discord channel | ALR-6 |
+  | Member roles (app only) | An ordered list | Reader, Reporter, Editor, Chief Editor | CON-5 |
+  | Security levels (app only) | On or off | On in the Knowledge Base and Dispatch | CON-5 |
+  | Deleted members | What happens to what they made | Dispatch keeps the articles, with the name as text | CON-8 |
+  | Uses and readers of uploads | See CON-6 | An image is readable at its article's level | CON-6 |
+  | Response headers of one page | See CON-9 | `/embed` sets its own `frame-ancestors` | CON-9 |
+
+- **CON-2** **No collisions.** Two owners that bring the same route, `operationId`, table, setting key, secret, error
+  code, string key, job, alert code, tab or page MUST fail the build where it can be seen there, and otherwise stop
+  the start (SRV-8) with one line that names both.
+- **CON-3** **Secrets.** The app's entry file passes the environment to the core (SRV-1). The core MUST give each
+  owner only the secrets it declared, and MUST run every owner's startup check before it listens. A failed check MUST
+  stop the start with one line that names the variable, never its value.
+- **CON-4** **Ways to sign in.** Local accounts are the core's own. Another way to sign in MUST give its name (the
+  `auth_source`), its sign-in route (IAM-6 is the model), the display name of its members, the fields the Admin cannot
+  change for them, extra fields for the Members tab, and whether it is available now. The core MUST create the
+  session, end sessions as AUTH-4 and MEM-7 say, and refuse the sessions of a way that is not available.
+- **CON-5** **Roles and levels.** The core MUST refuse to start with an empty or repeated role. A member whose stored
+  role is no longer in the list MUST have no more rights than the lowest role until the Admin sets a new one.
+- **CON-6** **Uploads.** An owner whose content shows uploads MUST give the core a function that says whether a reader
+  may read one through that content, and records its uses with the core's functions (UPL-2). The core MUST ask every
+  owner, and MUST answer `404 not_found` when none allows it (SEC-9): the default is closed.
+- **CON-7** **Expected tables.** Each owner MUST list its tables. The core MUST check them on a restored database
+  (BAK-3, BAK-4) and MUST refuse a backup in which one is missing.
+- **CON-8** **Deleted members.** When the Admin deletes a member, the core MUST run every owner's part in the same
+  transaction. An owner whose table points to members MUST give one, or have a foreign key that settles it (`ON DELETE
+  CASCADE` or `SET NULL`); otherwise the start MUST be refused.
+- **CON-9** **Headers of one page.** A page route MAY replace `frame-ancestors` in the CSP and leave out
+  `X-Frame-Options`, as EMB-2 says, for its own HTML document only. No other header, and no API route, MAY be changed.
+- **CON-10** **Stable.** A connection point MUST NOT change in a way that breaks a definition except in a major
+  version of the core (CORE-2).
+
+### 24.3 Owners and migrations
+
+- **MIG-1** **One list per owner.** The core, each library and the app each MUST have their own numbered list of
+  migrations, from 1. The core's `schema_owners` table MUST record, for each owner (`core`, the library's name,
+  `app`), the number of its last migration, updated in that migration's own transaction.
+- **MIG-2** **Own tables only.** A migration MUST NOT read or change another owner's tables, so the order in which
+  owners were updated never matters: a new install that runs core 1, core 2, app 1 and an old one that ran core 1, app
+  1, core 2 end the same. The two exceptions are adoption (ADO-1) and a handover (MIG-5).
+  - **Names.** Tables, indexes and triggers of a library MUST start with its owner name (`discord_outbox`), and the
+    app's with `app_`. Every other name belongs to the core.
+  - **Foreign keys** MAY point to an ID a lower layer has published, such as `members.id` or `uploads.id`. The core
+    and libraries MUST NOT rename, retype or remove a published ID.
+  - What the app or a library stores about a member or an upload MUST go in a table of its own, never in an extra
+    column. Otherwise a later rebuild of the core's table drops it without warning.
+- **MIG-3** **Order.** The core MUST run all its own pending migrations first, then each library's, in the order the
+  app's definition names them, then the app's, at startup and on restored data (BAK-4).
+- **MIG-4** **Rebuilding a table.** With foreign keys on, `DROP TABLE members` also deletes every row that points to
+  it with `ON DELETE CASCADE`. A migration that rebuilds a table MUST say so in its list, and the runner MUST then
+  turn `foreign_keys` off before its transaction, run `PRAGMA foreign_key_check` before the commit and roll back if it
+  finds anything, and turn them on again.
+- **MIG-5** **Handover.** When a feature moves from an app to a library, the app release that first adds the library
+  MUST bring one **handover migration**, which names the app migration it follows. The runner MUST then work in this
+  order:
+  1. The core's list, then the lists of the libraries that are not waiting for a handover.
+  2. The app's list, up to the named migration.
+  3. The handover: in one transaction it moves the app's tables to the library and records the library's starting
+     version.
+  4. The rest of that library's list.
+
+  If several libraries are waiting, steps 2 to 4 run for one at a time, in the order of the app migrations they
+  follow. The rest of the app's list comes last. New and existing databases take this same path, so they end with the
+  same schema. Once the library's version is recorded, MIG-3 applies.
+- **MIG-6** **Tests.** The tests MUST show that a new database and an existing one end with the same schema, for: a
+  core migration added after an app migration; a handover, on a database several app versions behind; and a rebuild of
+  a table that app rows point to, with no row lost. A collision of names MUST fail (CON-2).
+
+### 24.4 Adopting an existing database
+
+An app that has a SQLite database from before the core has one list of its own, numbered in `PRAGMA user_version`. It
+is moved to owners once, by its **adoption step**.
+
+- **ADO-1** **The step.** At startup, or on a restored database (BAK-4), when the database has a `user_version` above
+  0 and no `schema_owners` table, the core MUST:
+  1. take the snapshot of ADO-3 (at startup only: a restore has its pre-restore backup);
+  2. run the app's old list to its last version. The app keeps those migrations;
+  3. run the app's adoption step in one transaction;
+  4. go on with the owners' own lists (MIG-3).
+- **ADO-2** **What it does.** The adoption step reshapes the old tables into the core's, the libraries' and the app's,
+  records a starting version for each owner, and sets `user_version` to `1000000` (DATA-5). It is the only migration
+  that MAY touch every owner's tables. An old version of the app then refuses the database (DATA-4). It MUST run with
+  MIG-4's checks and MUST lose no row and no column that holds data.
+- **ADO-3** **The way back.** The snapshot before adoption MUST be a backup the installed old version can restore:
+  format 1, with its six manifest fields and the old schema version the database had. It is the kind `pre-adoption`,
+  `agt-<app>-backup-pre-adoption-<timestamp>.zip`. If it cannot be written, the app MUST refuse to start, as BAK-15
+  says.
+  - Retention MUST skip it: a failing upgrade restarts again and again, and the usual limit would soon delete the only
+    snapshot the old version can restore. Only the Admin deletes it.
+  - One is kept per old schema version. A new one MUST replace the previous one of the same version, once it is
+    written.
+  - To go back, the upgrade notes MUST tell the operator to copy `config.yaml` before editing it, and then to:
+    1. stop the app, and move the adopted database, `uploads/`, `config.yaml` and `logs.sqlite` aside;
+    2. put the database and uploads of the snapshot with the old version's schema version in their place;
+    3. put back the copy of `config.yaml` from before the upgrade, because the old version refuses a key it does not
+       know;
+    4. start the old version.
+
+    Changes made since the snapshot are lost, and the notes MUST say so.
+- **ADO-4** **Tests.** The tests MUST show that an adopted database has the same schema as a new one; that no row or
+  column was lost, from databases of several old versions; that an old backup restores; that the old version restores
+  the `pre-adoption` snapshot; and that five restarts of a failing upgrade keep it.
+
+## 25. Alerts
+
+A problem that shows only in a log can go unnoticed for weeks, such as a scheduled backup that fails every night.
+Every app records alerts for the Admin and lists them in the dashboard. Sending them somewhere is optional.
+
+### 25.1 Raising and delivering
+
+- **ALR-1** **What an alert is.** An alert MUST be a condition with a start and an end, not a log line. Its owner
+  declares a code (`backup_failed`), what starts it and what ends it, or that it is an **event** without an end, such
+  as a changed password.
+  - `context.alerts` MUST have `raise(code, params)` and `resolve(code)`. Raising an open condition again MUST only
+    count it and update its last time.
+  - Alerts and their queue MUST be stored in the log store (§13), so a restore neither loses them nor brings old ones
+    back, and "a restore failed" can be recorded. They are not log tables, so LOG-2 does not cover them. LOG-3
+    applies. Closed alerts follow the server log's retention (LOG-16).
+  - Only a problem the Admin has to act on MAY be an alert. Routine work, such as an article that waits for review, is
+    not.
+- **ALR-2** **The core's alerts** MUST be at least these:
+
+  | Code | Starts when | Ends when |
+  | --- | --- | --- |
+  | `backup_failed` | A scheduled snapshot failed (BAK-14) | One succeeds |
+  | `low_disk_space` | A snapshot was refused or skipped for space (BAK-13) | One succeeds |
+  | `restore_failed` | A restore failed and its rollback too (BAK-11) | A recovery restore succeeds |
+  | `restore_marker_kept` | A restore marker could not be deleted (BAK-11) | It is deleted |
+  | `admin_sign_in_failures` | 20 failed Admin sign-ins within an hour, from all addresses together | An hour passes with fewer |
+  | `admin_password_changed` | The Admin's password was changed | Event |
+  | `internal_errors` | 10 unexpected errors (`500`) within an hour | An hour passes with fewer |
+  | `job_failing` | A scheduled job failed three times in a row | It succeeds |
+
+  A library MUST raise one when its service keeps failing, for example AGT sign-in when AGT IAM refuses the app's key,
+  or Discord when it gives up on a message.
+- **ALR-3** **No floods.** One condition MUST send one message when it starts, at most one reminder a day while it
+  lasts, and one when it ends. An event MUST send one message.
+- **ALR-4** **No private data.** A message MUST hold only the app's title, the problem, its times and count, and where
+  to look, with a link when `site.publicUrl` is set. It MUST NOT hold content, member names, IP addresses, secrets or
+  raw error text.
+- **ALR-5** **The dashboard** MUST have an **Alerts** tab with the open alerts first, then the closed ones, and the
+  state of each way to deliver, a failed delivery's reason included. While alerts are open or an event is unseen, the
+  tab MUST show a badge with their count (as LOG-21). The routes:
+
+  | Route | Purpose |
+  | --- | --- |
+  | `GET /api/admin/alerts` | Open and closed alerts, newest first, paginated (API-8), with `unseen` and the ways to deliver |
+  | `POST /api/admin/alerts/seen` | Marks every event as seen; `204` (`writesData: false`) |
+
+  There MUST be no control that closes a condition by hand: it ends when the problem does.
+- **ALR-6** **Delivery.** Without a way to deliver, or with all of them off, alerts MUST stay in the dashboard only.
+  - A way to deliver MUST only send one message and report `ok` or a reason code. The core owns the queue: one row per
+    message and way, sent by a job every minute, never inside a data write (BAK-8) and one at a time.
+  - After a failed send the next MUST wait `min(3600, 60 × 2^(attempts − 1))` seconds, and after 10 sends in all the
+    message is given up. A message whose alert has ended before it was ever sent MUST be dropped, with its end
+    message.
+  - During `restore`, sending waits. In `restore_failed` the main database is closed, so delivery MUST use the
+    settings already in memory. BAK-8's rule that jobs stop does not apply to this job then.
+- **ALR-7** **Failed delivery** MUST show in the Alerts tab and in the server log (`warn`, source `alerts`, with the
+  reason code). It MUST NOT raise an alert that goes out through the same way.
+- **ALR-8** **The limit.** An app that is down, or refuses to start, sends nothing. The README MUST say so and tell
+  operators to have an outside monitor check `GET /api/health`.
+- **ALR-9** **Tests** MUST cover: one message per condition, the daily reminder, the end message, an event, the
+  retries and their limit, no delivery inside a data write, a delivery failure that raises nothing further, a message
+  that holds no private data, alerts kept through a restore, and an alert raised and delivered while a restore has
+  failed.
+
+### 25.2 Email alerts
+
+The email library delivers alerts over SMTP. It is optional and **off by default**. It sends nothing to members: that
+would need their addresses, which is a privacy decision of its own.
+
+- **MAIL-1** **Configuration.** `email.enabled` (default `false`), `email.recipients` and `email.locale` MUST be
+  dashboard settings (CFG-6). `email.host`, `email.port`, `email.encryption`, `email.user`, `email.from` and
+  `email.timeoutSeconds` MUST be set only in `config.yaml` (CFG-5), because someone with the Admin's session could
+  otherwise send the password to a server of their own. The password MUST be the secret `AGT_<APP>_SMTP_PASSWORD`
+  (SEC-8).
+  - Email is **available** while it is on and has a host, a sender, at least one recipient and, with a user, the
+    password. While it is on but something is missing, the server MUST log one `warn` at startup (source `config`)
+    that names it.
+  - The README MUST have an **Email alerts** section with these settings and an example.
+- **MAIL-2** **The connection.** TLS (`tls`) or STARTTLS (`starttls`) MUST be used, with the certificate and its name
+  checked. A server that does not offer STARTTLS MUST fail the send before any sign-in. `none` MAY be used only to a
+  loopback host, for tests; any other use refuses startup (CFG-3). The client MUST be a maintained SMTP package, not
+  code of our own, with `email.timeoutSeconds` as its time limit, and MUST NOT retry (ALR-6 does). A result MUST be
+  `ok` or a reason code: `timeout`, `network`, `tls`, `auth`, `rejected`; never the server's answer.
+- **MAIL-3** **The Email tab** MUST show whether email is available and what is missing, from `GET /api/admin/email`,
+  and offer **Send test email**: `POST /api/admin/email/test` (`writesData: false`, CSRF, the `adminUploads` rate
+  limit), which sends one message at once and returns `{ sent, error }`, or `409 email_unavailable`. The recipients
+  and the password MUST NOT be logged or audited, except that a changed `email.recipients` is audited as a changed
+  setting without its values.
+- **MAIL-4** **Messages** MUST be plain text, in `email.locale`, to all recipients, with a subject that starts with
+  the app's title. Line breaks MUST be removed from every value that goes in a header.
+- **MAIL-5** **Tests** MUST run against a fake SMTP server on a loopback port, never a real one, and cover: the three
+  kinds of message, a refused certificate, a server without STARTTLS, a refused sign-in, the time limit, availability
+  and the startup warning, the test route, and that no password or recipient reaches a log, response, alert or backup
+  manifest.

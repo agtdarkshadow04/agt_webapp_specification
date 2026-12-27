@@ -156,8 +156,6 @@ else:
     features = example['features']
     if features != sorted(features) or set(features) - set(tag_rules):
         problems.append(f'the SPEC-6 example lists unknown or unsorted features: {features}')
-    if len({'sqlite', 'postgres'} & set(features)) != 1:
-        problems.append('the SPEC-6 example must list exactly one of sqlite and postgres')
     if version and example['specVersion'] != version.group(1):
         problems.append(f'the SPEC-6 example names spec {example["specVersion"]}, not {version.group(1)}')
 index_rules = []
@@ -238,7 +236,7 @@ for line in (cfg5.group(1) if cfg5 else '').splitlines():
 cfg6 = re.search(r'^- \*\*CFG-6\*\*.*?(?=^- \*\*CFG-7\*\*)', core_spec, re.S | re.M)
 config_keys |= set(re.findall(r'^\s*\| `([a-z][\w.]*)`', cfg6.group(0) if cfg6 else '', re.M))
 groups = {key.split('.')[0] for key in config_keys}
-NOT_CONFIG_KEYS = {'iam.url'}  # a field of GET /api/settings/public (IAM-1)
+NOT_CONFIG_KEYS = {'iam.url', 'uploads.id'}  # a field of GET /api/settings/public (IAM-1); a column (MIG-2)
 
 
 def is_config_key(name: str) -> bool:

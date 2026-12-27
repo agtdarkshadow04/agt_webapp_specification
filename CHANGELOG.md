@@ -9,6 +9,19 @@ Versions before 4.0.0 were developed in the reference implementation's repositor
 
 ## [9.0.0] - Unreleased
 
+Builds every AGT app on a **shared core** (#132). The code every app has copied until now, with its server, sign-in,
+backups, logs, dashboard and look, moves to [`agt_webapp_core`](https://github.com/agtdarkshadow04/agt_webapp_core),
+with optional **libraries** beside it (AGT sign-in, Discord, email alerts, the Markdown editor). The spec splits in
+two with it: `agt-webapp-spec.md` for people who build apps, and the new `agt-webapp-core-spec.md` for people who
+change the shared code. A major version (SPEC-4): every app moves to the core, and SQLite and Docker Compose become
+the only database and installation.
+
+Adds **alerts** (§25): every app lists the problems its Admin has to act on, such as failing backups, and can send
+them by email or to a private Discord channel. Off by default, except in the dashboard.
+
+Standardizes the **shared parts** of the look (UI-19) and the **Markdown editor** (UI-20), so readers and writers find
+the same bar, menus, messages, chips and article text in every app.
+
 Standardizes the **header buttons** (UI-17): every AGT app ends its header with the same Account, Bug report and
 Settings buttons, in that order, with the same icons, colours, sizes and hover and press motion. Their styles move
 into the base stylesheet, so no app can give them another look. A major version (SPEC-4): UI-17 is a new MUST, and
@@ -23,7 +36,8 @@ schedule (on by default), before migrations and before a restore, kept per kind 
 tab. A failed pre-migration snapshot stops startup, so an upgrade never migrates without a way back. A new MUST for
 every app.
 
-Lets apps with AGT sign-in turn **local sign-in off** (IAM-13), a new MUST for apps with AGT sign-in and local members.
+Lets apps with AGT sign-in turn **local sign-in off** (IAM-13), a new MUST for apps with AGT sign-in and local
+members.
 
 Adds **light and automatic themes** (UI-2, #117): every app offers Automatic (the default, following the system),
 Dark and Light in the Settings dialog. The base stylesheet carries both palettes, and a small same-origin
@@ -33,17 +47,15 @@ Standardizes the **footer** (UI-18, #118): every public UI ends with the same co
 tab at the bottom of the window that opens on the ten standard AGT links, then the app's own links and the copyright
 line. Its styles are in the base stylesheet. A new MUST for every app.
 
-Sets an **upgrade window** (SPEC-7, #121): within 90 days of each major release every app opens its upgrade PR, and an
-app that a major release leaves more than one major behind merges its upgrade within those 90 days.
-
 Makes **deviations data** (DOC-3, #123): every app lists the rules it does not meet in `docs/agt-deviations.json`,
 checked by a test, in place of the prose table in `AGENTS.md`.
 
-Gives **`AGENTS.md` a fixed shape and a 12 KB budget** (DOC-2, #125), with the full file map in `docs/FILES.md`, so
-an agent can always read the entry point whole.
+Gives **`AGENTS.md` a fixed set of parts** (DOC-2, #125), so an agent finds the same things in the same order
+everywhere.
 
 **Converges the server's shape** (SRV-3, SRV-4, SRV-12, #127): every app declares its routes in one table, with the
-same `AppContext`, repository folder, `apiRequest()` and `useI18n()`, so an agent who knows one AGT app knows them all.
+same `AppContext`, repository folder, `apiRequest()` and `useI18n()`, so an agent who knows one AGT app knows them
+all.
 
 Writes **upgrade notes as checklists** (SPEC-8): one group per change, with steps that name the files and symbols
 to look for, so an upgrade PR can tick them off.
@@ -53,23 +65,47 @@ SHOULD or MAY.
 
 ### Added
 
+- **Two documents** (#132): the app spec (§0–§4, §11, §18–§23) and the core spec (§5–§10, §12–§17, §24, §25). One
+  numbering covers both, so a rule ID or a section number is in exactly one of them, and no ID changed. `rules.json`
+  names each rule's `document` and what it `binds`: `app`, `core`, `both` or `removed`.
+- **§1.1 Layers** (LAY-1 to LAY-4): core, libraries and app code; what each holds, and that none depends on one above
+  it.
+- **§4.1 Using the core** (PKG-1 to PKG-7): one version of the core and its libraries, installed from a GitHub release
+  and never edited; `allow-remote=root`; core updates in a PR of their own; the template's files and their check; the
+  `security.json` check; the tests the core ships for apps.
+- **§4.2 The app's part of the core's rules** (APP-1 to APP-31): what app code still has to do where a core rule needs
+  it, each naming its core rules (SPEC-10).
+- **SPEC-9, SPEC-10:** a spec version is tagged only with a core release candidate that implements it; a rule that
+  binds both is split in two.
+- **SPEC-4, the test for a new MUST:** a new or stricter MUST names a concrete case it prevents.
+- **§24 The core repository:** CORE-1 to CORE-6 (its tests, one version, packages, security fixes for the current and
+  the previous major, what it ships for apps, its licence), connection points (CON-1 to CON-10), an own list of
+  migrations for each owner (MIG-1 to MIG-6), and the adoption of an existing database (ADO-1 to ADO-4) with a
+  `pre-adoption` snapshot the old version can restore.
+- **§25 Alerts** (ALR-1 to ALR-9): conditions with a start and an end, an **Alerts** tab, one message at the start,
+  one a day at most while it lasts and one at the end, and no private data in any of them. **§25.2 Email alerts**
+  (MAIL-1 to MAIL-5): the optional email library, with the `email.*` settings and `409 email_unavailable`. **DSC-8:**
+  Discord may deliver alerts to a private webhook of their own.
+- **UI-19 Shared parts:** Notification Bar, quiet icon button, tooltip, Action Bar, menu, chips, Title Bar, contents
+  pane and article text, in the base stylesheet, with the new tokens `--info-text`, `--code-text` and `--line-soft`.
+- **UI-20 The Markdown editor:** the same in every app and for every role, with plain Markdown and a live preview.
+- App registry (§2.1): `webapp-template` (AGT Web App Template), default port 8086.
+
 - **SPEC-8 Upgrade notes:** every major version's upgrade notes are `####` groups, one per change, each a `- [ ]`
   checklist whose steps name the files, symbols, settings or search strings to look for, then `Per app:` with a
   checklist per app; no numbered lists. `scripts/check_spec.py` checks the shape from 9.0.0 on, and the 9.0.0 notes
   follow it.
 
-- **SPEC-7 Upgrade window:** within 90 days of each major release every app opens its upgrade PR (SPEC-3) to that
-  version or a later one; an app that a major release leaves more than one major behind merges an upgrade that brings it
-  within one major within 90 days of that release, and a later major release does not move that deadline. Minor and
-  patch releases have no deadline (#121).
+- **SPEC-7:** upgrades have no deadline. A security fix never waits for a spec upgrade, and the core fixes only its
+  current and its previous major version.
 
 - **DOC-3 Deviations file:** `docs/agt-deviations.json` is an app's only list of deviations: `specVersion` and
   `deviations`, each with `rules`, `status` (`permanent` or `to-fix`), `fixIn` (with `to-fix` only, and then
   required), an optional `issue`, `differs`, `reason` and optional `limits`. The PR that changes a deviation updates
   it, a test checks it, and an agent looks a rule up in it before changing its code (#123).
 
-- **SRV-12 Route table:** every `/api/` route is one entry of `apiRoutes` in `server/routes.ts`, which joins the core
-  routes and each area's table (`server/<area>Routes.ts`). An entry has `method`, `url`, `auth`, `csrf`,
+- **SRV-12 Route table:** every `/api/` route is one entry of `apiRoutes` that joins the core's, each
+  library's and the app's tables (`server/<area>Routes.ts`). An entry has `method`, `url`, `auth`, `csrf`,
   `writesData`, `audit`, `rateLimit`, `operationId`, `tag`, `summary`, `schema`, `multipart`, `prepare` and
   `handler`; `buildApp()` registers every entry and derives security, the error response, rate limits,
   authentication, CSRF, the data-write barrier and the audit from it. Non-API paths (`/uploads/:name`, `/embed`) are
@@ -112,11 +148,11 @@ SHOULD or MAY.
     Support on `site.supportUrl`, Copyright) in that order, in new tabs; then, optionally, the app's own links or
     link-styled buttons and one line of its own text (`.footer-note`); then `© {year} Alliance of Galactic
     Travellers`. Nothing before the standard links. None in the admin dashboard or the embed.
-  - **Collapsible:** fixed to the bottom of the window, collapsed on every page view (never stored) to a centred
-    **AGT Links** tab; opening slides the body up and the tab reads **Close**. The body is `inert` while collapsed, and
+  - **Collapsible:** fixed to the bottom of the window, collapsed on every page view (never stored) to a centred **AGT
+    Links** tab; opening slides the body up and the tab reads **Close**. The body is `inert` while collapsed, and
     Escape closes it and focuses the tab (while a dialog is open, Escape closes only the dialog). It closes, without
-    moving focus, when focus lands in the page outside it, however it was opened, so it never hides the focused element
-    (WCAG 2.4.11); opening it never closes it. An in-flow 2.5 rem space keeps the tab off the end of the page.
+    moving focus, when focus lands in the page outside it, however it was opened, so it never hides the focused
+    element (WCAG 2.4.11); opening it never closes it. An in-flow 2.5 rem space keeps the tab off the end of the page.
   - **Markup, icons and tests:** the exact structure and classes, `ChevronUpIcon` and `ChevronDownIcon`, and the
     browser tests.
 - **Base stylesheet (UI-16):** the footer classes (`.site-footer`, `.footer-panel`, `.footer-toggle`,
@@ -144,9 +180,9 @@ SHOULD or MAY.
   - **PRF-5:** unit and browser tests.
 - **§12.4 Automatic snapshots** (BAK-13 to BAK-17):
   - **BAK-13:** a snapshot is a BAK-2 archive named `agt-<app>-backup-<kind>-<timestamp>.zip`, of kind `scheduled`,
-    `pre-migration`, `pre-restore` or `manual`, taken as a backup is (BAK-8, BAK-9), written whole or not at all,
-    with mode `0600` in a `0700` `backupsDir`, and only with enough free space (`backup.auto.minFreeBytes` plus the
-    newest snapshot's size); the app never deletes snapshots to make room.
+    `pre-migration`, `pre-adoption`, `pre-restore` or `manual`, taken as a backup is (BAK-8, BAK-9), written whole or
+    not at all, with mode `0600` in a `0700` `backupsDir`, and only with enough free space (`backup.auto.minFreeBytes`
+    plus the newest snapshot's size); the app never deletes snapshots to make room.
   - **BAK-14:** a job takes a `scheduled` snapshot every `backup.auto.intervalHours` (default 24) while
     `backup.auto.enabled` is on (default `true`); retention keeps the newest `backup.auto.keep*` of each kind (7
     scheduled, 3 of each other kind), never the newest of a kind or the pre-restore backup BAK-11 names; failures
@@ -160,27 +196,46 @@ SHOULD or MAY.
     retention.
 - **API-6:** `507 insufficient_space`.
 
-- **§0.2 Optional features and the rule index** (#109): a table of the optional features and database engines,
-  each with a tag (`sqlite`, `postgres`, `uploads`, `members`, `iam`, `discord`, `fetch`, `embed`,
-  `anonymous-writes`) and the sections or rules it covers.
+- **§0.2 Optional features and the rule index** (#109): a table of the optional features, each with a tag (`uploads`,
+  `members`, `iam`, `discord`, `email`, `fetch`, `embed`, `anonymous-writes`) and the sections or rules it covers.
 - **SPEC-5 Rule index:** `rules.json`, generated from the spec by `scripts/check_spec.py --write` and checked by CI,
   lists every rule with its section, level, the tags it applies to (or `all`), the lines it spans and a one-line
   summary, and every section with the lines of its introduction. Every app keeps it from its pinned tag at
   `docs/agt-webapp-rules.json`, so agents read only the rules that apply, plus §0 and the introductions of their
   sections and of the sections that contain them. The spec stays normative.
 - **SPEC-6 App profile** (#109): every app keeps `docs/agt-app-profile.json` with its slug, its spec version and the
-  §0.2 tags of its optional features and database engine. With the rule index, an agent lists the rules that apply
+  §0.2 tags of its optional features. With the rule index, an agent lists the rules that apply
   to the app (SPEC-6 shows a `jq` command). `scripts/check_spec.py` checks the example profile.
-- App registry (§2.1, NAME-1): `screenshot-scanner` (AGT Screenshot Scanner, `agtdarkshadow04/agt_screenshot_scanner`),
-  default port 8085, SQLite.
+- App registry (§2.1, NAME-1): `screenshot-scanner` (AGT Screenshot Scanner,
+  `agtdarkshadow04/agt_screenshot_scanner`), default port 8085, SQLite.
 
 ### Changed
 
-- **DOC-2 AGENTS.md:** exactly these parts, in order: `# Agent guide — <App Name>` (two paragraphs), `## Spec`,
+- **DATA-2, STACK-1, §18:** SQLite is the only database engine and Docker Compose the only installation. No app needs
+  PostgreSQL, and no instance uses the systemd method. Removed: DATA-11, BAK-6, BAK-12, DEP-6 to DEP-9, and the
+  clauses for either in other rules.
+- **BAK-4, BAK-10, BAK-11 Restore:** the marker `restore-failed.json` is written before the data is swapped and
+  deleted once it is safely on disk, so a restore that a crash or a power cut interrupts can never start as a healthy
+  app.
+- **BAK-2, BAK-7:** backup format 2 records each owner's schema version in `schemaVersions`. Format 1 still restores.
+- **DATA-3, DATA-4, DATA-5:** one list of migrations per owner, recorded in `schema_owners`.
+- **MEM-1, MEM-2, MEM-7, IAM-7:** the core's `members` table has `display_name` and `security_level`; AGT sign-in
+  keeps its columns in its own `iam_members` table; roles are stored as text without a `CHECK`.
+- **CFG-5, CFG-6, SEC-14, Principle 1:** the email settings, and email alerts as a fourth optional outbound request.
+- **UI-15, UI-16, UI-2:** the stylesheet, theme loader, logo and fonts come with the core instead of being copied into
+  each app.
+- **When the spec is silent,** the core decides, at the version the app uses. There is no reference implementation any
+  more.
+- **REPO-1:** the layout of an app that is built on the core.
+- **VER-7, VER-11:** an app's release candidates may be tagged on a development branch that `AGENTS.md` names.
+- **A11Y-2, A11Y-3:** `useDialog` takes named options; a tooltip may take the place of `title`.
+- **FET-1 to FET-7, EMB-1 to EMB-3, SEC-15:** in §11.2, §11.3 and §18.1 now, with their IDs.
+
+- **DOC-2 AGENTS.md:** these parts, in order: `# Agent guide — <App Name>` (two paragraphs), `## Spec`,
   `## Branches`, `## Commands`, `## Where things live` (top-level folders and entry files, then a link to
   `docs/FILES.md`), `## Conventions and gotchas` (only what the spec does not state) and
-  `## Deviations from the AGT web app spec` (one link, DOC-3). At most 12,288 bytes, checked by a test; the new
-  `docs/FILES.md` maps every source folder and file to its purpose (REPO-1, §23) (#125).
+  `## Deviations from the AGT web app spec` (one link, DOC-3). The exact headings, a size of at most
+  12,288 bytes and the file map `docs/FILES.md` are SHOULDs (#125).
 
 - **DOC-2, SPEC-2, SPEC-3, §0, §23:** the Deviations section of `AGENTS.md` is one link to the deviations file
   (DOC-3); unmet SHOULDs and the reference implementation's gaps go there too, and the upgrade PR lists unimplemented
@@ -205,10 +260,10 @@ SHOULD or MAY.
 - **I18N-4:** the Settings dialog offers **Export preferences** and **Import preferences** (PRF-1), and the 39 fixed
   time zone offsets are listed, so every app offers the same ones.
 - **TEST-6, §23:** the browser tests and the checklist cover the preferences file.
-- **§15, UI-1, UI-4:** the AGT look has a dark and a light theme. Headings use `--heading` instead of `#fff`; component
-  CSS writes a tint of a token with `color-mix()` and any other colour as a `light-dark()` pair, so every colour follows
-  the theme. `#fff` stays only for text on `--agt-red-orange`. A colour that comes from data is never a text colour,
-  only a swatch, border or tint of at most 15% beside `--text`.
+- **§15, UI-1, UI-4:** the AGT look has a dark and a light theme. Headings use `--heading` instead of `#fff`;
+  component CSS writes a tint of a token with `color-mix()` and any other colour as a `light-dark()` pair, so every
+  colour follows the theme. `#fff` stays only for text on `--agt-red-orange`. A colour that comes from data is never a
+  text colour, only a swatch, border or tint of at most 15% beside `--text`.
 - **UI-10, UI-11:** the footer sets its own focus outline and selection colours (UI-10's are its own colours in the
   dark theme) and its 0.3 s slide (UI-11).
 - **UI-7, UI-16, A11Y-1, TEST-6, §23:** the layout ends with the UI-18 footer; the base stylesheet holds it; the
@@ -231,8 +286,6 @@ SHOULD or MAY.
   `507 insufficient_space` before changing anything.
 - **BAK-11:** the recovery session may also list, download and restore snapshots (BAK-16), so the pre-restore
   snapshot can be restored from the tab after a failed rollback.
-- **BAK-12 (Startup step 5):** a `409` from another process's backup makes the starting process wait and retry,
-  not refuse to start.
 - **BAK-1, BAK-2, DATA-4, SRV-8:** point to the snapshots and the pre-migration snapshot.
 - **CFG-5, CFG-6:** the `backup.auto.*` settings.
 - **UPL-7:** a take-down deletes the snapshots that hold the file, from the Backup & restore tab.
@@ -245,8 +298,8 @@ SHOULD or MAY.
   `server/authentication.ts`, a new file in the layout; `session.ts` holds only the cookie sessions (#110).
 - **Wording (§0 to §8):** every rule states its strength with MUST, MUST NOT, SHOULD or MAY (#110). No rule's meaning
   changes. Reworded: SPEC-1 to SPEC-3, NAME-3, STACK-3, STACK-4, SRV-1, SRV-3, SRV-5, SRV-7 to SRV-10, API-1, API-2,
-  API-4 to API-7, API-9, API-11, DATA-1 to DATA-3, DATA-5 to DATA-11, UPL-1 to UPL-8, CFG-1, CFG-2, CFG-4, CFG-5, CFG-7,
-  CFG-9 and CFG-10. STACK-5 and STACK-6 stay SHOULDs.
+  API-4 to API-7, API-9, API-11, DATA-1 to DATA-3, DATA-5 to DATA-11, UPL-1 to UPL-8, CFG-1, CFG-2, CFG-4, CFG-5,
+  CFG-7, CFG-9 and CFG-10. STACK-5 and STACK-6 stay SHOULDs.
 - **Wording (§9):** every rule in §9 states its strength the same way (#110). No rule's meaning changes. Reworded:
   AUTH-1 to AUTH-9, MEM-1 to MEM-11 and IAM-1 to IAM-13.
 - **Wording (§10 to §13):** every rule in §10 to §13 states its strength the same way (#110). No rule's meaning
@@ -265,8 +318,7 @@ SHOULD or MAY.
   marked: it keeps its ID, followed by `*Removed in X.Y.Z: <reason>.*` in place of its text.
 - **DATA-2, BAK-2, DOC-1, VER-9:** a lowercase "must" or "should" that bound nothing is reworded, so rule text uses
   only the keywords.
-- **§18, TEST-8:** Ubuntu 26.04 LTS is a supported host, next to Ubuntu 24.04 LTS and Debian 12 and 13 (#110). The
-  local installation smoke test runs on any one of them.
+- **§18, TEST-8:** Ubuntu 26.04 LTS is a supported host, next to Ubuntu 24.04 LTS and Debian 12 and 13 (#110).
 - **`scripts/check_spec.py`** also checks (#110): every requirement ID that `CHANGELOG.md` and `README.md` cite is
   defined; no ID of the previous release tag is gone; every rule has a MUST, SHOULD or MAY, a rule with no MUST has
   more than one keyword unless listed as needing only one, and rule text has no lowercase "must" or "should"; every
@@ -278,11 +330,9 @@ SHOULD or MAY.
 
 From the 9.0.0 audit (#110):
 
-- **Header:** the Reference version row says that AGT Event Calendar 3.1.0 follows spec 7.0.0, not "this spec", and
-  that rules added since have no reference implementation yet.
 - **§0:** the placeholders are a slug in three forms plus a display name.
 - **SRV-3:** `AppContext` holds *at least* the fields it lists.
-- **SRV-8:** lists every refusal other rules send to it (BAK-11, DATA-11, BAK-12, DSC-1, EMB-2).
+- **SRV-8:** lists every refusal other rules send to it (BAK-11, DSC-1, EMB-2).
 - **API-4:** the JSON rule covers requests and responses with a body, except file uploads and routes that return a
   file (images, backups, log exports).
 - **UPL-6:** the hook audits every non-GET route of §7.4, including the optional `PUT /api/admin/images/{id}`.
@@ -309,45 +359,97 @@ From the 9.0.0 audit (#110):
 
 ### Upgrade notes
 
-Each group below is one change: work through its checklist in the upgrade PR (SPEC-3), then the app's own items
-under **Per app**.
+Each group below is one change: work through its checklist in the upgrade PR (SPEC-3), then the app's own items under
+**Per app**. Start with the core: most of the other changes come with it, and the groups after it say only what is
+left for the app.
 
-#### Upgrade window (SPEC-7): every app
+#### Moving to the core (§1.1, §4, §24, PKG-1 to PKG-7, ADO-1 to ADO-4): every app
 
-- [ ] Open the upgrade PR to 9.0.0 within 90 days of 9.0.0's release.
+- [ ] Install the core and the libraries for the app's features from one release of `agt_webapp_core` (PKG-1), and add
+      `allow-remote=root` to `.npmrc` (PKG-3).
+- [ ] Take `Dockerfile`, `docker-compose.yml`, `index.html`, `admin.html`, `.github/workflows/ci.yml` and the other
+  files the template lists from `agt_webapp_template`, and add the file check and the `security.json` check to CI
+  (PKG-5, PKG-6).
+- [ ] Write the app's definition in `server/definition.ts` (CON-1) and reduce `server/index.ts` to starting the core
+  with it (APP-1).
+- [ ] Delete the app's copies of what the core does: `server/app.ts`, `config.ts`, `context.ts`, `authentication.ts`,
+  `session.ts`, `passwords.ts`, `backup.ts`, `zip.ts`, `logs.ts`, `audit.ts`, `dataWrite.ts`, `images.ts`, `iam.ts`,
+  `discord.ts` and their routes; `src/lib/client.ts`, `src/components/useDialog.ts`, `Icons.tsx`, the settings and
+  account dialogs, the shared admin panels, and their tests. Keep what only this app does, as options or app code
+  (LAY-3).
+- [ ] Turn the app's routes into `<area>Routes` tables (APP-2, SRV-12): search for `app.get(`, `app.post(`,
+  `app.route(` and `config: { writesData`.
+- [ ] Move the app's SQL to `server/repository/<area>.ts` (APP-6), and rename its tables to `app_<name>` in the
+  adoption step (MIG-2).
+- [ ] Write the adoption step and its tests (ADO-1, ADO-2, ADO-4): the old list stays, and what the app stored in
+  extra columns of members or uploads moves to tables of its own.
+- [ ] Run the tests the core ships for apps in `npm run check` (PKG-7).
+- [ ] Give the app's own upgrade notes the ADO-3 steps for going back, and tell operators to copy `config.yaml` before
+  they edit it. The upgrade needs the free space of one more backup.
+- [ ] Test the upgrade on a copy of real data, on a machine of the operator's. Such a copy never goes into a
+  repository, an issue, CI or a cloud session: it holds accounts and password hashes.
+
+The app gets a major release (VER-3): its database, its backups and its installation change for operators. Work on a
+development branch and try release candidates on test instances only (VER-7).
 
 Per app:
 
-- **AGT Event Calendar, AGT Galactic Trivia (7.0.0), HTF Operations Log (7.0.1), AGT Knowledge Base (7.1.0):**
-  - [ ] These are two majors behind 9.0.0: also **merge** an upgrade (to 8.x or later) within those 90 days.
-- **AGT Dispatch, AGT Screenshot Scanner (8.1.0):**
-  - [ ] Only open the PR within the 90 days.
+- **AGT Knowledge Base:** the first app to move, from its 3.x releases to 4.0.0.
+  - [ ] It has only a PostgreSQL database, so it has nothing to adopt: start a new SQLite database with a `core`,
+    library and `app` list, and restore the backup that its last PostgreSQL release, 3.2.0, exports in the new format.
+  - [ ] Replace the visual editor (`RichMarkdownEditor.tsx`, `ImageDialog.tsx`, `@mdxeditor/editor`) with the editor
+    library (UI-20), and delete its STACK-3 deviation.
+- **AGT Dispatch:**
+  - [ ] Replace its editor the same way, and delete its deviation. **Submit for review** goes in the Title Bar.
+  - [ ] Hand its Discord outbox over to the library in the adoption step.
+- **AGT Event Calendar and AGT Galactic Trivia:**
+  - [ ] Keep their own features as app code: the Amplify migration and ALTCHA (§11.1), and the CSV import.
+- **HTF Operations Log:**
+  - [ ] Keep the HTF theme as a permanent deviation: `src/htf-theme.css` comes right after the core's stylesheet.
+    Check it against the new parts of UI-19 in both themes.
+- **AGT Screenshot Scanner:**
+  - [ ] Nothing of its code goes into the core, because it is AGPL (CORE-6). It is experimental, so it can move later.
+
+#### PostgreSQL and systemd (DATA-2, §18): apps that offer either
+
+- [ ] Delete `deploy/agt-<app>.service`, the README's **Local installation** section and the `local-install` CI job.
+- [ ] Tell operators in the app's upgrade notes how to move from the systemd service to Docker Compose: a backup from
+  the old installation, restored in the new one.
+
+Per app:
+
+- **AGT Knowledge Base:**
+  - [ ] Delete `deploy/postgres-init/`, `.env.db.example`, the `db` service and the `database.*` settings, and drop
+    `pg` and its tests.
+
+#### Alerts (§25, APP-17): every app
+
+- [ ] Declare the alerts the app's own jobs and features need (APP-17). The core brings its own.
+- [ ] Add the README's text about alerts and an outside monitor on `/api/health` (ALR-8, DOC-1).
+- [ ] With the email library, add the `email.*` group to `config.example.yaml`, `AGT_<APP>_SMTP_PASSWORD` to
+  `.env.example` and the README's **Email alerts** section (MAIL-1).
+
+#### Shared parts (UI-19, UI-20): every app
+
+- [ ] Show page-level messages in the core's Notification Bar instead of the app's own notes and toasts.
+- [ ] Use the core's Action Bar, menu, chips, Title Bar, contents pane and article text where the app has such a
+  thing, and delete its own rules for them from `src/styles.css`.
 
 #### Spec files (SPEC-2, SPEC-3, SPEC-5, SPEC-6): every app
 
 - [ ] Replace `docs/agt-webapp-spec.md` with `agt-webapp-spec.md` from the `v9.0.0` tag, byte-identical, and update
-      its SHA-256 where the app checks it (`server/test/spec.test.ts`) (SPEC-2).
+  its SHA-256 where the app checks it (`server/test/spec.test.ts`) (SPEC-2). The core spec is not copied.
 - [ ] Add `docs/agt-webapp-rules.json`: `rules.json` from the `v9.0.0` tag, byte-identical, kept so by
-      `.gitattributes` like the pinned copy (SPEC-5).
-- [ ] Add `docs/agt-app-profile.json` with `app` (the slug, NAME-1), `specVersion` `"9.0.0"` and `features`: the
-      §0.2 tags the app has, sorted, with exactly one of `sqlite` and `postgres` (SPEC-6).
-- [ ] Update the spec version and tag in `AGENTS.md` (SPEC-3).
+  `.gitattributes` like the pinned copy (SPEC-5).
+- [ ] Add `docs/agt-app-profile.json` with `app` (the slug, NAME-1), `specVersion` `"9.0.0"` and `features`: the §0.2
+  tags the app has, sorted (SPEC-6).
+- [ ] Update the spec version and tag in `AGENTS.md`, and name the core version (SPEC-3, DOC-2).
 
-#### AGENTS.md shape (DOC-2): every app
+#### AGENTS.md parts (DOC-2): every app
 
-- [ ] Move the `## Where things live` table of `AGENTS.md` to `docs/FILES.md`, and keep only the top-level folders
-      and entry files in `AGENTS.md`, with a link to `docs/FILES.md`.
-- [ ] Add `## Spec` to `AGENTS.md`: move the spec version and the link to `docs/agt-webapp-spec.md` out of the
-      overview, and add links to `docs/agt-webapp-rules.json`, `docs/agt-app-profile.json` and
-      `docs/agt-deviations.json`.
-- [ ] Cut the overview under `# Agent guide — <App Name>` to two paragraphs, and every bullet of
-      `## Conventions and gotchas` that restates a spec rule to its rule ID.
-- [ ] Use exactly DOC-2's headings, in its order: rename any that differ (for example `## Branches (read first)` to
-      `## Branches`), and move the content of any other section into the part it belongs to.
-- [ ] Add a server test that `AGENTS.md` has DOC-2's headings in order and is at most 12,288 bytes.
-
-Today's files are 18 KB (AGT Event Calendar), 27 KB (AGT Screenshot Scanner), 33 KB (HTF Operations Log), 37 KB (AGT
-Knowledge Base), 43 KB (AGT Galactic Trivia) and 47 KB (AGT Dispatch); their file maps alone are most of it.
+- [ ] Give `AGENTS.md` DOC-2's parts in their order, with links to `docs/agt-webapp-spec.md`,
+  `docs/agt-webapp-rules.json`, `docs/agt-app-profile.json` and `docs/agt-deviations.json` in `## Spec`.
+- [ ] Cut every bullet that restates a rule to its rule ID, and drop what described code that is now the core's.
 
 #### Deviations file (DOC-3): every app
 
@@ -376,93 +478,31 @@ Per app:
 - **AGT Screenshot Scanner:**
   - [ ] It has no deviations: write `{ "specVersion": "9.0.0", "deviations": [] }`.
 
-#### Server shape (SRV-3, SRV-4, SRV-12, FE-2, I18N-2): every app
+#### Header (UI-17, APP-22): every app
 
-- [ ] Build `apiRoutes` in `server/routes.ts`: move each route registered with `app.get()`, `app.post()` … into its
-      area's `<area>Routes` table in `server/<area>Routes.ts`, with `writesData` and `audit` as fields instead of
-      `config: { … }`. Search for `config: { writesData` and `app.route(`.
-- [ ] Put the image route (`/uploads/:name`) and other non-API paths (`/embed`) in `pageRoutes`, and register both
-      tables in `buildApp()` (`server/app.ts`).
-- [ ] Add SRV-12's `onRoute` test, and make the API-13 and TEST-4 tests iterate `apiRoutes`.
-- [ ] Rename `AppContext`'s fields in `server/context.ts` to SRV-3's (`operation` → `operations`), move the secrets
-      into `secrets` (`iamApiKey`, the Discord webhook URLs), and make backups read `configFile.path` (BAK-2).
-- [ ] Split `server/repository.ts` into `server/repository/<area>.ts`, and move the log store's SQL into
-      `server/repository/logs.ts`, which never calls `assertDataWrite()` (BAK-8).
-- [ ] Give `apiRequest()` in `src/lib/client.ts` FE-2's options (`json`, `formData`) and `ApiError` its named fields,
-      and add `apiFetch()`.
-- [ ] Read strings through `useI18n()` (`src/components/I18n.tsx`) and `useAdminI18n()` (`src/admin/context.ts`)
-      instead of `getTranslations()` in components. Search for `getTranslations(` and `getAdminTranslations(` in
-      `src/**/*.tsx`.
-
-No API, configuration or UI change: a patch release for an app (VER-5).
-
-Per app:
-
-- **AGT Event Calendar, AGT Dispatch, AGT Screenshot Scanner, HTF Operations Log:**
-  - [ ] Every item above. Their routes are registered in `server/app.ts`, `server/adminRoutes.ts`,
-        `server/logRoutes.ts`, `server/memberRoutes.ts` and the other `server/*Routes.ts` files.
-- **AGT Galactic Trivia:** it already has the table and `server/repository/`.
-  - [ ] Replace `auth: 'csrf'` with `auth: 'none'` and `csrf: true` in `server/routes.ts` and the area tables.
-  - [ ] Move `iamApiKey` into `secrets`, and rename `apiRequest()`'s `body` option to `json`.
-- **AGT Knowledge Base:** its table in `server/routes.ts` has no handlers.
-  - [ ] Move each `switch` case of `server/memberRoutes.ts`, `server/adminRoutes.ts` and `createRequestHandler()` in
-        `server/app.ts` into its entry's `handler`.
-  - [ ] Fold `server/repository.ts` (the interfaces) into `server/repository/`. Its repository stays `async` (SRV-4).
-
-#### Header, toolchain and server start (UI-17, STACK-1, AUTH-9, SRV-8): every app
-
-- [ ] Copy the new `assets/css/agt-base.css` to `src/agt-base.css`.
-- [ ] Remove the app's own rules for the header buttons from `src/styles.css`.
-- [ ] Rebuild the header as UI-17 says (`header-button`, `header-button-icon`, the icons of `src/components/Icons.tsx`)
-      in the component that renders it (`src/App.tsx` or `src/components/Layout.tsx`).
-- [ ] Add the browser test of the header (TEST-6) in `tests/e2e/`.
-- [ ] Make the brand lockup a link home if it isn't one yet.
+- [ ] Give the core's layout only the app's own header buttons (`.header-button`), and remove the app's header and its
+  rules from `src/styles.css`.
+- [ ] Keep the app's browser test of its header (TEST-6).
 - [ ] Set `typescript` to `~7.1` in `package.json` and run `npm install` (STACK-1).
-- [ ] Put the one authentication hook in `server/authentication.ts` (AUTH-9) if it lives elsewhere.
-- [ ] Catch a failed `app.listen()` in `server/index.ts`, log one line and exit 1 (SRV-8).
 
 Per app:
 
-- **AGT Event Calendar:** the order is already right.
-  - [ ] Rename its classes: `account-button-icon`, `bug-link-icon` and `settings-button-icon` become
-        `header-button-icon`; its own buttons (National holidays, Bookmarks, Add event) get `header-button`.
-  - [ ] Show the member's name and role in the account button, without the `aria-label` it has today, and drop its
-        copies of the rules.
-  - [ ] Catch the failed `listen()`: today it ends in an unhandled rejection.
-- **AGT Dispatch and HTF Operations Log:**
-  - [ ] Move **Bug report** after **Account**.
-  - [ ] Replace `.icon-link` with `.header-button`, which also changes the settings icon's motion to a half turn.
-  - [ ] Remove their account-button text rules, which are now in the base stylesheet, and the signed-in account
-        button's `aria-label`.
-  - [ ] HTF Operations Log: catch the failed `listen()`, which ends in an unhandled rejection today.
-- **AGT Knowledge Base and AGT Galactic Trivia:** their other header buttons stay, icon-only, to the left of the
-  standard ones.
-  - [ ] Add the **Bug report** button. The footer's support link may stay.
-  - [ ] Replace the round `.button-icon` header buttons and the Knowledge Base's identity badge with
-        `header-button`s.
-  - [ ] Move the authentication hook into `server/authentication.ts`: the Knowledge Base has it in
-        `server/adminRoutes.ts`, Trivia in `server/app.ts`.
-- **AGT Screenshot Scanner:**
-  - [ ] Build its header as UI-17 says.
+- **AGT Knowledge Base and AGT Galactic Trivia:** they get the **Bug report** button. Their footer's support link goes
+  with the footer below.
+  - [ ] Replace the round `.button-icon` header buttons and the Knowledge Base's identity badge.
 
 #### Local sign-in switch (IAM-13): apps with AGT sign-in and local members
 
-- [ ] Add `iam.localSignIn` to `server/config.ts` (CFG-5, CFG-6) and `config.example.yaml`, and `localSignIn` to the
-      public settings' `iam`.
-- [ ] Refuse local sign-ins while local sign-in is off, and delete local sessions as IAM-13 says.
-- [ ] Show only the AGT form while it is off, and add the Settings tab note, the Members tab note and the
-      `local_sign_in_disabled` strings in every locale.
-- [ ] Add the tests (IAM-11) and the README text (IAM-12).
+- [ ] Add `iam.localSignIn` to `config.example.yaml` and the IAM-12 text about it to the README. The core and the AGT
+  sign-in library bring the setting, the sign-in page, the notes, their strings and their tests.
 
 The default keeps today's behaviour, so an app can ship this in a minor release.
 
 #### Preferences file (§17.1, PRF-1 to PRF-5): every app
 
-- [ ] Add **Export preferences** and **Import preferences** to the Settings dialog (`SettingsModal.tsx` or
-      `DisplaySettings.tsx`), with their strings in every locale. They replace any export and import the dialog
-      already has; files of the app's old settings format still import (PRF-4 rule 1).
-- [ ] Add the conversion between the app's stored values and the PRF-2 file in `src/lib/`, with its tests (PRF-3,
-      PRF-5), and the browser test.
+- [ ] Declare the app's own preferences and their validator (APP-26), and convert the values an earlier version stored
+  in the browser. The core brings the dialog, the shared preferences, the export and the import.
+- [ ] Declare any older settings export the app wrote, so its files still import (PRF-4 rule 1), with a test.
 - [ ] List the fields of the app's entry in the README.
 
 Per app:
@@ -486,12 +526,7 @@ Per app:
 
 #### Automatic snapshots (§12.4, BAK-13 to BAK-17): every app
 
-- [ ] Add the `backup.auto.*` settings to `server/config.ts` (CFG-5, CFG-6) and `config.example.yaml`.
-- [ ] Write snapshots as BAK-13 says in `server/backup.ts`, and name the pre-restore backup as a `pre-restore`
-      snapshot (BAK-4 step 3). Postgres apps also rename its rollback list.
-- [ ] Add the schedule and retention job (BAK-14), the pre-migration snapshot at startup (BAK-15; Postgres apps in
-      BAK-12's Startup step 5), the routes and the tab (BAK-16), and the error code `insufficient_space` with its
-      strings.
+- [ ] Add the `backup.auto.*` settings to `config.example.yaml`. The core brings the rest.
 - [ ] Tell operators, in the app's own upgrade notes (VER-9):
   - the first scheduled snapshot is taken soon after the upgrade, and each one is a full backup, uploads included:
     check the free space of `backupsDir` and lower the `keep` settings if needed;
@@ -501,19 +536,15 @@ Per app:
 
 #### Themes (UI-2): every app
 
-- [ ] Copy the new `assets/css/agt-base.css` to `src/agt-base.css` and `assets/js/theme.js` to `public/theme.js`,
-      and check both in `server/test/assets.test.ts` (UI-15).
-- [ ] Load `/theme.js` first in the `<head>` of `index.html` and `admin.html`, with the app's settings key, and in
-      `embed.html` with `data-query-option="theme"` (EMB-1), and replace the single `theme-color` meta with the light
-      and dark pair (FE-1).
-- [ ] Add `theme` (`auto` by default) to the settings object, the theme choice to the Settings dialog (and any admin
-      preferences dialog) with its strings in every locale, and set `data-theme` on `<html>` when it changes (I18N-4).
-- [ ] Add `theme` to the preferences file's export, import and conversion tests (PRF-2 to PRF-5).
+- [ ] Import the core's stylesheet first in `src/styles.css`, and delete `src/agt-base.css` and the copied logo, fonts
+  and licence files from `public/` (UI-15, UI-16).
+- [ ] Load `/theme.js` first in `index.html` and `admin.html` with the app's settings key, and in `embed.html` with
+      `data-query-option="theme"` (EMB-1). The template's pages do.
 - [ ] Replace `#fff` headings with `var(--heading)` and every raw colour in the app's CSS and inline styles with a
       token, a `color-mix()` tint of one or a `light-dark()` pair, and show colours that come from data only as a
       swatch, border or light tint beside `--text` (UI-1). Search for `#`, `rgb(` and `rgba(` in `src/**/*.css`,
       `src/**/*.ts` and `src/**/*.tsx`.
-- [ ] Run axe in both themes and add the theme browser tests (TEST-6).
+- [ ] Run axe on the app's own pages in both themes (TEST-6).
 
 The dark theme looks as before, so for an app this is a minor release (VER-4).
 
@@ -539,37 +570,20 @@ Per app:
 
 #### Footer (UI-18): every app
 
-- [ ] Copy the new `assets/css/agt-base.css` (it holds the footer's styles) and remove the app's own footer rules
-      from `src/styles.css`.
-- [ ] Build the footer with UI-18's markup, the ten standard links, the copyright line and the app's own links or
-      line, and add `ChevronUpIcon` and `ChevronDownIcon` to `src/components/Icons.tsx`.
-- [ ] Add the open and closed state, `inert`, Escape (not while a dialog is open), and closing when focus lands in
-      the page outside it; never store the state.
-- [ ] Add the strings in every locale (Footer links, AGT Links, Close, Show the AGT links, Hide the AGT links, the
-      nine translated labels and the copyright line), with **AGT NAVI** in `COMMON_TRANSLATIONS`.
-- [ ] Remove any footer from the admin dashboard (`src/admin/`) and the embed (`src/embed/`), and add the browser
-      tests (TEST-6).
-
+- [ ] Give the core's layout the app's own footer links and its one line of text, and remove the app's footer and its
+  rules from `src/styles.css`. The core brings the standard links, the tab, the strings and the tests. 
 A visible UI change with no API or configuration change: a minor release for an app (VER-4).
 
 Per app:
 
-- **AGT Event Calendar:** it has the ten links and the copyright line.
-  - [ ] Point Support at `site.supportUrl`, and add the tab and the markup.
-- **AGT Dispatch:** it has the ten links.
+- **AGT Dispatch:**
   - [ ] Keep its Atom feed link as its own link (same tab), and make **Embed headlines** a `footer-link-button`.
-  - [ ] Drop `.footer-content`, `.footer-link`, `.footer-button` and its footer rules.
-- **AGT Knowledge Base and AGT Galactic Trivia:**
-  - [ ] Add the missing links (Team, Engage, AGT NAVI, Terms, Copyright, and Galactic Archives in Trivia), in the
-        standard order, and the copyright line.
 - **HTF Operations Log:**
-  - [ ] Add the ten standard links before its own. Its "A subgroup of the Alliance of Galactic Travellers" and
-        "Maintained by" go in the one `.footer-note`.
+  - [ ] Its "A subgroup of the Alliance of Galactic Travellers" and "Maintained by" go in the one `.footer-note`.
   - [ ] Optionally, redefine `--footer-bg` and `--footer-text` with the HTF colours in its theme deviation, at 4.5:1
-        or more.
+    or more.
 - **AGT Screenshot Scanner:**
-  - [ ] Add the ten standard links. Its licence notice and **Source code** link (AGPL-3.0 §13) go in the
-        `.footer-note`.
+  - [ ] Its licence notice goes in the `.footer-note`.
 
 ## [8.1.0] - 2026-12-08
 
