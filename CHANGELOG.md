@@ -79,7 +79,7 @@ SHOULD or MAY.
   binds both is split in two.
 - **SPEC-4, the test for a new MUST:** a new or stricter MUST names a concrete case it prevents.
 - **§24 The core repository:** CORE-1 to CORE-6 (its tests, one version, packages, security fixes for the current and
-  the previous major, what it ships for apps, its licence), connection points (CON-1 to CON-13), an own list of
+  the previous major, what it ships for apps, its licence), connection points (CON-1 to CON-12), an own list of
   migrations for each owner (MIG-1 to MIG-6), and the adoption of an existing database (ADO-1 to ADO-5) with a
   `pre-adoption` snapshot the old version can restore.
 - **§25 Alerts** (ALR-1 to ALR-9): conditions with a start and an end, an **Alerts** tab, one message at the start,
@@ -409,13 +409,16 @@ Per app:
   - [ ] Hand its Discord outbox over to the library in the adoption step.
 - **AGT Event Calendar:**
   - [ ] Keep its own features as app code: the Amplify migration and ALTCHA (§11.1).
-  - [ ] List its old names in the definition (CON-13): the database file `agt-calendar.sqlite`; `AGT_SETUP_PASSWORD`,
-    `AGT_CONFIG_FILE`, `AGT_SERVER_HOST` and `AGT_STATIC_DIR`; and the backup limits `migration.maxZipBytes`,
-    `migration.maxUncompressedBytes` and `migration.maxEntries`, now under `backup`.
-  - [ ] Keep the Compose service `calendar` and the volume `calendar-data` (APP-29), and move the NAME-2 row of its
-    deviations to that alone.
-  - [ ] Take the standard cookie name in place of `agt_session` (AUTH-8), and tell operators that the Admin signs in
-    again after the upgrade.
+  - [ ] Take the standard names (NAME-2, CFG-2, CFG-5) and delete their rows from its deviations: the database file
+    `agt-event-calendar.sqlite`, the Compose service `event-calendar`, the volume `event-calendar-data`, the cookie
+    `agt_event_calendar_session` and the variables `AGT_EVENT_CALENDAR_*`. The backup limits move from `migration.*` to
+    `backup.*`.
+  - [ ] Deprecate the old variables and keys in a 3.x minor release first, which accepts both names (VER-10).
+  - [ ] Tell operators in the app's upgrade notes to move with a backup: make one in the old version, install the new
+    version, restore it. The notes also say what a backup does not carry over: `.env` (enter its values again under the
+    new names), `config.yaml` (copy it and rename the three limits) and the server and audit logs (they start fresh;
+    the old ones stay in the volume `calendar-data`). The old volume stays until the operator has checked the new
+    installation.
 - **AGT Galactic Trivia:**
   - [ ] Keep its CSV import as app code.
 - **HTF Operations Log:**
