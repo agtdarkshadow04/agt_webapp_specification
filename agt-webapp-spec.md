@@ -3467,7 +3467,7 @@ Backups under concurrent writes and failures during a restore are covered by ser
 
   | Key | Value |
   | --- | --- |
-  | `rules` | A non-empty array of the rules it breaks: rule IDs of either document listed in `docs/agt-webapp-rules.json`, only those the app does not meet, never every rule of a section. For binding text without an ID (a principle, a section's introduction), its section as `"§N"` or `"§N.M"`, listed in the index's `sections` |
+  | `rules` | A non-empty array of the rules it breaks: rule IDs listed in `docs/agt-webapp-rules.json`, only those the app does not meet, never every rule of a section. For binding text without an ID (a principle, a section's introduction), its section as `"§N"` or `"§N.M"`, listed in the index's `sections` |
   | `status` | `permanent` (kept on purpose, agreed with the maintainer) or `to-fix` |
   | `fixIn` | With `to-fix` only, and then required: the one app version (§21) whose release removes it, e.g. `"4.0.0"`. A deviation removed over several releases is one entry per release, each with its own `differs` |
   | `issue` | Optional: the app repository's issue that agreed or tracks it, e.g. `"#66"` |
@@ -3721,8 +3721,8 @@ Use this list to review a new app or a large change. Every item must be true or 
 
 - **CORE-1** **Tests.** The core's own tests MUST cover every rule that it implements, once for all
   apps: `node:test` tests, and browser tests (as TEST-6) of its components, dashboard tabs and layouts in the
-  template, in both themes. TEST-1, TEST-2, TEST-3 and TEST-5 apply to its repository too, as do SPEC-2 (both
-  documents), SPEC-3, SPEC-9, §3, §21 and §22.
+  template, in both themes. TEST-1, TEST-2, TEST-3 and TEST-5 apply to its repository too, as do SPEC-2,
+  SPEC-3, SPEC-9, §3, §21 and §22.
 - **CORE-2** **One version.** `agt_webapp_core` MUST release the core and every library together under one version
   number, as packages attached to a GitHub release, and name the spec version they implement. §21 applies with app
   authors as its users: a change that makes an app change its code, an option, a connection point, a published ID or a
