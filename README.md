@@ -7,28 +7,23 @@ layout, API, data storage, configuration, authentication, security, logging, bac
 internationalization, deployment, testing, documentation and versioning. Its readers are mainly the AI coding
 agents that build and maintain AGT apps.
 
-**The spec** is two documents that share one numbering:
-
-| Document | For |
-| --- | --- |
-| [`agt-webapp-spec.md`](agt-webapp-spec.md), the **app spec** | Anyone who builds or changes an app |
-| [`agt-webapp-core-spec.md`](agt-webapp-core-spec.md), the **core spec** | Anyone who changes the shared core or its libraries |
+**The spec:** [`agt-webapp-spec.md`](agt-webapp-spec.md). Each section says who it is for: app authors, the shared
+core and its libraries, or everyone.
 
 **What changed:** [`CHANGELOG.md`](CHANGELOG.md).
 
-**The shared code:** [`agt_webapp_core`](https://github.com/agtdarkshadow04/agt_webapp_core) implements the core spec.
-New apps start from [`agt_webapp_template`](https://github.com/agtdarkshadow04/agt_webapp_template).
+**The shared code:** [`agt_webapp_core`](https://github.com/agtdarkshadow04/agt_webapp_core) implements the core's
+sections. New apps start from [`agt_webapp_template`](https://github.com/agtdarkshadow04/agt_webapp_template).
 
 ## Using the spec in an app
 
-Each app keeps a pinned copy of the app spec of the version it follows (SPEC-2). The steps below are for `v9.0.0` and
+Each app keeps a pinned copy of the spec of the version it follows (SPEC-2). The steps below are for `v9.0.0` and
 later; for an earlier tag, follow the README at that tag.
 
 1. Pick a release tag (`vX.Y.Z`; the newest is the default for new apps). `v6.0.0` is the first production-ready
    version; earlier tags are development releases.
 2. Copy `agt-webapp-spec.md` and `rules.json` from that tag to `docs/agt-webapp-spec.md` and
-   `docs/agt-webapp-rules.json` in the app, unmodified (SPEC-2, SPEC-5). The core spec is not copied: an app meets it
-   by using the core, and an agent opens it at the same tag when it needs a rule.
+   `docs/agt-webapp-rules.json` in the app, unmodified (SPEC-2, SPEC-5).
 
    ```bash
    curl -fsSL https://raw.githubusercontent.com/agtdarkshadow04/agt_webapp_specification/vX.Y.Z/agt-webapp-spec.md \
@@ -37,7 +32,7 @@ later; for an earlier tag, follow the README at that tag.
      -o docs/agt-webapp-rules.json
    ```
 
-   `rules.json` is an index of every rule in both documents: its document, section and level, whether it binds the
+   `rules.json` is an index of every rule: its section and level, whether it binds the
    app, the core or both, the optional features it applies to (§0.2), a one-line summary, and the lines it spans, so
    an agent can read only the rules that apply to the app. It also gives each section's introduction lines: an agent
    that reads only some lines also reads §0 and the introduction of every section whose rules it reads and of the
@@ -59,8 +54,8 @@ CORE-4). `CHANGELOG.md` lists what changed in each version, with upgrade notes f
 
 ## Changing the spec
 
-Follow SPEC-4: open a PR here that changes only the two spec documents and the files that go with them (`rules.json`,
-this README, `CHANGELOG.md`, `AGENTS.md`, `assets/`, `scripts/` and `.github/`), bumps the version in both headers,
+Follow SPEC-4: open a PR here that changes only the spec and the files that go with it (`rules.json`,
+this README, `CHANGELOG.md`, `AGENTS.md`, `assets/`, `scripts/` and `.github/`), bumps the version in its header,
 and adds a `CHANGELOG.md` entry. A new or stricter MUST names the case it prevents. Requirement IDs are stable: never
 reuse or renumber one, and a removed rule keeps its ID, marked *Removed*. Before opening the PR, run:
 
@@ -68,15 +63,15 @@ reuse or renumber one, and a removed rule keeps its ID, marked *Removed*. Before
 python3 scripts/check_spec.py
 ```
 
-It checks that internal links resolve; that every section number and requirement ID is in exactly one document, that
-every `APP` rule names the core rules it belongs to, that every ID the spec, `CHANGELOG.md` and this README cite is
-defined, and that no ID of the previous release tag is gone; that every rule states its strength with MUST, SHOULD or
-MAY and has no lowercase "must" or "should"; that every error code named with its status (`` `409 conflict` ``) is in
-the API-6 status table, and every `config.yaml` key of a known group (`` `session.ttlHours` ``) is in CFG-5 or CFG-6;
-that both header versions match the newest `CHANGELOG.md` entry; that the assets match their SHA-256; and that
-`rules.json` is what the documents generate (SPEC-5). After changing the spec, regenerate the index with `python3
-scripts/check_spec.py --write` and commit it with the change. CI runs the check on every pull request and push to
-`main` (`.github/workflows/check.yml`).
+It checks that internal links resolve; that the sections are numbered in order and each says who it is for; that every
+requirement ID is defined once, that every `APP` rule names the core rules it belongs to, that every ID the spec,
+`CHANGELOG.md` and this README cite is defined, and that no ID of the previous release tag is gone; that every rule
+states its strength with MUST, SHOULD or MAY and has no lowercase "must" or "should"; that every error code named with
+its status (`` `409 conflict` ``) is in the API-6 status table, and every `config.yaml` key of a known group (``
+`session.ttlHours` ``) is in CFG-5 or CFG-6; that the header version matches the newest `CHANGELOG.md` entry; that the
+assets match their SHA-256; and that `rules.json` is what the spec generates (SPEC-5). After changing the spec,
+regenerate the index with `python3 scripts/check_spec.py --write` and commit it with the change. CI runs the check on
+every pull request and push to `main` (`.github/workflows/check.yml`).
 
 Releases are annotated tags `vX.Y.Z` on `main`, created when the maintainer asks, plus a GitHub Release with the
 version's `CHANGELOG.md` section, once the core has a release candidate that implements the version (SPEC-9). Tags are

@@ -11,10 +11,10 @@ Versions before 4.0.0 were developed in the reference implementation's repositor
 
 Builds every AGT app on a **shared core** (#132). The code every app has copied until now, with its server, sign-in,
 backups, logs, dashboard and look, moves to [`agt_webapp_core`](https://github.com/agtdarkshadow04/agt_webapp_core),
-with optional **libraries** beside it (AGT sign-in, Discord, email alerts, the Markdown editor). The spec splits in
-two with it: `agt-webapp-spec.md` for people who build apps, and the new `agt-webapp-core-spec.md` for people who
-change the shared code. A major version (SPEC-4): every app moves to the core, and SQLite and Docker Compose become
-the only database and installation.
+with optional **libraries** beside it (AGT sign-in, Discord, email alerts, the Markdown editor). The spec stays one
+document, and each section now says who it is for: app authors, the core and its libraries, or everyone. A major
+version (SPEC-4): every app moves to the core, and SQLite and Docker Compose become the only database and
+installation.
 
 Adds **alerts** (§25): every app lists the problems its Admin has to act on, such as failing backups, and can send
 them by email or to a private Discord channel. Off by default, except in the dashboard.
@@ -65,9 +65,9 @@ SHOULD or MAY.
 
 ### Added
 
-- **Two documents** (#132): the app spec (§0–§4, §11, §18–§23) and the core spec (§5–§10, §12–§17, §24, §25). One
-  numbering covers both, so a rule ID or a section number is in exactly one of them, and no ID changed. `rules.json`
-  names each rule's `document` and what it `binds`: `app`, `core`, `both` or `removed`.
+- **Who each section is for** (#132): a **For** line at the top of every section, and a contents table in §0.
+  `rules.json` gives it as `for` and says what each rule `binds`: `app`, `core`, `both` or `removed`. No rule ID or
+  section number changed.
 - **§1.1 Layers** (LAY-1 to LAY-4): core, libraries and app code; what each holds, and that none depends on one above
   it.
 - **§4.1 Using the core** (PKG-1 to PKG-7): one version of the core and its libraries, installed from a GitHub release
@@ -443,7 +443,7 @@ Per app:
 #### Spec files (SPEC-2, SPEC-3, SPEC-5, SPEC-6): every app
 
 - [ ] Replace `docs/agt-webapp-spec.md` with `agt-webapp-spec.md` from the `v9.0.0` tag, byte-identical, and update
-  its SHA-256 where the app checks it (`server/test/spec.test.ts`) (SPEC-2). The core spec is not copied.
+  its SHA-256 where the app checks it (`server/test/spec.test.ts`) (SPEC-2).
 - [ ] Add `docs/agt-webapp-rules.json`: `rules.json` from the `v9.0.0` tag, byte-identical, kept so by
   `.gitattributes` like the pinned copy (SPEC-5).
 - [ ] Add `docs/agt-app-profile.json` with `app` (the slug, NAME-1), `specVersion` `"9.0.0"` and `features`: the §0.2
@@ -576,7 +576,7 @@ Per app:
 #### Footer (UI-18): every app
 
 - [ ] Give the core's layout the app's own footer links and its one line of text, and remove the app's footer and its
-  rules from `src/styles.css`. The core brings the standard links, the tab, the strings and the tests. 
+  rules from `src/styles.css`. The core brings the standard links, the tab, the strings and the tests.
 A visible UI change with no API or configuration change: a minor release for an app (VER-4).
 
 Per app:
